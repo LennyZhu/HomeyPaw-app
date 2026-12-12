@@ -402,7 +402,9 @@
     "create": {
       "title": "New journal entry",
       "subtitle": "Keep this day with {{name}}.",
-      "submit": "Publish entry",
+      "prompt": "What do you want to remember?",
+      "location": "Add location",
+      "submit": "Post",
       "saved": "Journal entry published."
     },
     "edit": {

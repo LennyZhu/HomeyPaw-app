@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { homeColors } from '@/theme/home-and-tabs';
 import { AppText } from '@/components/app-text';
 import {
   formatDateOnly,
@@ -14,12 +15,18 @@ import {
 import { lightColors, radius, spacing } from '@/theme';
 
 type Props = {
+  inline?: boolean;
   label: string;
   onChange: (value: string) => void;
   value: string;
 };
 
-export function JournalDateField({ label, onChange, value }: Props) {
+export function JournalDateField({
+  inline = false,
+  label,
+  onChange,
+  value,
+}: Props) {
   const { i18n } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const selectedDate = parseDateOnly(value) ?? new Date();
@@ -33,11 +40,19 @@ export function JournalDateField({ label, onChange, value }: Props) {
   };
 
   return (
-    <View style={styles.field}>
-      <AppText variant="subheadline">{label}</AppText>
+    <View style={inline ? styles.inline : styles.field}>
+      <AppText variant="subheadline" style={inline && styles.inlineLabel}>
+        {label}
+      </AppText>
       {Platform.OS === 'ios' ? (
         <DateTimePicker
           accessibilityLabel={label}
+          {...(inline
+            ? {
+                themeVariant: 'light' as const,
+                accentColor: homeColors.controlText,
+              }
+            : {})}
           display="compact"
           maximumDate={maximumDate}
           mode="date"
@@ -49,7 +64,11 @@ export function JournalDateField({ label, onChange, value }: Props) {
           accessibilityLabel={label}
           accessibilityRole="button"
           onPress={() => setIsOpen(true)}
-          style={({ pressed }) => [styles.control, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.control,
+            inline && styles.inlineControl,
+            pressed && styles.pressed,
+          ]}
         >
           <AppText>{formatDateOnly(value, i18n.language)}</AppText>
         </Pressable>
@@ -69,7 +88,17 @@ export function JournalDateField({ label, onChange, value }: Props) {
 }
 
 const styles = StyleSheet.create({
+  inline: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  inlineLabel: { color: homeColors.text, flexShrink: 1 },
   field: { gap: spacing.sm },
+  inlineControl: { borderWidth: 0, paddingHorizontal: 0 },
   control: {
     minHeight: 48,
     justifyContent: 'center',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import ts from 'typescript';
 
 import {
   getPostPhotoAddPresentation,
@@ -80,10 +81,9 @@ assert.ok(form.includes('styles.addPhotoTile'));
 assert.equal((form.match(/onPress=\{showPhotoSourceMenu\}/g) ?? []).length, 2);
 assert.equal((form.match(/t\('posts\.photos\.count'/g) ?? []).length, 1);
 assert.ok(form.includes("t('posts.photos.countAccessibility'"));
-assert.ok(
-  form.includes(
-    'style={styles.addPhotoLabel}\n                    tone="brand"\n                    variant="subheadline"\n                  >\n                    {t(\'posts.media.addPhotos\')}',
-  ),
+assert.match(
+  form,
+  /!composer \? \(\s*<AppText\s+numberOfLines=\{2\}\s+style=\{styles.addPhotoLabel\}\s+tone="brand"\s+variant="subheadline"\s*>\s*\{t\('posts.media.addPhotos'\)\}/,
 );
 assert.ok(form.includes("width: '48.5%'"));
 assert.ok(form.includes('icon="ellipsis-horizontal"'));
@@ -163,4 +163,144 @@ assert.equal(zh.posts.photos.remove, '刪除相片');
 
 console.log(
   'PASS: Journal Composer uses compact media add actions, selected-media controls, photo grid additions, and shared Create/Edit behavior.',
+);
+
+const composer = await read(
+  'src/features/posts/components/journal-composer.tsx',
+);
+const jsx = (type, props, key) => ({ type, props, key });
+let tagsOpen = false;
+const modules = {
+  'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+  react: {
+    useState: () => [
+      tagsOpen,
+      (next) => {
+        tagsOpen = typeof next === 'function' ? next(tagsOpen) : next;
+      },
+    ],
+  },
+  'react-native': {
+    StyleSheet: { create: (styles) => styles },
+    View: 'View',
+    Pressable: 'Pressable',
+    TextInput: 'TextInput',
+    ScrollView: 'ScrollView',
+    ActivityIndicator: 'ActivityIndicator',
+    Keyboard: { dismiss() {} },
+  },
+  'react-hook-form': {
+    Controller: 'Controller',
+    useWatch: ({ control, name }) => control[name],
+  },
+  'react-i18next': { useTranslation: () => ({ t: (key) => key }) },
+  '@/theme/home-and-tabs': { homeColors: {} },
+  '@/features/pets/components/pet-avatar': { PetAvatar: 'PetAvatar' },
+  '@/features/journal/components/journal-date-field': {
+    JournalDateField: 'JournalDateField',
+  },
+  '@/features/journal/journal-feed': { tagIcons: {} },
+  '../post-schema': { postTags: Object.keys(zh.posts.tags) },
+  '@/components/app-text': { AppText: 'AppText' },
+};
+const output = ts.transpileModule(composer, {
+  fileName: 'composer.tsx',
+  compilerOptions: {
+    jsx: ts.JsxEmit.ReactJSX,
+    module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const exports = {};
+new Function('exports', 'require', output)(
+  exports,
+  (key) => modules[key] ?? {},
+);
+function nodes(tree) {
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  if (!tree?.props) return [];
+  return [tree, ...nodes(tree.props.children)];
+}
+const find = (tree, type) =>
+  nodes(tree).find((node) => node.type === type)?.props;
+let published = 0;
+const render = (options = {}) =>
+  exports.JournalComposer({
+    context: {
+      title: 'New journal entry',
+      petName: 'Mochi',
+      avatarPath: 'pet/avatar',
+    },
+    control: { content: '' },
+    onPublish: () => published++,
+    submitLabel: 'Post',
+    ...options,
+  });
+const composerTree = render();
+assert.equal(find(composerTree, 'PetAvatar').name, 'Mochi');
+assert.equal(find(composerTree, 'PetAvatar').avatarPath, 'pet/avatar');
+assert.equal(find(composerTree, 'Pressable').disabled, true);
+assert.equal(
+  find(render({ control: { content: '   ' } }), 'Pressable').disabled,
+  true,
+);
+assert.equal(
+  find(render({ hasMedia: true, disabled: true }), 'Pressable').disabled,
+  true,
+);
+assert.equal(
+  find(render({ hasMedia: true, submitting: true }), 'Pressable').disabled,
+  true,
+);
+for (const props of [{ hasMedia: true }, { control: { content: 'A walk' } }]) {
+  const publish = find(render(props), 'Pressable');
+  assert.equal(publish.disabled, false);
+  publish.onPress();
+}
+assert.equal(published, 2);
+const fields = () =>
+  nodes(render())
+    .filter((n) => n.type === 'Controller')
+    .map((n) => n.props);
+assert.deepEqual(
+  fields().map((f) => f.name),
+  ['content', 'tag', 'locationName', 'eventDate'],
+);
+const drawField = (name, field = {}) =>
+  fields()
+    .find((f) => f.name === name)
+    .render({ field, fieldState: {} });
+assert.equal(find(drawField('content'), 'TextInput').maxLength, 4000);
+assert.equal(find(drawField('locationName'), 'TextInput').maxLength, 160);
+assert.equal(
+  find(drawField('eventDate', { value: '2026-12-12' }), 'JournalDateField')
+    .value,
+  '2026-12-12',
+);
+let selection = null;
+const tags = () =>
+  drawField('tag', {
+    value: selection,
+    onChange: (value) => {
+      selection = value;
+    },
+  });
+const radios = () =>
+  nodes(tags()).filter((n) => n.props.accessibilityRole === 'radio');
+for (const expected of ['walk', null]) {
+  assert.equal(radios().length, 0);
+  find(tags(), 'Pressable').onPress();
+  assert.equal(radios().length, 9);
+  radios()
+    .find((n) => n.key === 'walk')
+    .props.onPress();
+  assert.equal(selection, expected);
+}
+assert.ok(form.includes('disabled={submitDisabled || isBusy}'));
+assert.ok(form.includes('hasMedia={media.length > 0 || Boolean(video)}'));
+assert.ok(form.includes('onPublish={() => void submit()}'));
+assert.ok(!edit.includes('composer={'));
+assert.ok(!form.includes("{' '}"));
+console.log(
+  'PASS: S21 pet scope, publish gating, media-only and text-only drafts, optional tag selection, date and field limits.',
 );

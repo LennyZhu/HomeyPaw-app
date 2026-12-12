@@ -402,7 +402,9 @@
     "create": {
       "title": "新增日記",
       "subtitle": "記錄 {{name}} 的這一天。",
-      "submit": "發布日記",
+      "prompt": "這一刻，想記下甚麼？",
+      "location": "新增地點",
+      "submit": "發布",
       "saved": "日記已發佈。"
     },
     "edit": {

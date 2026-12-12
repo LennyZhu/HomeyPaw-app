@@ -1,6 +1,6 @@
 import { type Href, Stack, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, StyleSheet, View } from 'react-native';
+import { Alert, BackHandler, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
@@ -20,6 +20,7 @@ import type { PostFormValues } from '@/features/posts/post-schema';
 import type { PostVideoDraft } from '@/features/posts/video/post-video-storage';
 import { logJournalVideoPublishFailed } from '@/features/posts/video/post-video-publish-debug';
 import { spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 export default function CreatePostScreen() {
   const { t } = useTranslation();
@@ -168,23 +169,24 @@ export default function CreatePostScreen() {
   }
 
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
+    <Screen modal style={styles.screen} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ gestureEnabled: !isNavigationBlocked }} />
-      <View style={styles.header}>
-        <IconButton
-          accessibilityLabel={t('common.back')}
-          icon="chevron-back"
-          onPress={requestLeave}
-        />
-        <AppText
-          accessibilityRole="header"
-          style={styles.headerTitle}
-          variant="largeTitle"
-        >
-          {t('posts.create.title')}
-        </AppText>
-      </View>
       <PostForm
+        composer={{
+          title: t('posts.create.title'),
+          petName: petsState.currentPet.name,
+          avatarPath: petsState.currentPet.avatar_path,
+          back: (
+            <IconButton
+              accessibilityLabel={t('common.back')}
+              icon="chevron-back"
+              color={homeColors.text}
+              size={24}
+              style={styles.back}
+              onPress={requestLeave}
+            />
+          ),
+        }}
         initialValues={initialValues}
         onCancelPublish={() => publishController.current?.abort()}
         onLocalVideoProcessingChange={(processing, cancel) => {
@@ -202,13 +204,9 @@ export default function CreatePostScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: spacing.xl,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.huge,
-  },
-  header: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
-  headerTitle: { flex: 1 },
+  screen: { backgroundColor: homeColors.surface },
+  content: { paddingHorizontal: 0, maxWidth: 640 },
+  back: { backgroundColor: 'transparent' },
   emptyContent: {
     gap: spacing.lg,
     paddingBottom: spacing.huge,
