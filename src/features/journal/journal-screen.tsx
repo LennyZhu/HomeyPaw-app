@@ -72,6 +72,7 @@ import { isJournalInitialLoading } from './manual-refresh';
 import {
   journalFeedKey,
   journalMediaTypes,
+  tagIcons,
   journalRows,
   type JournalItem,
   type JournalMediaType,
@@ -819,17 +820,6 @@ function JournalPost({
         hour: '2-digit',
         minute: '2-digit',
       }).format(created);
-  const tagIcons = {
-    walk: 'paw-outline',
-    meal: 'restaurant-outline',
-    sleep: 'moon-outline',
-    play: 'tennisball-outline',
-    grooming: 'cut-outline',
-    vet: 'medkit-outline',
-    birthday: 'gift-outline',
-    travel: 'airplane-outline',
-    other: 'pricetag-outline',
-  } as const;
   const content = post.content?.trim();
   return (
     <Pressable

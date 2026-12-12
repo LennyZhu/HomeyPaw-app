@@ -258,6 +258,7 @@
     }
   },
   "posts": {
+    "detailTitle": "日記詳情",
     "readers": {
       "count_one": "{{count}} 人已查看",
       "count_other": "{{count}} 人已查看",

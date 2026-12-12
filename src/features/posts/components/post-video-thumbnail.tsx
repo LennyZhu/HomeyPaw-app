@@ -15,6 +15,7 @@ export function PostVideoThumbnail({
   thumbnailUrl,
   video,
   journalStyle,
+  detailMaxHeight,
   library,
   hasLoadError,
   onRetry,
@@ -24,6 +25,7 @@ export function PostVideoThumbnail({
   thumbnailUrl: string | null;
   video: PostVideo;
   journalStyle?: boolean;
+  detailMaxHeight?: number;
   library?: boolean;
   hasLoadError?: boolean;
   onRetry?: () => void;
@@ -50,6 +52,10 @@ export function PostVideoThumbnail({
         styles.container,
         library ? styles.library : { aspectRatio, maxHeight: 420 },
         journalStyle && styles.journal,
+        detailMaxHeight !== undefined && {
+          borderRadius: 0,
+          maxHeight: detailMaxHeight,
+        },
         pressed && styles.pressed,
       ]}
     >

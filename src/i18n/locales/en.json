@@ -258,6 +258,7 @@
     }
   },
   "posts": {
+    "detailTitle": "Journal entry",
     "readers": {
       "count_one": "Viewed by {{count}} family member",
       "count_other": "Viewed by {{count}} family members",

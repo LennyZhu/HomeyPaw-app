@@ -11,6 +11,8 @@ import {
 import { modalSupportedOrientations } from '@/config/orientation';
 import { lightColors, radius, shadows, spacing } from '@/theme';
 
+import { homeColors } from '@/theme/home-and-tabs';
+
 type Props = {
   canDelete: boolean;
   canEdit: boolean;
@@ -105,7 +107,7 @@ function ActionRow({
   label: string;
   onPress: () => void;
 }) {
-  const color = destructive ? lightColors.error : lightColors.textPrimary;
+  const color = destructive ? lightColors.error : homeColors.text;
 
   return (
     <Pressable
@@ -148,18 +150,20 @@ const styles = StyleSheet.create({
     ...shadows.subtle,
   },
   title: {
+    color: homeColors.text,
+    fontSize: 18,
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.md,
     paddingTop: spacing.xl,
   },
   actions: {
-    borderTopColor: lightColors.border,
+    borderTopColor: homeColors.border,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   action: {
     minHeight: 56,
     alignItems: 'center',
-    borderBottomColor: lightColors.border,
+    borderBottomColor: homeColors.border,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: spacing.md,
@@ -167,7 +171,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   cancelAction: {
-    backgroundColor: lightColors.surfaceSecondary,
+    backgroundColor: homeColors.controlSurface,
     borderBottomWidth: 0,
   },
   actionLabel: { flex: 1 },

@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 
 import { getUserAvatarInitial } from '../src/components/avatar-initial.ts';
-import { clampPhotoViewerIndex } from '../src/features/posts/photo-viewer-state.ts';
+import * as paging from '../src/features/posts/photo-viewer-state.ts';
+const { clampPhotoViewerIndex } = paging;
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
@@ -17,19 +18,15 @@ const [detail, actions, avatar, viewer, enText, zhText] = await Promise.all([
   read('src/i18n/locales/zh-HK.json'),
 ]);
 
-assert.ok(detail.includes('post.post_media.length === 1'));
-assert.ok(detail.includes('styles.singlePhotoWrap'));
-assert.ok(detail.includes('contentFit="contain"'));
-assert.ok(detail.includes('post.post_media[0]!.width'));
-assert.ok(detail.includes('Math.max(post.post_media[0]!.height, 1)'));
-assert.ok(detail.includes('onPress={() => openPhoto(0)}'));
-assert.ok(detail.includes("width: '100%'"));
-
-assert.ok(detail.includes('post.post_media.length > 1'));
-assert.ok(detail.includes('styles.photoGrid'));
-assert.ok(detail.includes('post.post_media.map((media, index)'));
-assert.ok(detail.includes('onPress={() => openPhoto(index)}'));
-assert.ok(detail.includes('contentFit="cover"'));
+const carousel = await read(
+  'src/features/posts/components/detail-photo-carousel.tsx',
+);
+assert.ok(!detail.includes('photoGrid'));
+assert.ok(detail.includes('onOpen={openPhoto}'));
+assert.ok(detail.includes('media={post.post_media}'));
+assert.ok(!carousel.includes('markPostRead'));
+assert.ok(!carousel.includes('usePostReaders'));
+assert.equal((detail.match(/void markPostRead\(post\)/g) ?? []).length, 2);
 assert.ok(detail.includes('initialIndex={viewerIndex}'));
 assert.equal(clampPhotoViewerIndex(0, 1), 0);
 for (let index = 0; index < 4; index += 1) {
@@ -50,7 +47,7 @@ assert.ok(viewer.includes('{controlsVisible && media.length > 1 ? ('));
 assert.ok(detail.includes('<Avatar'));
 assert.ok(detail.includes('authorMember?.avatarUrl'));
 assert.ok(detail.includes('usePetMembers(post?.pet_id ?? null)'));
-assert.ok(detail.includes('size={40}'));
+assert.ok(detail.includes('size={36}'));
 assert.ok(detail.includes('numberOfLines={1}'));
 assert.ok(detail.includes('accessibilityRole="image"'));
 assert.ok(detail.includes('accessible'));
@@ -75,119 +72,464 @@ assert.ok(actions.includes('lightColors.error'));
 assert.ok(actions.includes("t('common.cancel')"));
 
 assert.ok(detail.includes('style={styles.body}'));
-assert.ok(detail.includes('body: { width:'));
-assert.ok(detail.includes('maxWidth: 640'));
+assert.match(detail, /body: \{\s*width: '100%'/);
+assert.match(
+  detail,
+  /maxWidth: Platform.OS === 'ios' && !Platform.isPad \? '100%' : 640/,
+);
+assert.ok(!detail.includes('posts.detailTitle'));
+assert.ok(!detail.includes('styles.entry'));
 assert.equal(detail.includes('<Card'), false);
 
-// Only the receipt text is actionable inside wrapping author metadata.
+// The author timestamp remains informational. Only the bottom reader control opens the list.
 assert.equal(detail.includes('readersFooter'), false);
 assert.equal(detail.includes('readersRow'), false);
-assert.equal(detail.includes('borderTopWidth'), false);
+assert.ok(detail.includes('borderTopWidth: StyleSheet.hairlineWidth'));
 assert.equal(detail.includes('name="chevron-forward"'), false);
 assert.equal(detail.includes('posts.readers.empty'), false);
 assert.match(detail, /authorMetadata: \{[^}]*flexWrap: 'wrap'/);
-assert.match(detail, /authorDate: \{ minWidth: 0, flexShrink: 1 \}/);
-assert.match(detail, /readersAction: \{ minWidth: 0, flexShrink: 1 \}/);
+assert.match(
+  detail,
+  /authorDate: \{\s*minWidth: 0,\s*flexShrink: 1,\s*color: homeColors.secondaryText/,
+);
+assert.match(detail, /readersAction: \{[^}]*minHeight: 44/);
 assert.ok(detail.includes('hitSlop={spacing.sm}'));
 assert.ok(detail.includes("accessibilityHint={t('posts.readers.openHint')}"));
-const parsed = ts.createSourceFile(
-  'detail.tsx',
-  detail,
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.TSX,
-);
-let metadata;
-const findMetadata = (node) => {
-  if (
-    ts.isJsxElement(node) &&
-    node.openingElement
-      .getText(parsed)
-      .includes('style={styles.authorMetadata}')
-  )
-    metadata = node;
-  ts.forEachChild(node, findMetadata);
-};
-findMetadata(parsed);
-assert.ok(metadata);
-const emitted = ts.transpileModule(
-  `const render = () => (${metadata.getText(parsed)}); return render();`,
-  {
-    compilerOptions: { jsx: ts.JsxEmit.React, jsxFactory: 'element' },
-  },
-).outputText;
-const renderMetadata = new Function(
-  'element',
-  'View',
-  'AppText',
-  'Pressable',
-  'styles',
-  'spacing',
-  'authorDate',
-  'authorTime',
-  'readersQuery',
-  't',
-  'setReadersVisible',
-  emitted,
-);
-const flatten = (node) =>
-  !node || typeof node !== 'object'
-    ? []
-    : [node, ...node.children.flatMap(flatten)];
-for (const count of [0, 1, 3]) {
-  let opened = 0,
-    refreshed = 0;
-  const tree = renderMetadata(
-    (type, props, ...children) => ({ type, props, children }),
-    'View',
-    'AppText',
-    'Pressable',
-    {
-      authorMetadata: 'metadata',
-      authorDate: 'date',
-      readerMetadata: 'receipt',
-      readersAction: 'action',
-    },
-    { sm: 8 },
-    '2026年9月29日',
-    '15:43',
-    {
-      isSuccess: true,
-      data: Array(count),
-      refetch: () => {
-        refreshed += 1;
-      },
-    },
-    (key, options) =>
-      key === 'posts.readers.count' ? `${options.count} 人已查看` : key,
-    (visible) => {
-      assert.equal(visible, true);
-      opened += 1;
-    },
-  );
-  const nodes = flatten(tree),
-    actions = nodes.filter((node) => node.type === 'Pressable');
-  assert.equal(actions.length, count > 0 ? 1 : 0);
-  const date = nodes.find((node) => node.props?.style === 'date');
-  assert.deepEqual(date.children, ['2026年9月29日', ' · ', '15:43']);
-  assert.equal(date.props.onPress, undefined);
-  assert.equal(tree.props.onPress, undefined);
-  if (count > 0) {
-    assert.equal(actions[0].props.accessibilityRole, 'button');
-    assert.equal(actions[0].props.accessibilityLabel, `${count} 人已查看`);
-    assert.equal(actions[0].props.hitSlop, 8);
-    actions[0].props.onPress();
-    assert.equal(opened, 1);
-    assert.equal(refreshed, 1);
-  } else
-    assert.equal(
-      nodes.some((node) => node.props?.style === 'receipt'),
-      false,
-    );
+assert.ok(detail.includes('onActions={canDelete ? showActions : undefined}'));
+assert.ok(detail.includes('fallbackColors={journalAvatarColors}'));
+assert.ok(detail.includes('name={tagIcons[post.tag]}'));
+assert.ok(detail.includes('onPress={openVideo}'));
+assert.ok(detail.includes('onBack={leaveDetail}'));
+// Exercise the real JSX and callbacks with local hook state and no network.
+const jsx = (type, props, key) => ({ type, props, key });
+let state, cursor;
+function render(component, props = {}, values = []) {
+  state = values;
+  cursor = 0;
+  return component(props);
 }
-
+function nodes(tree) {
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  if (!tree?.props) return [];
+  return [tree, ...nodes(tree.props.children)];
+}
+function find(tree, name) {
+  return nodes(tree).find((n) => (n.type?.name ?? n.type) === name);
+}
+const t = (key, options) =>
+  key === 'posts.readers.count' ? options.count + ' 人已查看' : key;
+let reduceMotion = false;
+const common = {
+  'react-native-safe-area-context': {
+    useSafeAreaInsets: () => ({ top: 60, bottom: 40 }),
+  },
+  'react-native-reanimated': {
+    __esModule: true,
+    default: { View: 'AnimatedView' },
+    useReducedMotion: () => reduceMotion,
+  },
+  '@/components/avatar': { Avatar: 'Avatar' },
+  '@/components/icon-button': { IconButton: 'IconButton' },
+  'react/jsx-runtime': { jsx, jsxs: jsx },
+  react: {
+    useState(initial) {
+      const slot = cursor++,
+        values = state;
+      if (!(slot in values)) values[slot] = initial;
+      return [
+        values[slot],
+        (value) => {
+          values[slot] = value;
+        },
+      ];
+    },
+    useCallback: (fn) => fn,
+    useRef: (current) => ({ current }),
+  },
+  'react-native': {
+    Platform: { OS: 'ios', isPad: false },
+    useWindowDimensions: () => ({ height: 900 }),
+    StyleSheet: { create: (styles) => styles, hairlineWidth: 0.5 },
+    View: 'View',
+    Pressable: 'Pressable',
+    ScrollView: 'ScrollView',
+    FlatList: 'FlatList',
+    ActivityIndicator: 'ActivityIndicator',
+  },
+  'react-i18next': {
+    useTranslation: () => ({ t, i18n: { language: 'zh-HK' } }),
+  },
+  '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Ionicons' },
+  'expo-image': { Image: 'Image' },
+  '@/components/app-text': { AppText: 'AppText' },
+  '@/features/media/storage-signed-url': {
+    createStorageImageSource: (bucket, path, uri) => ({
+      uri,
+      cacheKey: bucket + ':' + path,
+    }),
+  },
+  '@/theme': { spacing: { sm: 8 } },
+};
+function load(source, modules = {}) {
+  const output = ts.transpileModule(source, {
+    fileName: 'test.tsx',
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  }).outputText;
+  const exports = {};
+  new Function('exports', 'require', output)(
+    exports,
+    (key) => modules[key] ?? common[key] ?? {},
+  );
+  return exports;
+}
+common['@/theme/home-and-tabs'] = load(
+  await read('src/theme/home-and-tabs.ts'),
+);
+const { DetailPhotoCarousel } = load(carousel, {
+  '../photo-viewer-state': paging,
+  '../post-media': { postMediaBucket: 'photos' },
+});
+const post = {
+  id: 'entry',
+  pet_id: 'pet',
+  author_id: 'me',
+  created_at: '2026-09-29T15:43:00Z',
+  event_date: '2026-09-29',
+  content: 'Long text '.repeat(500),
+  location_name: 'Park',
+  post_media: [],
+};
+let denied = false,
+  marked = 0,
+  refreshed = 0,
+  readers = { isSuccess: true, data: [] };
+const paths = [],
+  routes = [];
+const screen = load(detail, {
+  'expo-router': {
+    useLocalSearchParams: () => ({ id: post.id }),
+    useRouter: () => ({ push: (route) => routes.push(route) }),
+  },
+  '@/components/screen': { Screen: 'Screen' },
+  '@/features/auth/auth-context': { useAuth: () => ({ user: { id: 'me' } }) },
+  '@/features/family/family-queries': {
+    usePetMembers: () => ({ isError: denied }),
+    usePetPostAuthors: () => ({ isError: false }),
+  },
+  '@/features/family/historical-actor': {
+    resolveHistoricalActorDisplayName: () => 'Author',
+  },
+  '@/features/pets/pet-dates': { formatDateOnly: (date) => date },
+  './components/detail-photo-carousel': { DetailPhotoCarousel },
+  './components/post-readers-modal': { PostReadersModal: 'Readers' },
+  './components/post-video-thumbnail': { PostVideoThumbnail: 'Video' },
+  './components/post-photo-viewer': { PostPhotoViewer: 'Viewer' },
+  './post-queries': {
+    usePost: () => ({ data: post, isSuccess: true }),
+    useDeletePost: () => ({}),
+    usePostVideoThumbnailUrls: () => ({ data: { thumb: 'signed-thumb' } }),
+    usePostMediaUrls: (keys) => ({
+      data: Object.fromEntries(keys.map((k) => [k, 'signed-' + k])),
+      refetchPath: async (path) => paths.push(path),
+    }),
+  },
+  './post-read-queries': {
+    usePostReadReceipt: (_, enabled) => enabled,
+    useMarkPostRead: () => () => {
+      marked++;
+    },
+    usePostReaders: (_, enabled) => {
+      assert.equal(enabled, !denied);
+      return {
+        ...readers,
+        refetch: () => {
+          refreshed++;
+        },
+      };
+    },
+  },
+}).default;
+for (const count of [0, 1, 3]) {
+  refreshed = 0;
+  readers = { isSuccess: true, data: Array(count) };
+  const values = [];
+  const tree = render(screen, {}, values);
+  assert(!find(tree, 'DetailPhotoCarousel') && !find(tree, 'Video'));
+  const body = nodes(tree).find((n) => n.props.children === post.content);
+  assert.equal(body.props.numberOfLines, undefined);
+  const date = nodes(tree).find(
+    (n) => n.props.children?.[0] === post.event_date,
+  );
+  assert.deepEqual(date.props.children, [
+    post.event_date,
+    ' · ',
+    new Intl.DateTimeFormat('zh-HK', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(post.created_at)),
+  ]);
+  assert.equal(date.props.onPress, undefined);
+  assert.equal(tree.props.modal, true);
+  assert.equal(tree.props.style.backgroundColor, '#FFFFFF');
+  assert.equal(tree.props.contentContainerStyle.paddingHorizontal, 0);
+  assert.equal(tree.props.contentContainerStyle.maxWidth, '100%');
+  const nav = find(tree, 'DetailHeader');
+  const header = render(nav.type, nav.props);
+  assert.equal(header.props.style.minHeight, 56);
+  assert.equal(find(header, 'Avatar').props.size, 36);
+  assert.equal(find(header, 'AppText').props.children, 'Author');
+  assert.deepEqual(
+    nodes(header)
+      .filter((n) => n.type === 'IconButton')
+      .map((n) => n.props.icon),
+    ['chevron-back', 'ellipsis-horizontal'],
+  );
+  const scroll = find(tree, 'ScrollView');
+  assert(!find(scroll, 'DetailHeader'));
+  assert(!find(scroll, 'DetailInteractions'));
+  assert.equal(scroll.props.style.flex, 1);
+  assert.equal(body.props.style.fontSize, 16);
+  assert(nodes(scroll).indexOf(body) < nodes(scroll).indexOf(date));
+  const metadata = nodes(tree).find(
+    (n) => Array.isArray(n.props.children) && n.props.children.includes(date),
+  );
+  assert.equal(metadata.props.onPress, undefined);
+  assert(!find(metadata, 'Pressable'));
+  const footer = find(tree, 'DetailInteractions');
+  assert.equal(Boolean(footer), count > 0);
+  assert(!find(tree, 'Readers'));
+  if (!count) continue;
+  const location = nodes(tree).find(
+    (n) => n.props.children === post.location_name,
+  );
+  assert(nodes(tree).indexOf(footer) > nodes(tree).indexOf(location));
+  const controls = render(footer.type, footer.props);
+  assert.equal(controls.props.style.justifyContent, 'flex-end');
+  const buttons = nodes(controls).filter((n) => n.type === 'Pressable');
+  assert.equal(buttons.length, 1);
+  const button = buttons[0].props;
+  assert.equal(button.accessibilityRole, 'button');
+  assert.equal(button.accessibilityLabel, count + ' 人已查看');
+  assert.equal(button.hitSlop, 8);
+  assert.equal(button.style.minHeight, 44);
+  assert.equal(find(controls, 'Ionicons').props.name, 'eye-outline');
+  button.onPress();
+  assert.equal(refreshed, 1);
+  assert.equal(
+    find(render(screen, {}, values), 'Readers').props.readers.length,
+    count,
+  );
+  readers = { isSuccess: false, isError: true, data: Array(count) };
+  const error = render(screen, {}, values);
+  assert(!find(error, 'DetailInteractions'));
+  const modal = find(error, 'Readers').props;
+  assert.equal(modal.error, true);
+  assert.deepEqual(modal.readers, []);
+  modal.onRetry();
+  assert.equal(refreshed, 2);
+}
+readers = { isSuccess: false, isFetching: true };
+assert(!find(render(screen), 'DetailInteractions'));
+post.post_videos = { thumbnail_path: 'thumb' };
+const videoTree = render(screen);
+assert(!find(videoTree, 'DetailPhotoCarousel'));
+const video = find(videoTree, 'Video').props;
+assert.equal(video.thumbnailUrl, 'signed-thumb');
+assert.equal(video.detailMaxHeight, 520);
+assert.equal(typeof video.onRetry, 'function');
+video.onPress();
+assert.deepEqual(routes, ['/posts/entry/video']);
+assert.equal(marked, 1);
+delete post.post_videos;
+const layout = (width) => ({ nativeEvent: { layout: { width } } });
+for (let total = 1; total <= 9; total++) {
+  post.post_media = Array.from({ length: total }, (_, i) => ({
+    id: 'media-' + i,
+    storage_path: 'path-' + i,
+    width: [80, 160, 20, 100, 500, 0][i % 6],
+    height: 100,
+  }));
+  const detailState = [],
+    pageState = [];
+  const tree = render(screen, {}, detailState);
+  const props = find(tree, 'DetailPhotoCarousel').props;
+  const draw = () => render(DetailPhotoCarousel, props, pageState);
+  const frame = nodes(draw()).find((n) => n.props.onLayout).props;
+  assert.equal(frame.style[0].width, '100%');
+  assert.equal(frame.style[0].borderRadius, undefined);
+  assert.equal(frame.style[1].aspectRatio, 0.8);
+  const dimensions = () => find(draw(), 'AnimatedView').props.style[1];
+  frame.onLayout(layout(320));
+  assert.equal(dimensions().height, 400);
+  assert.equal(dimensions().transitionProperty, 'height');
+  assert.equal(dimensions().transitionDuration, 220);
+  const list = find(draw(), 'FlatList').props;
+  assert(list.horizontal && list.pagingEnabled);
+  assert.equal(list.scrollEnabled, total > 1);
+  assert.equal(list.data, post.post_media);
+  for (const [index, item] of list.data.entries()) {
+    const before = marked;
+    const offset = list.getItemLayout(null, index).offset;
+    assert.equal(offset, 320 * index);
+    const prior = dimensions().height;
+    const event = (x) => ({ nativeEvent: { contentOffset: { x } } });
+    if (index > 0) {
+      for (const delta of [190, 140, 170, 80]) {
+        list.onScroll(event(offset - delta));
+        assert.equal(
+          dimensions().height,
+          prior,
+          'dragging across midpoint must not resize',
+        );
+      }
+    }
+    list.onScroll(event(offset));
+    assert.equal(dimensions().height, prior);
+    list.onScrollEndDrag(event(offset - 40));
+    assert.equal(dimensions().height, prior);
+    if (index % 2) list.onMomentumScrollEnd(event(offset));
+    else list.onScrollEndDrag(event(offset));
+    assert.equal(
+      dimensions().height,
+      [400, 200, 520, 320, 112, 320][index % 6],
+    );
+    const current = draw();
+    const dots = nodes(current).filter(
+      (n) => n.props.style?.[0]?.backgroundColor === '#D8D8D8',
+    );
+    assert.equal(dots.length, total > 1 ? total : 0);
+    const counter = find(current, 'AppText');
+    if (total > 1) {
+      assert.equal(counter.props.children.join(''), index + 1 + '/' + total);
+      assert.deepEqual(
+        dots.map((dot) => dot.props.style[1]?.backgroundColor),
+        list.data.map((_, i) => (i === index ? '#222222' : undefined)),
+      );
+    } else assert.equal(counter, undefined);
+    const page = list.renderItem({ item, index });
+    const photoState = [];
+    const photo = () => render(page.type, page.props, photoState);
+    const image = find(photo(), 'Image').props;
+    assert.equal(image.source.uri, 'signed-' + item.storage_path);
+    assert.equal(
+      image.contentFit,
+      [0, 1, 3].includes(index % 6) ? 'cover' : 'contain',
+    );
+    assert(find(photo(), 'ActivityIndicator'));
+    image.onLoad();
+    assert(!find(photo(), 'ActivityIndicator'));
+    if (total === 1) {
+      image.onError();
+      assert.deepEqual(paths, [item.storage_path]);
+      const retry = nodes(photo()).find(
+        (n) => n.props.accessibilityLabel === 'common.retry',
+      );
+      await retry.props.onPress();
+      assert.deepEqual(paths, [item.storage_path, item.storage_path]);
+      assert(find(photo(), 'Image'));
+      const missing = render(page.type, {
+        ...page.props,
+        uri: undefined,
+        loading: false,
+      });
+      assert(!find(missing, 'Image'));
+      assert(
+        nodes(missing).some(
+          (n) => n.props.accessibilityLabel === 'common.retry',
+        ),
+      );
+    }
+    assert.equal(marked, before);
+    find(photo(), 'Pressable').props.onPress();
+    assert.equal(marked, before + 1);
+    const full = find(render(screen, {}, detailState), 'Viewer').props;
+    assert.equal(full.initialIndex, index);
+    assert.equal(full.media, post.post_media);
+    full.onClose();
+  }
+  reduceMotion = true;
+  frame.onLayout(layout(640));
+  assert.equal(dimensions().transitionDuration, 0);
+  assert.equal(
+    dimensions().height,
+    [800, 400, 520, 640, 128, 520][(total - 1) % 6],
+  );
+  reduceMotion = false;
+  assert.equal(find(draw(), 'FlatList').props.initialScrollIndex, total - 1);
+}
+// Exercise the measured page and the image itself. A full-width parent alone
+// cannot guarantee that contain fills the width of a height-limited viewport.
+for (const width of [320, 375, 402, 440]) {
+  for (const [w, h] of [
+    [16, 9],
+    [4, 3],
+    [1, 1],
+    [4, 5],
+    [3, 4],
+    [2, 3],
+    [9, 16],
+    [1, 4],
+    [5, 1],
+  ]) {
+    const item = { id: 'photo', storage_path: 'photo', width: w, height: h };
+    const props = {
+      media: [item],
+      urls: { photo: 'signed' },
+      maxHeight: 505.7,
+    };
+    const values = [];
+    const draw = () => render(DetailPhotoCarousel, props, values);
+    find(draw(), 'AnimatedView').props.onLayout(layout(width));
+    const frameHeight = find(draw(), 'AnimatedView').props.style[1].height;
+    const page = find(draw(), 'FlatList').props.renderItem({ item, index: 0 });
+    const tree = render(page.type, page.props);
+    assert.equal(tree.props.style.width, width);
+    const image = find(tree, 'Image').props;
+    if ((w === 1 && h === 4) || w === 5) {
+      assert.equal(image.contentFit, 'contain');
+      assert.equal(frameHeight, w === 5 ? 112 : props.maxHeight);
+      continue;
+    }
+    assert.equal(image.contentFit, 'cover');
+    assert.equal(image.style.width, width);
+    assert.equal(image.style.height, frameHeight);
+    const natural = (width * h) / w;
+    assert(frameHeight >= natural * 0.9 - 1e-6);
+    assert(frameHeight <= natural + 1e-6);
+    if (w / h >= 2 / 3) assert(Math.abs(frameHeight - natural) < 1e-6);
+  }
+}
+common['react-native'].Platform.isPad = true;
+const tabletState = [];
+const tablet = () =>
+  render(
+    DetailPhotoCarousel,
+    {
+      media: [{ id: 'tablet', width: 3, height: 4 }],
+      urls: {},
+      maxHeight: 520,
+    },
+    tabletState,
+  );
+find(tablet(), 'AnimatedView').props.onLayout(layout(640));
+assert.equal(find(tablet(), 'AnimatedView').props.style[1].height, 520);
+common['react-native'].Platform.isPad = false;
+assert.ok(viewer.includes('contentFit="contain"'));
+denied = true;
+const restricted = render(screen);
+assert(
+  !find(restricted, 'DetailPhotoCarousel') &&
+    !find(restricted, 'DetailInteractions') &&
+    !find(restricted, 'Viewer'),
+);
 const en = JSON.parse(enText);
 const zh = JSON.parse(zhText);
+assert.equal(en.posts.detailTitle, 'Journal entry');
+assert.equal(zh.posts.detailTitle, '日記詳情');
 assert.equal(en.posts.actions.title, 'Journal actions');
 assert.equal(en.posts.actions.edit, 'Edit Journal');
 assert.equal(en.posts.delete.action, 'Delete Journal');
@@ -198,5 +540,5 @@ assert.ok(en.posts.photos.openFullscreenPosition.includes('{{total}}'));
 assert.ok(zh.posts.photos.openFullscreenPosition.includes('{{total}}'));
 
 console.log(
-  'PASS: Journal media/author/actions retained; no footer; actual metadata JSX hides zero readers, renders only count as an accessible action, leaves date/time noninteractive, and allows wrapping.',
+  'PASS: S22 photo paging, viewer handoff, recovery, permissions, video, text and reader actions.',
 );

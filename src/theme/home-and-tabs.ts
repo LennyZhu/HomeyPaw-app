@@ -15,6 +15,11 @@ export const homeColors = {
   danger: '#9C3737',
 } as const;
 
+export const journalAvatarColors = {
+  background: homeColors.controlSurface,
+  text: homeColors.avatarInitial,
+} as const;
+
 export const homeLayout = {
   screenPadding: 20,
   sectionGap: 12,

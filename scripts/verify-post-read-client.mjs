@@ -190,10 +190,15 @@ assert.match(
 assert.ok(screen.includes('usePostReadReceipt(post, contentReady)'));
 assert.ok(screen.includes('usePostReaders(post, isViewing)'));
 assert.ok(screen.includes('readersQuery.data.length'));
-assert.ok(screen.includes('void readersQuery.refetch()'));
+assert.ok(screen.includes('onRetry={() => void readersQuery.refetch()}'));
+assert.ok(screen.includes('post.location_name ?'));
 assert.ok(
-  screen.indexOf('posts.readers.count') <
-    screen.indexOf('post.location_name ?'),
+  screen.includes('void readersQuery.refetch({ cancelRefetch: false })'),
+);
+assert.ok(
+  screen.includes('posts.readers.count') &&
+    screen.indexOf('<DetailInteractions') >
+      screen.indexOf('post.location_name ?'),
 );
 assert.ok(
   screen.includes('readersQuery.isSuccess && readersQuery.data.length > 0'),
@@ -228,6 +233,7 @@ assert.ok(
   ),
 );
 for (const file of [
+  'src/features/posts/components/detail-photo-carousel.tsx',
   'src/features/posts/components/post-photo-viewer.tsx',
   'src/features/posts/components/post-media-preview.tsx',
   'src/features/posts/components/post-video-thumbnail.tsx',

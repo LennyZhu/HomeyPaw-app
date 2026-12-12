@@ -1,15 +1,24 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { IconButton } from '@/components/icon-button';
-import { LoadingView } from '@/components/loading-view';
+import { tagIcons } from '@/features/journal/journal-feed';
 import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
@@ -20,7 +29,8 @@ import {
 } from '@/features/family/family-queries';
 import { resolveHistoricalActorDisplayName } from '@/features/family/historical-actor';
 import { formatDateOnly } from '@/features/pets/pet-dates';
-import { lightColors, radius, spacing } from '@/theme';
+import { spacing } from '@/theme';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 
 import { PostActionsModal } from './components/post-actions-modal';
 import { PostPhotoViewer } from './components/post-photo-viewer';
@@ -31,7 +41,7 @@ import {
   usePostReadReceipt,
   usePostReaders,
 } from './post-read-queries';
-import { postMediaBucket } from './post-media';
+import { DetailPhotoCarousel } from './components/detail-photo-carousel';
 import {
   useDeletePost,
   usePost,
@@ -39,10 +49,49 @@ import {
   usePostVideoThumbnailUrls,
 } from './post-queries';
 
+function DetailHeader({
+  children,
+  onBack,
+  onActions,
+}: {
+  children?: ReactNode;
+  onBack: () => void;
+  onActions?: (() => void) | undefined;
+}) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.topBar}>
+      <IconButton
+        accessibilityLabel={t('common.back')}
+        color={homeColors.text}
+        size={24}
+        icon="chevron-back"
+        style={styles.navButton}
+        onPress={onBack}
+      />
+      {children}
+      {onActions ? (
+        <IconButton
+          accessibilityLabel={t('posts.actions.title')}
+          color={homeColors.text}
+          size={24}
+          icon="ellipsis-horizontal"
+          style={styles.navButton}
+          onPress={onActions}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 export default function PostDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { i18n, t } = useTranslation();
   const router = useRouter();
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const mediaMaxHeight =
+    Math.max(1, height - insets.top - insets.bottom) * 0.65;
   const { user } = useAuth();
   const postQuery = usePost(id);
   const deletePost = useDeletePost();
@@ -65,9 +114,11 @@ export default function PostDetailScreen() {
       const lastRecoveryAt = mediaRecoveryAt.current.get(storagePath) ?? 0;
       if (Date.now() - lastRecoveryAt < 60_000) return;
       mediaRecoveryAt.current.set(storagePath, Date.now());
-      void urlsQuery.refetchPath(storagePath);
+      void urlsQuery.refetchPath(storagePath).catch(() => {
+        // The failed page keeps its manual retry action.
+      });
     },
-    [urlsQuery],
+    [urlsQuery.refetchPath],
   );
   const lastVideoThumbnailRecoveryAt = useRef(0);
   const recoverVideoThumbnailUrl = useCallback(() => {
@@ -132,32 +183,42 @@ export default function PostDetailScreen() {
     ]);
   };
 
-  if (postQuery.isPending) {
-    return <LoadingView label={t('posts.loading.detail')} />;
-  }
-
-  if (!post) {
+  if (
+    postQuery.isPending ||
+    !post ||
+    membersQuery.isError ||
+    authorsQuery.isError
+  ) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('posts.errors.notFound')}</AppText>
-        <AppButton
-          label={t('common.back')}
-          onPress={leaveDetail}
-          variant="secondary"
-        />
-      </Screen>
-    );
-  }
-
-  if (membersQuery.isError || authorsQuery.isError) {
-    return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('posts.errors.notFound')}</AppText>
-        <AppButton
-          label={t('common.back')}
-          onPress={leaveDetail}
-          variant="secondary"
-        />
+      <Screen modal style={styles.screen} contentContainerStyle={styles.frame}>
+        <DetailHeader onBack={leaveDetail} />
+        <ScrollView contentContainerStyle={styles.status}>
+          {postQuery.isPending ? (
+            <>
+              <ActivityIndicator color={homeColors.text} />
+              <AppText style={styles.secondary}>
+                {t('posts.loading.detail')}
+              </AppText>
+            </>
+          ) : (
+            <>
+              <Ionicons
+                accessible={false}
+                name="book-outline"
+                size={32}
+                color={homeColors.secondaryText}
+              />
+              <AppText style={styles.statusText}>
+                {t('posts.errors.notFound')}
+              </AppText>
+              <AppButton
+                label={t('common.back')}
+                onPress={leaveDetail}
+                style={styles.backButton}
+              />
+            </>
+          )}
+        </ScrollView>
       </Screen>
     );
   }
@@ -199,23 +260,11 @@ export default function PostDetailScreen() {
   };
 
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <View style={styles.topBar}>
-        <IconButton
-          accessibilityLabel={t('common.back')}
-          icon="chevron-back"
-          onPress={leaveDetail}
-        />
-        {canDelete ? (
-          <IconButton
-            accessibilityLabel={t('posts.actions.title')}
-            icon="ellipsis-horizontal"
-            onPress={showActions}
-          />
-        ) : null}
-      </View>
-
-      <View style={styles.authorHeader}>
+    <Screen modal style={styles.screen} contentContainerStyle={styles.frame}>
+      <DetailHeader
+        onBack={leaveDetail}
+        onActions={canDelete ? showActions : undefined}
+      >
         <View
           accessibilityLabel={authorAvatarLabel}
           accessibilityRole="image"
@@ -224,7 +273,8 @@ export default function PostDetailScreen() {
           <Avatar
             accessibilityLabel={authorAvatarLabel}
             name={authorName}
-            size={40}
+            size={36}
+            fallbackColors={journalAvatarColors}
             source={createStorageImageSource(
               profileAvatarBucket,
               authorMember?.avatarPath ?? '',
@@ -232,15 +282,57 @@ export default function PostDetailScreen() {
             )}
           />
         </View>
-        <View style={styles.authorCopy}>
-          <AppText
-            ellipsizeMode="tail"
-            numberOfLines={1}
-            style={styles.authorName}
-            variant="headline"
-          >
-            {authorName}
-          </AppText>
+        <AppText
+          accessibilityRole="header"
+          accessibilityLabel={authorName}
+          ellipsizeMode="tail"
+          numberOfLines={1}
+          style={styles.authorName}
+          variant="headline"
+        >
+          {authorName}
+        </AppText>
+      </DetailHeader>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {post.post_media.length > 0 ? (
+          <DetailPhotoCarousel
+            key={post.id}
+            maxHeight={mediaMaxHeight}
+            media={post.post_media}
+            urls={urlsQuery.data}
+            loading={urlsQuery.isPending}
+            onOpen={openPhoto}
+            onImageError={recoverPhotoUrl}
+            onRetry={urlsQuery.refetchPath}
+          />
+        ) : null}
+
+        {post.post_videos ? (
+          <PostVideoThumbnail
+            journalStyle
+            detailMaxHeight={mediaMaxHeight}
+            hasLoadError={videoThumbnailUrlsQuery.isError}
+            onRetry={() => void videoThumbnailUrlsQuery.refetch()}
+            onImageError={recoverVideoThumbnailUrl}
+            onPress={openVideo}
+            thumbnailUrl={
+              videoThumbnailUrlsQuery.data?.[post.post_videos.thumbnail_path] ??
+              null
+            }
+            video={post.post_videos}
+          />
+        ) : null}
+
+        <View style={styles.copy}>
+          {post.content ? (
+            <AppText style={styles.body} variant="body">
+              {post.content}
+            </AppText>
+          ) : null}
           <View style={styles.authorMetadata}>
             <AppText
               style={styles.authorDate}
@@ -249,132 +341,49 @@ export default function PostDetailScreen() {
             >
               {authorDate} · {authorTime}
             </AppText>
-            {readersQuery.isSuccess && readersQuery.data.length > 0 ? (
-              <View style={styles.readerMetadata}>
-                <AppText accessible={false} tone="secondary" variant="footnote">
-                  ·
+            {post.tag ? (
+              <View style={styles.tag}>
+                <Ionicons
+                  accessible={false}
+                  name={tagIcons[post.tag]}
+                  size={15}
+                  color={homeColors.secondaryText}
+                />
+                <AppText style={styles.tagLabel} variant="caption">
+                  {t(`posts.tags.${post.tag}`)}
                 </AppText>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('posts.readers.count', {
-                    count: readersQuery.data.length,
-                  })}
-                  accessibilityHint={t('posts.readers.openHint')}
-                  hitSlop={spacing.sm}
-                  onPress={() => {
-                    setReadersVisible(true);
-                    void readersQuery.refetch();
-                  }}
-                  style={styles.readersAction}
-                >
-                  <AppText tone="secondary" variant="footnote">
-                    {t('posts.readers.count', {
-                      count: readersQuery.data.length,
-                    })}
-                  </AppText>
-                </Pressable>
               </View>
             ) : null}
           </View>
-        </View>
-        {post.tag ? (
-          <View style={styles.tag}>
-            <AppText tone="brand" variant="footnote">
-              {t(`posts.tags.${post.tag}`)}
-            </AppText>
-          </View>
-        ) : null}
-      </View>
-
-      {post.post_media.length === 1 ? (
-        <Pressable
-          accessibilityLabel={t('posts.photos.openFullscreenPosition', {
-            position: 1,
-            total: 1,
-          })}
-          accessibilityRole="button"
-          onPress={() => openPhoto(0)}
-          style={({ pressed }) => [
-            styles.singlePhotoWrap,
-            {
-              aspectRatio:
-                post.post_media[0]!.width /
-                Math.max(post.post_media[0]!.height, 1),
-            },
-            pressed && styles.photoPressed,
-          ]}
-        >
-          <Image
-            cachePolicy="memory-disk"
-            contentFit="contain"
-            onError={() => recoverPhotoUrl(post.post_media[0]!.storage_path)}
-            recyclingKey={post.post_media[0]!.id}
-            source={createStorageImageSource(
-              postMediaBucket,
-              post.post_media[0]!.storage_path,
-              urlsQuery.data?.[post.post_media[0]!.storage_path],
-            )}
-            style={styles.singlePhoto}
-            transition={180}
-          />
-        </Pressable>
-      ) : post.post_media.length > 1 ? (
-        <View style={styles.photoGrid}>
-          {post.post_media.map((media, index) => (
-            <Pressable
-              accessibilityLabel={t('posts.photos.openFullscreenPosition', {
-                position: index + 1,
-                total: post.post_media.length,
-              })}
-              accessibilityRole="button"
-              key={media.id}
-              onPress={() => openPhoto(index)}
-              style={styles.photoWrap}
-            >
-              <Image
-                cachePolicy="memory-disk"
-                contentFit="cover"
-                onError={() => recoverPhotoUrl(media.storage_path)}
-                recyclingKey={media.id}
-                source={createStorageImageSource(
-                  postMediaBucket,
-                  media.storage_path,
-                  urlsQuery.data?.[media.storage_path],
-                )}
-                style={styles.photo}
-                transition={180}
+          {post.location_name ? (
+            <View style={styles.locationRow}>
+              <Ionicons
+                accessible={false}
+                color={homeColors.secondaryText}
+                name="location-outline"
+                size={16}
               />
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
+              <AppText
+                style={styles.location}
+                variant="footnote"
+                tone="secondary"
+              >
+                {post.location_name}
+              </AppText>
+            </View>
+          ) : null}
 
-      {post.post_videos ? (
-        <PostVideoThumbnail
-          onImageError={recoverVideoThumbnailUrl}
-          onPress={openVideo}
-          thumbnailUrl={
-            videoThumbnailUrlsQuery.data?.[post.post_videos.thumbnail_path] ??
-            null
-          }
-          video={post.post_videos}
+          {deleteError ? <AppText tone="error">{deleteError}</AppText> : null}
+        </View>
+      </ScrollView>
+      {readersQuery.isSuccess && readersQuery.data.length > 0 ? (
+        <DetailInteractions
+          count={readersQuery.data.length}
+          onShowReaders={() => {
+            setReadersVisible(true);
+            void readersQuery.refetch({ cancelRefetch: false });
+          }}
         />
-      ) : null}
-
-      {post.content ? (
-        <AppText style={styles.body} variant="body">
-          {post.content}
-        </AppText>
-      ) : null}
-      {post.location_name ? (
-        <View style={styles.locationRow}>
-          <Ionicons
-            color={lightColors.textSecondary}
-            name="location-outline"
-            size={18}
-          />
-          <AppText tone="secondary">{post.location_name}</AppText>
-        </View>
       ) : null}
 
       {readersVisible ? (
@@ -386,8 +395,6 @@ export default function PostDetailScreen() {
           onClose={() => setReadersVisible(false)}
         />
       ) : null}
-
-      {deleteError ? <AppText tone="error">{deleteError}</AppText> : null}
 
       <PostActionsModal
         canDelete={canDelete}
@@ -420,83 +427,123 @@ export default function PostDetailScreen() {
   );
 }
 
+function DetailInteractions({
+  count,
+  onShowReaders,
+}: {
+  count: number;
+  onShowReaders: () => void;
+}) {
+  const { t } = useTranslation();
+  const label = t('posts.readers.count', { count });
+  return (
+    <View style={styles.interactions}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={t('posts.readers.openHint')}
+        hitSlop={spacing.sm}
+        onPress={onShowReaders}
+        style={styles.readersAction}
+      >
+        <Ionicons
+          accessible={false}
+          name="eye-outline"
+          size={20}
+          color={homeColors.secondaryText}
+        />
+        <AppText variant="footnote" style={styles.readerCount}>
+          {label}
+        </AppText>
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   authorMetadata: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    alignItems: 'baseline',
-    gap: spacing.xs,
+    alignItems: 'center',
+    gap: spacing.sm,
   },
-  authorDate: { minWidth: 0, flexShrink: 1 },
-  readerMetadata: {
-    maxWidth: '100%',
-    flexShrink: 1,
+  authorDate: { minWidth: 0, flexShrink: 1, color: homeColors.secondaryText },
+  interactions: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: spacing.xs,
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: homeColors.border,
+    justifyContent: 'flex-end',
+    backgroundColor: homeColors.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 4,
   },
-  readersAction: { minWidth: 0, flexShrink: 1 },
-  content: {
-    gap: spacing.xl,
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.md,
+  readersAction: {
+    minWidth: 0,
+    flexShrink: 1,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  screen: { backgroundColor: homeColors.surface },
+  frame: {
+    paddingHorizontal: 0,
+    maxWidth: Platform.OS === 'ios' && !Platform.isPad ? '100%' : 640,
+  },
+  scroll: { flex: 1 },
+  secondary: { color: homeColors.secondaryText },
+  status: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 14,
+  },
+  statusText: { color: homeColors.text, textAlign: 'center' },
+  backButton: {
+    backgroundColor: homeColors.controlText,
+    borderRadius: 24,
+    paddingHorizontal: 28,
+    minHeight: 44,
   },
   topBar: {
-    alignItems: 'center',
     flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  authorHeader: {
-    width: '100%',
-    maxWidth: 640,
     alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.md,
+    minHeight: 56,
+    paddingHorizontal: 6,
   },
-  authorCopy: {
-    minWidth: 0,
-    flex: 1,
-    gap: spacing.xs,
-  },
+  navButton: { backgroundColor: 'transparent' },
+  content: { paddingBottom: 24 },
+  copy: { paddingHorizontal: 16, paddingTop: 14, gap: 12 },
   authorName: {
+    flex: 1,
     minWidth: 0,
-    flexShrink: 1,
+    marginHorizontal: 10,
+    fontSize: 16,
+    fontWeight: '600',
+    color: homeColors.text,
   },
+  readerCount: { color: homeColors.secondaryText, flexShrink: 1 },
   tag: {
-    backgroundColor: lightColors.primarySoft,
-    borderRadius: radius.full,
-    flexShrink: 0,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  singlePhotoWrap: {
-    width: '100%',
-    backgroundColor: lightColors.surfaceSecondary,
-    borderRadius: radius.md,
-    overflow: 'hidden',
-  },
-  singlePhoto: {
-    width: '100%',
-    height: '100%',
-  },
-  photoGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  photoWrap: {
-    width: '48.5%',
-  },
-  photo: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: radius.md,
-  },
-  photoPressed: { opacity: 0.76 },
-  body: { width: '100%', maxWidth: 640 },
-  locationRow: {
     alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.sm,
+    gap: 5,
+    maxWidth: '100%',
+    backgroundColor: homeColors.controlSurface,
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
+  tagLabel: { color: homeColors.secondaryText, flexShrink: 1 },
+  body: {
+    width: '100%',
+    color: homeColors.text,
+    fontSize: 16,
+    fontWeight: '400',
+    lineHeight: 26,
+  },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  location: { color: homeColors.secondaryText, flexShrink: 1 },
 });

@@ -22,6 +22,7 @@ import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
 import { lightColors, radius, shadows, spacing } from '@/theme';
 
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 import type { PostReader } from '../post-read-queries';
 
 export function PostReadersModal({
@@ -75,6 +76,7 @@ export function PostReadersModal({
               <IconButton
                 accessibilityLabel={t('common.close')}
                 icon="close"
+                color={homeColors.text}
                 onPress={onClose}
               />
             </View>
@@ -89,22 +91,32 @@ export function PostReadersModal({
                   accessibilityRole="progressbar"
                   style={[styles.message, styles.loading]}
                 >
-                  <ActivityIndicator color={lightColors.textSecondary} />
-                  <AppText tone="secondary" variant="subheadline">
+                  <ActivityIndicator color={homeColors.secondaryText} />
+                  <AppText
+                    style={styles.secondary}
+                    tone="secondary"
+                    variant="subheadline"
+                  >
                     {t('posts.readers.loading')}
                   </AppText>
                 </View>
               ) : error ? (
                 <View style={styles.message}>
-                  <AppText tone="secondary">{t('posts.readers.error')}</AppText>
+                  <AppText style={styles.secondary} tone="secondary">
+                    {t('posts.readers.error')}
+                  </AppText>
                   <AppButton
                     label={t('common.retry')}
                     onPress={onRetry}
                     variant="secondary"
+                    style={styles.retry}
                   />
                 </View>
               ) : readers.length === 0 ? (
-                <AppText style={styles.message} tone="secondary">
+                <AppText
+                  style={[styles.message, styles.secondary]}
+                  tone="secondary"
+                >
                   {t('posts.readers.empty')}
                 </AppText>
               ) : (
@@ -123,6 +135,7 @@ export function PostReadersModal({
                         })}
                         name={reader.displayName}
                         size={46}
+                        fallbackColors={journalAvatarColors}
                         source={createStorageImageSource(
                           profileAvatarBucket,
                           reader.avatarPath ?? '',
@@ -130,10 +143,14 @@ export function PostReadersModal({
                         )}
                       />
                       <View style={styles.copy}>
-                        <AppText variant="headline">
+                        <AppText style={styles.name} variant="headline">
                           {reader.displayName}
                         </AppText>
-                        <AppText tone="secondary" variant="footnote">
+                        <AppText
+                          style={styles.secondary}
+                          tone="secondary"
+                          variant="footnote"
+                        >
                           {formatter.format(new Date(reader.firstReadAt))}
                         </AppText>
                       </View>
@@ -165,7 +182,7 @@ const styles = StyleSheet.create({
     ...contentStyles.modal,
   },
   sheet: {
-    backgroundColor: lightColors.background,
+    backgroundColor: homeColors.surface,
     borderRadius: radius.xl,
     overflow: 'hidden',
     paddingHorizontal: spacing.xl,
@@ -179,7 +196,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.md,
   },
-  title: { flex: 1, minWidth: 0 },
+  title: { flex: 1, minWidth: 0, color: homeColors.text, fontSize: 18 },
+  secondary: { color: homeColors.secondaryText },
+  name: { color: homeColors.text, fontSize: 16 },
+  retry: { backgroundColor: homeColors.controlSurface },
   scroll: { flexGrow: 0, flexShrink: 1 },
   list: { paddingTop: spacing.md, paddingBottom: spacing.lg },
   row: {

@@ -1,6 +1,18 @@
 import type { PostWithMedia } from '@/features/posts/post-queries';
 import type { PostTag } from '@/types/database';
 
+export const tagIcons = {
+  walk: 'paw-outline',
+  meal: 'restaurant-outline',
+  sleep: 'moon-outline',
+  play: 'tennisball-outline',
+  grooming: 'cut-outline',
+  vet: 'medkit-outline',
+  birthday: 'gift-outline',
+  travel: 'airplane-outline',
+  other: 'pricetag-outline',
+} as const;
+
 export const journalMediaTypes = ['all', 'photos', 'videos'] as const;
 export type JournalMediaType = (typeof journalMediaTypes)[number];
 export type JournalFeedFilter = {

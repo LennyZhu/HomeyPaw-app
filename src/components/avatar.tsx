@@ -10,6 +10,7 @@ import { getUserAvatarInitial } from './avatar-initial';
 type AvatarProps = {
   accessibilityLabel: string;
   name: string;
+  fallbackColors?: { background: string; text: string };
   size?: number;
   source?: ImageProps['source'];
   onError?: ImageProps['onError'];
@@ -18,6 +19,7 @@ type AvatarProps = {
 export function Avatar({
   accessibilityLabel,
   name,
+  fallbackColors,
   size = 64,
   source,
   onError,
@@ -48,10 +50,17 @@ export function Avatar({
     <View
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="image"
-      style={[styles.fallback, dimensionStyle]}
+      style={[
+        styles.fallback,
+        dimensionStyle,
+        fallbackColors && { backgroundColor: fallbackColors.background },
+      ]}
     >
       <AppText
-        style={{ fontSize: size * 0.36, lineHeight: size * 0.46 }}
+        style={[
+          { fontSize: size * 0.36, lineHeight: size * 0.46 },
+          fallbackColors && { color: fallbackColors.text },
+        ]}
         tone="brand"
         variant="title2"
       >
