@@ -5,8 +5,9 @@ import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { lightColors, radius, spacing, typography } from '@/theme';
+import { radius, spacing, typography } from '@/theme';
 
+import { chatColors } from '../chat-colors';
 import type { ChatListMessage } from '../chat-queries';
 
 const messageLimit = 2000;
@@ -41,12 +42,19 @@ export function ChatEditMessageModal({
       presentationStyle="pageSheet"
       visible
     >
-      <ModalScreen contentContainerStyle={styles.container}>
+      <ModalScreen
+        style={styles.surface}
+        contentContainerStyle={styles.container}
+      >
         <View style={styles.header}>
-          <AppText accessibilityRole="header" variant="title2">
+          <AppText
+            style={styles.text}
+            accessibilityRole="header"
+            variant="title2"
+          >
             {t('chat.live.edit.title')}
           </AppText>
-          <AppText tone="secondary" variant="footnote">
+          <AppText style={styles.muted} tone="secondary" variant="footnote">
             {t('chat.live.edit.body')}
           </AppText>
         </View>
@@ -65,7 +73,7 @@ export function ChatEditMessageModal({
 
         <AppText
           accessibilityLiveRegion="polite"
-          style={styles.characterCount}
+          style={[styles.characterCount, !error && styles.muted]}
           tone={error ? 'error' : 'tertiary'}
           variant="caption"
         >
@@ -81,7 +89,7 @@ export function ChatEditMessageModal({
             disabled={isSaving}
             label={t('common.cancel')}
             onPress={onClose}
-            style={styles.action}
+            style={[styles.action, styles.cancel]}
             variant="secondary"
           />
           <AppButton
@@ -98,26 +106,28 @@ export function ChatEditMessageModal({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
+  surface: { backgroundColor: chatColors.surface },
+  muted: { color: chatColors.muted },
+  text: { color: chatColors.text },
   container: {
     paddingTop: spacing.xl,
-    backgroundColor: lightColors.background,
     gap: spacing.xl,
     paddingHorizontal: spacing.xl,
   },
   header: { gap: spacing.xs },
   input: {
     minHeight: 180,
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
+    backgroundColor: chatColors.incoming,
+    borderColor: chatColors.border,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    color: lightColors.textPrimary,
+    color: chatColors.text,
     fontSize: typography.body.fontSize,
     lineHeight: typography.body.lineHeight,
     padding: spacing.lg,
   },
   characterCount: { textAlign: 'right' },
   actions: { flexDirection: 'row', gap: spacing.sm },
-  action: { flex: 1 },
+  action: { flex: 1, backgroundColor: chatColors.action },
+  cancel: { backgroundColor: chatColors.incoming },
 });

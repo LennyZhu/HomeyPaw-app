@@ -8,8 +8,9 @@ import { Avatar } from '@/components/avatar';
 import { IconButton } from '@/components/icon-button';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
-import { lightColors, radius, spacing } from '@/theme';
-
+import { spacing } from '@/theme';
+import { journalAvatarColors } from '@/theme/home-and-tabs';
+import { chatColors } from '../chat-colors';
 import type { ChatMemberSummary } from '../chat-queries';
 
 type ChatMembersModalProps = {
@@ -32,13 +33,20 @@ export function ChatMembersModal({
       presentationStyle="pageSheet"
       visible={visible}
     >
-      <ModalScreen contentContainerStyle={styles.container}>
+      <ModalScreen
+        style={styles.surface}
+        contentContainerStyle={styles.container}
+      >
         <View style={styles.header}>
           <View style={styles.headingCopy}>
-            <AppText accessibilityRole="header" variant="title2">
+            <AppText
+              style={styles.text}
+              accessibilityRole="header"
+              variant="title2"
+            >
               {t('chat.live.members.title')}
             </AppText>
-            <AppText tone="secondary" variant="footnote">
+            <AppText style={styles.muted} tone="secondary" variant="footnote">
               {t('chat.live.members.body', {
                 count: members.length,
               })}
@@ -46,6 +54,8 @@ export function ChatMembersModal({
           </View>
           <IconButton
             accessibilityLabel={t('common.close')}
+            style={styles.close}
+            color={chatColors.text}
             icon="close"
             onPress={onClose}
           />
@@ -58,8 +68,9 @@ export function ChatMembersModal({
                 accessibilityLabel={t('chat.live.accessibility.memberAvatar', {
                   name: member.displayName,
                 })}
+                fallbackColors={journalAvatarColors}
                 name={member.displayName}
-                size={46}
+                size={40}
                 source={createStorageImageSource(
                   profileAvatarBucket,
                   member.avatarPath ?? '',
@@ -67,21 +78,25 @@ export function ChatMembersModal({
                 )}
               />
               <View style={styles.memberCopy}>
-                <AppText variant="headline">{member.displayName}</AppText>
-                <AppText tone="secondary" variant="footnote">
+                <AppText style={styles.text} variant="headline">
+                  {member.displayName}
+                </AppText>
+                <AppText
+                  style={styles.muted}
+                  tone="secondary"
+                  variant="footnote"
+                >
                   {member.role === 'owner'
                     ? t('chat.live.members.owner')
                     : t('chat.live.members.member')}
                 </AppText>
               </View>
               {member.role === 'owner' ? (
-                <View style={styles.ownerBadge}>
-                  <Ionicons
-                    color={lightColors.secondary}
-                    name="shield-checkmark-outline"
-                    size={16}
-                  />
-                </View>
+                <Ionicons
+                  color={chatColors.muted}
+                  name="shield-checkmark-outline"
+                  size={19}
+                />
               ) : null}
             </View>
           ))}
@@ -92,8 +107,10 @@ export function ChatMembersModal({
 }
 
 const styles = StyleSheet.create({
+  surface: { backgroundColor: chatColors.surface },
+  muted: { color: chatColors.muted },
+  text: { color: chatColors.text },
   container: {
-    backgroundColor: lightColors.background,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xxxl,
   },
@@ -107,18 +124,11 @@ const styles = StyleSheet.create({
   memberRow: {
     minHeight: 72,
     alignItems: 'center',
-    borderBottomColor: lightColors.border,
+    borderBottomColor: chatColors.border,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: spacing.md,
   },
   memberCopy: { flex: 1, gap: 2 },
-  ownerBadge: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.full,
-    justifyContent: 'center',
-  },
+  close: { backgroundColor: 'transparent' },
 });

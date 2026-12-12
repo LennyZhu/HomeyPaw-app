@@ -744,7 +744,9 @@
       "loadEarlier": "載入較早訊息",
       "formerMember": "已離開的家庭成員",
       "retry": "重新傳送訊息",
-      "sendFailed": "尚未傳送 — 長按再試",
+      "sending": "傳送中",
+      "retryEarlier": "重新載入較早訊息",
+      "sendFailed": "未傳送 · 點按重試",
       "actions": {
         "title": "訊息操作"
       },
@@ -776,7 +778,7 @@
       },
       "edit": {
         "title": "編輯訊息",
-        "body": "只會修改訊息文字；原本的傳送者、毛孩及傳送時間不會改變。",
+        "body": "只會修改訊息文字，傳送者及傳送時間維持不變。",
         "inputLabel": "編輯你的家庭聊天室訊息",
         "charactersRemaining": "尚可輸入 {{count}} 個字元",
         "action": "編輯",
@@ -787,7 +789,7 @@
         "messageList": "私人家庭聊天室訊息列表",
         "you": "你",
         "memberAvatar": "{{name}}的個人圖片",
-        "retryHint": "長按並使用相同的安全訊息識別碼重新傳送",
+        "retryHint": "點兩下重新傳送",
         "deleteHint": "長按以顯示刪除確認",
         "actionsHint": "長按以顯示可用的訊息操作"
       },

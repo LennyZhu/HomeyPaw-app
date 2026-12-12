@@ -744,7 +744,9 @@
       "loadEarlier": "Load earlier messages",
       "formerMember": "Former family member",
       "retry": "Retry message",
-      "sendFailed": "Not sent — long press to retry",
+      "sending": "Sending",
+      "retryEarlier": "Retry loading earlier messages",
+      "sendFailed": "Not sent · Tap to retry",
       "actions": {
         "title": "Message actions"
       },
@@ -776,7 +778,7 @@
       },
       "edit": {
         "title": "Edit message",
-        "body": "Only the message text will change. The original sender, pet and sent time stay fixed.",
+        "body": "Only the message text will change. The sender and sent time stay the same.",
         "inputLabel": "Edit your family chat message",
         "charactersRemaining": "{{count}} characters remaining",
         "action": "Edit",
@@ -787,7 +789,7 @@
         "messageList": "Private family chat message list",
         "you": "You",
         "memberAvatar": "Profile image for {{name}}",
-        "retryHint": "Long press to retry with the same safe message identifier",
+        "retryHint": "Double tap to resend",
         "deleteHint": "Long press to show the delete confirmation",
         "actionsHint": "Long press to show the available message actions"
       },
