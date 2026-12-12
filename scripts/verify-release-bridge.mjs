@@ -193,7 +193,10 @@ assert.match(
 );
 assert.match(postQueries, /post\.post_videos \?\? null/);
 assert.match(home, /const postsQuery = usePosts\(petId\)/);
-assert.match(home, /postsQuery\.isError \|\|/);
+assert.match(
+  home,
+  /postsQuery\.isError \? \(\s*<HomeError\b[\s\S]*?onRetry=\{\(\) => void postsQuery\.refetch\(\)\}/u,
+);
 assert.match(journal, /const postsQuery = usePosts\(petId, dateRange\)/);
 assert.match(journal, /petsState\.isError \|\| postsQuery\.isError/);
 console.log(

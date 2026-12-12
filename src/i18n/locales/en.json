@@ -110,6 +110,22 @@
     "profile": "Me"
   },
   "home": {
+    "switchCurrentPet": "Switch pet. Current pet: {{name}}, {{summary}}",
+    "loading": "Loading home",
+    "loadingActivity": "Loading family activity",
+    "loadingCare": "Loading care…",
+    "noCare": "No care recorded yet",
+    "careCount_one": "{{count}} care entry today",
+    "careCount_other": "{{count}} care entries today",
+    "careHistory": "Care history",
+    "scheduleTodayEmpty": "Today: No schedule",
+    "scheduleCalendar": "Calendar for {{date}}",
+    "openFamilyMembers_one": "View {{count}} family member",
+    "openFamilyMembers_other": "View {{count}} family members",
+    "photoEntry": "Photo journal entry",
+    "videoEntry": "Video journal entry",
+    "textEntry": "Text journal entry",
+    "activityPreview": "{{kind}}. {{title}}. {{author}}. {{date}}.",
     "greeting": "Good evening 👋",
     "greetings": {
       "morning": "Good morning 👋",
@@ -153,6 +169,9 @@
       "empty": "As the journal grows, precious memories will return here."
     },
     "errors": {
+      "activity": "Family activity could not be loaded.",
+      "care": "Care records could not be loaded.",
+      "members": "Family members could not be loaded.",
       "refresh": "Some content could not be refreshed. Try again shortly."
     }
   },

@@ -152,13 +152,24 @@ assert.match(
   postRoute,
   /export \{ default \} from '@\/features\/posts\/create-post-screen'/u,
 );
-assert.match(tabs, /tabBarIcon: CreateTabIcon/u);
-assert.match(tabs, /tabBarLabel: \(\) => null/u);
-assert.match(tabs, /name="add" size=\{29\}/u);
 assert.match(
   tabs,
-  /createIcon: \{\s*width: 50,\s*height: 50,[\s\S]*backgroundColor: lightColors\.primary,[\s\S]*borderRadius: radius\.full,[\s\S]*translateY: -5[\s\S]*\.\.\.shadows\.floating/u,
+  /tabBarIcon: \(\) => <CreateTabIcon size=\{createSize\} \/>/u,
 );
+assert.match(tabs, /tabBarLabel: \(\) => null/u);
+assert.match(tabs, /create-plus\.svg/u);
+assert.match(tabs, /plus: \{ width: 28, height: 28 \}/u);
+assert.match(
+  await read('assets/tabs/create-plus.svg'),
+  /stroke="#fff" stroke-width="2\.2"/u,
+);
+assert.match(tabs, /const createIconSize = 52;/u);
+assert.match(
+  tabs,
+  /tabBarIconStyle: \{ width: createSize, height: createSize \}/u,
+);
+assert.match(tabs, /createIcon: \{[^}]*backgroundColor: tabColors\.selected/u);
+assert.match(tabs, /borderRadius: size \/ 2/u);
 assert.doesNotMatch(
   tabs,
   /Modal|setVisible|setActiveMenu|primaryCreateActions/u,

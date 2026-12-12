@@ -110,6 +110,22 @@
     "profile": "我的"
   },
   "home": {
+    "switchCurrentPet": "切換毛孩。目前是 {{name}}，{{summary}}",
+    "loading": "正在載入首頁",
+    "loadingActivity": "正在載入家庭近況",
+    "loadingCare": "正在載入照顧記錄…",
+    "noCare": "尚無照顧記錄",
+    "careCount_one": "今日 {{count}} 則照顧記錄",
+    "careCount_other": "今日 {{count}} 則照顧記錄",
+    "careHistory": "照顧記錄",
+    "scheduleTodayEmpty": "今日：沒有排班",
+    "scheduleCalendar": "排班月曆，{{date}}",
+    "openFamilyMembers_one": "查看 {{count}} 位家庭成員",
+    "openFamilyMembers_other": "查看 {{count}} 位家庭成員",
+    "photoEntry": "相片日記",
+    "videoEntry": "影片日記",
+    "textEntry": "文字日記",
+    "activityPreview": "{{kind}}。{{title}}。{{author}}。{{date}}。",
     "greeting": "晚上好 👋",
     "greetings": {
       "morning": "早晨好 👋",
@@ -153,6 +169,9 @@
       "empty": "累積更多日記後，珍貴回憶會在這裡再次出現。"
     },
     "errors": {
+      "activity": "暫時未能載入家庭近況。",
+      "care": "暫時未能載入照顧記錄。",
+      "members": "暫時未能載入家庭成員。",
       "refresh": "部分內容暫時未能更新，請稍後再試。"
     }
   },

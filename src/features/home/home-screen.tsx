@@ -1,15 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
+import type { ComponentProps, ReactNode } from 'react';
 import { type Href, useFocusEffect, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { EmptyState } from '@/components/empty-state';
-import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { formatCareTime, getLocalDateOnly } from '@/features/care/care-date';
 import { useCarePerformers, useTodayCare } from '@/features/care/care-queries';
@@ -20,13 +25,19 @@ import {
 } from '@/features/family/family-queries';
 import { resolveHistoricalActorDisplayName } from '@/features/family/historical-actor';
 import { useCurrentFamily } from '@/features/family/use-current-family';
+import { getCareCoverAssets } from '@/features/home/care-cover-assets';
+import { HomeAvatar } from '@/features/home/components/home-avatar';
 import { HomeSectionHeader } from '@/features/home/components/home-section-header';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
-import { PetAvatar } from '@/features/pets/components/pet-avatar';
+import { petAvatarBucket } from '@/features/pets/pet-avatar';
 import { PetSwitcherModal } from '@/features/pets/components/pet-switcher-modal';
-import { formatDateOnly, getCompanionDays } from '@/features/pets/pet-dates';
+import {
+  formatDateOnly,
+  getCompanionDays,
+  parseDateOnly,
+} from '@/features/pets/pet-dates';
 import { getPetSummaryLabel } from '@/features/pets/pet-display';
-import { usePet } from '@/features/pets/pet-queries';
+import { usePet, usePetAvatarUrl } from '@/features/pets/pet-queries';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import { useCareTaskOccurrences } from '@/features/reminders/care-task-queries';
 import { HomeScheduleCard } from '@/features/schedule/components/home-schedule-card';
@@ -38,7 +49,8 @@ import {
   usePosts,
 } from '@/features/posts/post-queries';
 import { postMediaBucket } from '@/features/posts/post-media';
-import { lightColors, radius, spacing } from '@/theme';
+import { profileAvatarBucket } from '@/features/profile/profile-avatar';
+import { homeCardShadow, homeColors, homeLayout } from '@/theme/home-and-tabs';
 import type { CareLog } from '@/types/database';
 import { useAuth } from '@/features/auth/auth-context';
 import { runManualRefresh } from '@/lib/manual-refresh';
@@ -48,6 +60,7 @@ export default function HomeScreen() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { i18n, t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
   const petsState = useCurrentPet();
   const { currentMembership } = useCurrentFamily();
   const canUseEmptyPetAction =
@@ -78,6 +91,26 @@ export default function HomeScreen() {
   const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const pet = petQuery.data ?? petsState.currentPet;
+  const avatarPath = pet?.avatar_path ?? null;
+  const avatarQuery = usePetAvatarUrl(avatarPath);
+  const petPhoto = createStorageImageSource(
+    petAvatarBucket,
+    avatarPath ?? '',
+    avatarQuery.data,
+  );
+  const avatarRecovery = useRef<{ path: string; time: number } | null>(null);
+  const recoverPetPhoto = () => {
+    if (!avatarPath) return;
+    const lastRecovery = avatarRecovery.current;
+    if (
+      lastRecovery?.path === avatarPath &&
+      Date.now() - lastRecovery.time < 60_000
+    ) {
+      return;
+    }
+    avatarRecovery.current = { path: avatarPath, time: Date.now() };
+    void avatarQuery.refetch();
+  };
   const recentPosts = useMemo(
     () => postsQuery.data?.pages[0]?.posts.slice(0, 3) ?? [],
     [postsQuery.data],
@@ -128,6 +161,16 @@ export default function HomeScreen() {
     [authorsQuery.data],
   );
   const companionDays = pet ? getCompanionDays(pet.adoption_date) : null;
+  const petSummary = [
+    pet ? getPetSummaryLabel(pet, t) : null,
+    companionDays !== null && companionDays > 0
+      ? t('home.companionDays', {
+          days: new Intl.NumberFormat(i18n.language).format(companionDays),
+        })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const carePerformerNames = useMemo(
     () =>
       Object.fromEntries(
@@ -182,132 +225,112 @@ export default function HomeScreen() {
 
   return (
     <Screen
+      style={styles.screen}
       contentContainerStyle={styles.screenContent}
       refreshControl={
         <RefreshControl
           onRefresh={() => void refreshHome()}
           refreshing={isRefreshing}
-          tintColor={lightColors.primary}
+          tintColor={homeColors.text}
         />
       }
       scroll
     >
-      <View style={styles.petHeader}>
+      <View style={styles.topRow}>
         {pet ? (
           <Pressable
-            accessibilityLabel={t('home.changePet')}
+            accessibilityLabel={t('home.switchCurrentPet', {
+              name: pet.name,
+              summary: petSummary,
+            })}
             accessibilityRole="button"
             onPress={() => setIsSwitcherOpen(true)}
             style={({ pressed }) => [
-              styles.petIdentity,
+              styles.petHeader,
               pressed && styles.pressed,
             ]}
           >
-            <PetAvatar
-              accessibilityLabel={t('pets.avatar.accessibility', {
-                name: pet.name,
-              })}
-              avatarPath={pet.avatar_path}
+            <HomeAvatar
+              key={pet.id}
               name={pet.name}
-              size={82}
+              onError={recoverPetPhoto}
+              size={64}
+              source={petPhoto}
             />
             <View style={styles.petDetails}>
               <View style={styles.petNameRow}>
-                <AppText
-                  numberOfLines={2}
-                  style={styles.petName}
-                  variant="title1"
-                >
+                <AppText style={styles.petName} variant="title2">
                   {pet.name}
                 </AppText>
                 <Ionicons
-                  color={lightColors.textSecondary}
+                  accessible={false}
+                  color={homeColors.text}
                   name="chevron-down"
-                  size={20}
-                  style={styles.petSwitcherIcon}
+                  size={18}
                 />
               </View>
-              <AppText tone="secondary" variant="subheadline">
-                {getPetSummaryLabel(pet, t)}
+              <AppText
+                ellipsizeMode="tail"
+                numberOfLines={1}
+                style={styles.secondary}
+                variant="subheadline"
+              >
+                {petSummary}
               </AppText>
-              {companionDays !== null && companionDays > 0 ? (
-                <View style={styles.companionRow}>
-                  <Ionicons
-                    color={lightColors.secondary}
-                    name="heart-outline"
-                    size={16}
-                  />
-                  <AppText tone="secondary" variant="footnote">
-                    {t('home.companionDays', {
-                      days: new Intl.NumberFormat(i18n.language).format(
-                        companionDays,
-                      ),
-                    })}
-                  </AppText>
-                </View>
-              ) : null}
             </View>
           </Pressable>
-        ) : (
-          <View style={styles.petHeaderSpacer} />
-        )}
-        <View style={styles.reminderButton}>
-          <IconButton
-            accessibilityLabel={
-              reminderAttentionCount > 0
-                ? t('reminders.badgeAccessibility', {
-                    count: reminderAttentionCount,
-                  })
-                : t('home.notifications')
-            }
-            accessibilityValue={
-              reminderAttentionCount > 0
-                ? { text: String(reminderAttentionCount) }
-                : { text: '0' }
-            }
-            icon="notifications-outline"
-            onPress={() => router.push('/reminders')}
+        ) : null}
+        <Pressable
+          accessibilityLabel={
+            reminderAttentionCount > 0
+              ? t('reminders.badgeAccessibility', {
+                  count: reminderAttentionCount,
+                })
+              : t('home.notifications')
+          }
+          accessibilityRole="button"
+          accessibilityValue={{ text: String(reminderAttentionCount) }}
+          onPress={() => router.push('/reminders')}
+          style={({ pressed }) => [
+            styles.reminderButton,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons
+            accessible={false}
+            color={homeColors.text}
+            name="notifications-outline"
+            size={25}
           />
           {reminderAttentionCount > 0 ? (
             <View style={styles.reminderBadge}>
-              <AppText tone="onPrimary" variant="caption">
+              <AppText
+                maxFontSizeMultiplier={1.3}
+                style={styles.badgeText}
+                variant="caption"
+              >
                 {Math.min(reminderAttentionCount, 9)}
                 {reminderAttentionCount > 9 ? '+' : ''}
               </AppText>
             </View>
           ) : null}
-        </View>
+        </Pressable>
       </View>
 
-      {petsState.isPending ? <HomeSkeleton /> : null}
+      {petsState.isPending ? (
+        <SectionSkeleton label={t('home.loading')} height={156} />
+      ) : null}
 
       {petsState.isError ? (
-        <View style={styles.errorState}>
-          <AppText tone="error">{t('pets.errors.load')}</AppText>
-          <AppButton
-            label={t('common.retry')}
-            onPress={() => void petsState.refetch()}
-            variant="secondary"
-          />
-        </View>
+        <HomeError
+          text={t('pets.errors.load')}
+          onRetry={() => void petsState.refetch()}
+        />
       ) : null}
 
       {petsState.isSuccess && !pet ? (
         <View style={styles.emptyWrap}>
           <EmptyState
-            {...(canUseEmptyPetAction
-              ? {
-                  actionLabel: t(
-                    petsState.currentFamilyId
-                      ? 'pets.empty.action'
-                      : 'family.create.action',
-                  ),
-                  onActionPress: () =>
-                    router.push(
-                      petsState.currentFamilyId ? '/pets/new' : '/families/new',
-                    ),
-                }
-              : {})}
             body={t(
               petsState.currentFamilyId
                 ? 'pets.empty.homeBody'
@@ -316,11 +339,24 @@ export default function HomeScreen() {
             icon="paw-outline"
             title={t('pets.empty.homeTitle')}
           />
+          {canUseEmptyPetAction ? (
+            <HomeAction
+              label={t(
+                petsState.currentFamilyId
+                  ? 'pets.empty.action'
+                  : 'family.create.action',
+              )}
+              onPress={() =>
+                router.push(
+                  petsState.currentFamilyId ? '/pets/new' : '/families/new',
+                )
+              }
+            />
+          ) : null}
           {!petsState.currentFamilyId ? (
-            <AppButton
+            <HomeAction
               label={t('family.join.action')}
               onPress={() => router.push('/join-family' as Href)}
-              variant="secondary"
             />
           ) : null}
         </View>
@@ -328,40 +364,32 @@ export default function HomeScreen() {
 
       {pet ? (
         <>
-          <HomeSection
-            action={t('common.seeAll')}
-            onAction={() => router.push('/care')}
-            title={t('care.home.title')}
+          <CareHero
+            key={pet.id}
+            count={todayCareQuery.data?.length ?? 0}
+            isError={todayCareQuery.isError}
+            isPending={todayCareQuery.isPending}
+            onHistory={() => router.push('/care')}
+            onRecord={() =>
+              router.push({ pathname: '/create', params: { mode: 'care' } })
+            }
+            onRetry={() => void todayCareQuery.refetch()}
+            species={pet.species}
           >
-            {todayCareQuery.isPending ? (
-              <SectionSkeleton />
-            ) : (todayCareQuery.data?.length ?? 0) > 0 ? (
-              <View style={styles.careList}>
-                {todayCareQuery.data?.slice(0, 3).map((log) => (
-                  <TodayCareRow
-                    key={log.id}
-                    log={log}
-                    performerName={resolveHistoricalActorDisplayName({
-                      actorId: log.performed_by,
-                      displayName: log.performed_by
-                        ? carePerformerNames[log.performed_by]
-                        : null,
-                      t,
-                    })}
-                  />
-                ))}
-              </View>
-            ) : (
-              <AppText tone="secondary">{t('care.home.empty')}</AppText>
-            )}
-            <AppButton
-              label={t('care.home.add')}
-              onPress={() =>
-                router.push({ pathname: '/create', params: { mode: 'care' } })
-              }
-              variant="secondary"
-            />
-          </HomeSection>
+            {todayCareQuery.data?.slice(0, 3).map((log) => (
+              <TodayCareRow
+                key={log.id}
+                log={log}
+                performerName={resolveHistoricalActorDisplayName({
+                  actorId: log.performed_by,
+                  displayName: log.performed_by
+                    ? carePerformerNames[log.performed_by]
+                    : null,
+                  t,
+                })}
+              />
+            ))}
+          </CareHero>
 
           <HomeScheduleCard
             canAddSchedule={
@@ -375,28 +403,14 @@ export default function HomeScreen() {
             today={localToday}
           />
 
-          {postsQuery.isError ||
-          membersQuery.isError ||
-          authorsQuery.isError ||
-          todayCareQuery.isError ||
-          carePerformersQuery.isError ||
-          reminderQuery.isError ? (
-            <AppText
-              style={styles.partialError}
-              tone="error"
-              variant="footnote"
-            >
-              {t('home.errors.refresh')}
-            </AppText>
-          ) : null}
-
           <HomeSection
             action={t('common.seeAll')}
+            icon="image-outline"
             onAction={() => router.push('/journal')}
             title={t('home.recentActivity')}
           >
             {postsQuery.isPending ? (
-              <SectionSkeleton />
+              <SectionSkeleton label={t('home.loadingActivity')} height={88} />
             ) : recentPosts.length > 0 ? (
               <View style={styles.activityList}>
                 {recentPosts.map((post) => (
@@ -408,6 +422,8 @@ export default function HomeScreen() {
                         : null,
                       t,
                     })}
+                    currentYear={currentTime.getFullYear()}
+                    largeText={fontScale > 1.2}
                     key={post.id}
                     mediaUrls={mediaUrlsQuery.data ?? {}}
                     videoThumbnailUrls={videoThumbnailUrlsQuery.data ?? {}}
@@ -418,16 +434,35 @@ export default function HomeScreen() {
                   />
                 ))}
               </View>
-            ) : (
-              <AppText tone="secondary">{t('home.noActivity')}</AppText>
-            )}
+            ) : !postsQuery.isError ? (
+              <AppText style={styles.secondary} variant="subheadline">
+                {t('home.noActivity')}
+              </AppText>
+            ) : null}
+            {postsQuery.isError ? (
+              <HomeError
+                text={t('home.errors.activity')}
+                onRetry={() => void postsQuery.refetch()}
+              />
+            ) : null}
           </HomeSection>
 
-          <HomeSection title={t('home.family')}>
+          <HomeSection icon="people-outline" title={t('home.family')}>
             {membersQuery.isPending ? (
-              <SectionSkeleton />
+              <SectionSkeleton
+                label={t('family.members.loading')}
+                height={52}
+              />
+            ) : membersQuery.isError && !membersQuery.data ? (
+              <HomeError
+                text={t('home.errors.members')}
+                onRetry={() => void membersQuery.refetch()}
+              />
             ) : (
               <Pressable
+                accessibilityLabel={t('home.openFamilyMembers', {
+                  count: membersQuery.data?.length ?? 0,
+                })}
                 accessibilityRole="button"
                 onPress={() => router.push(`/pets/${pet.id}/members` as Href)}
                 style={({ pressed }) => [
@@ -435,43 +470,51 @@ export default function HomeScreen() {
                   pressed && styles.pressed,
                 ]}
               >
-                <View style={styles.memberAvatars}>
-                  {(membersQuery.data ?? [])
-                    .slice(0, 3)
-                    .map((member, index) => (
-                      <View
-                        key={member.userId}
-                        style={[
-                          styles.memberAvatar,
-                          { marginLeft: index === 0 ? 0 : -8 },
-                        ]}
-                      >
-                        <AppText variant="caption">
-                          {member.displayName.trim().charAt(0).toUpperCase()}
-                        </AppText>
-                      </View>
-                    ))}
+                <View style={styles.familyAvatars}>
+                  {(membersQuery.data ?? []).slice(0, 3).map((member) => (
+                    <View key={member.userId} style={styles.memberAvatar}>
+                      <HomeAvatar
+                        name={member.displayName}
+                        size={36}
+                        source={createStorageImageSource(
+                          profileAvatarBucket,
+                          member.avatarPath ?? '',
+                          member.avatarUrl,
+                        )}
+                      />
+                    </View>
+                  ))}
                 </View>
                 <View style={styles.familyCopy}>
-                  <AppText variant="headline">
-                    {(membersQuery.data?.length ?? 0) > 1
-                      ? t('home.familyCount', {
-                          count: membersQuery.data?.length ?? 0,
-                        })
-                      : t('home.inviteFamily', { name: pet.name })}
+                  <AppText style={styles.familyTitle} variant="headline">
+                    {t('home.familyCount', {
+                      count: membersQuery.data?.length ?? 0,
+                    })}
                   </AppText>
-                  <AppText tone="secondary" variant="footnote">
+                  <AppText style={styles.secondary} variant="footnote">
                     {t('home.viewFamily')}
                   </AppText>
                 </View>
                 <Ionicons
-                  color={lightColors.textTertiary}
+                  accessible={false}
+                  color={homeColors.controlSecondaryText}
                   name="chevron-forward"
                   size={18}
                 />
               </Pressable>
             )}
           </HomeSection>
+
+          {authorsQuery.isError ||
+          carePerformersQuery.isError ||
+          reminderQuery.isError ||
+          petQuery.isError ||
+          (membersQuery.isError && membersQuery.data) ? (
+            <HomeError
+              text={t('home.errors.refresh')}
+              onRetry={() => void refreshHome()}
+            />
+          ) : null}
 
           <PetSwitcherModal
             currentPetId={petId}
@@ -493,20 +536,189 @@ export default function HomeScreen() {
   );
 }
 
+function HomeAction({
+  label,
+  onPress,
+  variant = 'sage',
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: 'sage' | 'neutral';
+}) {
+  const isNeutral = variant === 'neutral';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.action,
+        isNeutral && styles.actionNeutral,
+        pressed && styles.pressed,
+      ]}
+    >
+      <AppText
+        style={[styles.actionText, isNeutral && styles.actionNeutralText]}
+        variant="subheadline"
+      >
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+function HomeError({ text, onRetry }: { text: string; onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.message}>
+      <AppText
+        accessibilityLiveRegion="polite"
+        style={styles.errorText}
+        variant="subheadline"
+      >
+        {text}
+      </AppText>
+      <HomeAction label={t('common.retry')} onPress={onRetry} />
+    </View>
+  );
+}
+
+function CareHero({
+  children,
+  count,
+  isError,
+  isPending,
+  onHistory,
+  onRecord,
+  onRetry,
+  species,
+}: {
+  children: ReactNode;
+  count: number;
+  isError: boolean;
+  isPending: boolean;
+  onHistory: () => void;
+  onRecord: () => void;
+  onRetry: () => void;
+  species: string | null | undefined;
+}) {
+  const { t } = useTranslation();
+  const [failedCovers, setFailedCovers] = useState<number[]>([]);
+  const localCover = getCareCoverAssets(species).find(
+    (asset) => !failedCovers.includes(asset),
+  );
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.hero}>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {localCover !== undefined ? (
+            <>
+              <Image
+                key={localCover}
+                accessible={false}
+                contentFit="cover"
+                contentPosition="right center"
+                source={localCover}
+                style={StyleSheet.absoluteFill}
+                onError={() =>
+                  setFailedCovers((failed) => [...failed, localCover])
+                }
+              />
+              <Image
+                accessible={false}
+                contentFit="fill"
+                source={require('@/assets/home/care-hero-scrim.png')}
+                style={StyleSheet.absoluteFill}
+              />
+            </>
+          ) : null}
+        </View>
+        <View style={styles.careHeroContent}>
+          <View style={styles.careHeroHeader}>
+            <AppText
+              accessibilityRole="header"
+              style={styles.heroHeading}
+              variant="title2"
+            >
+              {t('care.home.title')}
+            </AppText>
+            <Pressable
+              accessibilityLabel={t('home.careHistory')}
+              accessibilityRole="button"
+              onPress={onHistory}
+              style={({ pressed }) => [
+                styles.careHistoryLink,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View style={styles.careHistoryCaption}>
+                <AppText style={styles.careHistoryLabel} variant="footnote">
+                  {t('home.careHistory')}
+                </AppText>
+                <Ionicons
+                  accessible={false}
+                  color={homeColors.surface}
+                  name="chevron-forward"
+                  size={14}
+                />
+              </View>
+            </Pressable>
+          </View>
+          <View style={styles.photoCopy}>
+            <AppText
+              accessibilityLiveRegion="polite"
+              style={styles.heroStatus}
+              variant="subheadline"
+            >
+              {isPending
+                ? t('home.loadingCare')
+                : isError
+                  ? t('home.errors.care')
+                  : count > 0
+                    ? t('home.careCount', { count })
+                    : t('home.noCare')}
+            </AppText>
+            <HomeAction
+              label={t('care.home.add')}
+              onPress={onRecord}
+              variant="neutral"
+            />
+          </View>
+        </View>
+      </View>
+      {count > 0 || isError ? (
+        <View style={styles.careDetails}>
+          {children}
+          {isError ? (
+            <HomeAction label={t('common.retry')} onPress={onRetry} />
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function HomeSection({
   action,
   children,
+  icon,
   onAction,
   title,
 }: {
-  action?: string | undefined;
-  children: React.ReactNode;
+  action?: string;
+  children: ReactNode;
+  icon: ComponentProps<typeof Ionicons>['name'];
   onAction?: () => void;
   title: string;
 }) {
   return (
-    <View style={styles.section}>
-      <HomeSectionHeader action={action} onAction={onAction} title={title} />
+    <View style={[styles.card, styles.section]}>
+      <HomeSectionHeader
+        action={action}
+        icon={icon}
+        onAction={onAction}
+        title={title}
+      />
       {children}
     </View>
   );
@@ -514,6 +726,8 @@ function HomeSection({
 
 function RecentActivity({
   authorName,
+  currentYear,
+  largeText,
   mediaUrls,
   videoThumbnailUrls,
   onPhotoError,
@@ -522,6 +736,8 @@ function RecentActivity({
   post,
 }: {
   authorName: string;
+  currentYear: number;
+  largeText: boolean;
   mediaUrls: Record<string, string>;
   videoThumbnailUrls: Record<string, string>;
   onPhotoError: (storagePath: string) => void;
@@ -530,67 +746,115 @@ function RecentActivity({
   post: PostWithMedia;
 }) {
   const { i18n, t } = useTranslation();
+  const [failedUri, setFailedUri] = useState<string>();
   const firstMedia = post.post_media[0];
   const video = post.post_videos;
+  const thumbnailUrl = video ? videoThumbnailUrls[video.thumbnail_path] : null;
+  const source = firstMedia
+    ? createStorageImageSource(
+        postMediaBucket,
+        firstMedia.storage_path,
+        mediaUrls[firstMedia.storage_path],
+      )
+    : thumbnailUrl
+      ? { uri: thumbnailUrl }
+      : null;
+  const title = post.content?.trim() || t(`posts.tags.${post.tag ?? 'other'}`);
+  const date = formatDateOnly(post.event_date, i18n.language);
+  const eventDate = parseDateOnly(post.event_date);
+  const shortDate = eventDate
+    ? new Intl.DateTimeFormat(i18n.language, {
+        day: 'numeric',
+        month: 'short',
+        ...(eventDate.getFullYear() === currentYear ? {} : { year: 'numeric' }),
+      }).format(eventDate)
+    : null;
   return (
     <Pressable
+      accessibilityLabel={t('home.activityPreview', {
+        title,
+        author: authorName,
+        date,
+        kind: t(
+          video
+            ? 'home.videoEntry'
+            : firstMedia
+              ? 'home.photoEntry'
+              : 'home.textEntry',
+        ),
+      })}
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [styles.activity, pressed && styles.pressed]}
     >
-      {firstMedia ? (
-        <Image
-          accessibilityLabel={t('posts.photos.entryPhoto', { position: 1 })}
-          cachePolicy="memory-disk"
-          contentFit="cover"
-          onError={() => onPhotoError(firstMedia.storage_path)}
-          recyclingKey={firstMedia.id}
-          source={createStorageImageSource(
-            postMediaBucket,
-            firstMedia.storage_path,
-            mediaUrls[firstMedia.storage_path],
-          )}
-          style={styles.activityImage}
-          transition={140}
-        />
-      ) : video ? (
-        <View style={styles.activityVideo}>
+      <View style={styles.activityFrame}>
+        {source?.uri && source.uri !== failedUri ? (
           <Image
-            accessibilityLabel={t('posts.video.preview')}
+            accessible={false}
             cachePolicy="memory-disk"
             contentFit="cover"
-            onError={onVideoThumbnailError}
-            recyclingKey={video.id}
-            source={videoThumbnailUrls[video.thumbnail_path] ?? null}
-            style={styles.activityImage}
+            recyclingKey={firstMedia?.id ?? video?.id ?? post.id}
+            source={source}
+            style={StyleSheet.absoluteFill}
             transition={140}
+            onError={() => {
+              setFailedUri(source.uri);
+              if (firstMedia) onPhotoError(firstMedia.storage_path);
+              else onVideoThumbnailError();
+            }}
           />
-          <View style={styles.activityPlay} pointerEvents="none">
-            <Ionicons color={lightColors.onPrimary} name="play" size={18} />
-          </View>
-        </View>
-      ) : (
-        <View style={styles.activityIcon}>
+        ) : (
           <Ionicons
-            color={lightColors.secondary}
-            name="book-outline"
-            size={20}
+            accessible={false}
+            color={homeColors.sageInk}
+            name={
+              video
+                ? 'videocam-outline'
+                : firstMedia
+                  ? 'image-outline'
+                  : 'document-text-outline'
+            }
+            size={22}
           />
-        </View>
-      )}
-      <View style={styles.activityCopy}>
-        <AppText numberOfLines={1} variant="headline">
-          {post.content || t(`posts.tags.${post.tag ?? 'other'}`)}
-        </AppText>
-        <AppText numberOfLines={1} tone="secondary" variant="footnote">
-          {authorName} · {formatDateOnly(post.event_date, i18n.language)}
-        </AppText>
+        )}
+        {video && !firstMedia && source?.uri && source.uri !== failedUri ? (
+          <View style={styles.activityPlay} pointerEvents="none">
+            <Ionicons
+              accessible={false}
+              color={homeColors.surface}
+              name="play"
+              size={12}
+            />
+          </View>
+        ) : null}
       </View>
-      <Ionicons
-        color={lightColors.textTertiary}
-        name="chevron-forward"
-        size={18}
-      />
+      <AppText
+        ellipsizeMode="tail"
+        numberOfLines={largeText ? 2 : 1}
+        style={styles.activityTitle}
+        variant="footnote"
+      >
+        {title}
+      </AppText>
+      <View style={[styles.activityMeta, largeText && styles.activityMetaWrap]}>
+        <AppText
+          ellipsizeMode="tail"
+          numberOfLines={largeText ? 2 : 1}
+          style={[styles.activityCaption, styles.activityAuthor]}
+          variant="caption"
+        >
+          {authorName}
+        </AppText>
+        {shortDate ? (
+          <AppText
+            numberOfLines={largeText ? 0 : 1}
+            style={[styles.activityCaption, styles.activityDate]}
+            variant="caption"
+          >
+            {`\u00a0·\u00a0${shortDate}`}
+          </AppText>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
@@ -605,23 +869,24 @@ function TodayCareRow({
   const { i18n, t } = useTranslation();
   return (
     <View style={styles.careRow}>
-      <View style={styles.careIcon}>
-        <Ionicons
-          color={lightColors.secondary}
-          name={careTypeIcons[log.care_type]}
-          size={20}
-        />
-      </View>
+      <Ionicons
+        accessible={false}
+        color={homeColors.sageInk}
+        name={careTypeIcons[log.care_type]}
+        size={20}
+      />
       <View style={styles.careCopy}>
-        <AppText variant="headline">{careLogLabel(log, t)}</AppText>
-        <AppText numberOfLines={1} tone="secondary" variant="footnote">
+        <AppText style={styles.careTitle} variant="subheadline">
+          {careLogLabel(log, t)}
+        </AppText>
+        <AppText style={styles.secondary} variant="footnote">
           {t('care.home.meta', {
             name: performerName,
             time: formatCareTime(log.occurred_at, log.time_zone, i18n.language),
           })}
         </AppText>
         {log.duration_minutes ? (
-          <AppText tone="secondary" variant="footnote">
+          <AppText style={styles.secondary} variant="footnote">
             {t('care.durationMinutes', { count: log.duration_minutes })}
           </AppText>
         ) : null}
@@ -630,183 +895,201 @@ function TodayCareRow({
   );
 }
 
-function HomeSkeleton() {
+function SectionSkeleton({ height, label }: { height: number; label: string }) {
   return (
-    <View accessibilityLabel="Loading home" style={styles.skeletonWrap}>
-      <View style={[styles.skeleton, styles.skeletonHero]} />
-      <View style={[styles.skeleton, styles.skeletonLine]} />
-      <View style={[styles.skeleton, styles.skeletonBlock]} />
-    </View>
-  );
-}
-
-function SectionSkeleton() {
-  return (
-    <View accessibilityLabel="Loading section" style={styles.sectionSkeleton}>
-      <View style={[styles.skeleton, styles.sectionSkeletonImage]} />
-      <View style={styles.sectionSkeletonCopy}>
-        <View style={[styles.skeleton, styles.sectionSkeletonTitle]} />
-        <View style={[styles.skeleton, styles.sectionSkeletonLine]} />
-      </View>
-    </View>
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      style={[styles.skeleton, { height }]}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  screenContent: { paddingBottom: spacing.huge, paddingTop: spacing.sm },
-  petHeader: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.md,
-    justifyContent: 'space-between',
+  screen: { backgroundColor: homeColors.background },
+  screenContent: {
+    paddingHorizontal: homeLayout.screenPadding,
+    gap: homeLayout.sectionGap,
+    paddingTop: 8,
+    paddingBottom: 12,
   },
-  petHeaderSpacer: { flex: 1 },
-  reminderButton: { position: 'relative' },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 12,
+  },
+  reminderButton: {
+    width: 44,
+    height: 44,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   reminderBadge: {
-    minWidth: 20,
-    height: 20,
-    alignItems: 'center',
-    backgroundColor: lightColors.error,
-    borderColor: lightColors.background,
-    borderRadius: radius.full,
-    borderWidth: 2,
-    justifyContent: 'center',
-    paddingHorizontal: 3,
     position: 'absolute',
-    right: -3,
-    top: -3,
-  },
-  emptyWrap: {
-    minHeight: 420,
-    flex: 1,
-    marginTop: spacing.xl,
-    gap: spacing.lg,
-  },
-  errorState: {
-    alignItems: 'flex-start',
-    gap: spacing.lg,
-    marginTop: spacing.huge,
-  },
-  petIdentity: {
-    alignItems: 'center',
-    flex: 1,
-    flexDirection: 'row',
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  petDetails: { flex: 1, gap: spacing.xs },
-  petNameRow: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    gap: spacing.xs,
-  },
-  petName: { flexShrink: 1 },
-  petSwitcherIcon: { marginTop: spacing.xs },
-  companionRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.xs,
-    paddingTop: spacing.xxs,
-  },
-  careList: { gap: spacing.xs },
-  careRow: {
-    minHeight: 62,
-    alignItems: 'center',
-    borderBottomColor: lightColors.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  careIcon: {
-    width: 42,
-    height: 42,
-    alignItems: 'center',
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.full,
-    justifyContent: 'center',
-  },
-  careCopy: { flex: 1, gap: spacing.xxs },
-  section: { gap: spacing.md, marginTop: spacing.xxl },
-  partialError: { marginTop: spacing.lg },
-  activityList: { gap: spacing.xs },
-  activity: {
-    minHeight: 70,
-    alignItems: 'center',
-    borderBottomColor: lightColors.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  activityImage: {
-    width: 54,
-    height: 54,
-    backgroundColor: lightColors.surfaceSecondary,
-    borderRadius: radius.md,
-  },
-  activityVideo: {
-    width: 54,
-    height: 54,
+    top: 0,
+    right: 0,
+    minWidth: 17,
+    minHeight: 17,
+    borderRadius: 10,
+    paddingHorizontal: 3,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: homeColors.text,
+  },
+  badgeText: { fontSize: 10, lineHeight: 14, color: homeColors.surface },
+  petHeader: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 2,
+  },
+  petDetails: { flex: 1, gap: 2 },
+  petNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  petName: { color: homeColors.text, flexShrink: 1 },
+  secondary: { color: homeColors.secondaryText },
+  emptyWrap: { alignItems: 'center', gap: 8 },
+  message: { alignItems: 'flex-start', gap: 6 },
+  errorText: { color: homeColors.danger },
+  action: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 24,
+    backgroundColor: homeColors.sageSoft,
+  },
+  actionText: {
+    color: homeColors.sageInk,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  actionNeutral: { backgroundColor: homeColors.surface },
+  actionNeutralText: { color: homeColors.controlText },
+  card: {
+    backgroundColor: homeColors.surface,
+    borderRadius: homeLayout.cardRadius,
+    borderCurve: 'continuous',
+    ...homeCardShadow,
+  },
+  section: {
+    paddingHorizontal: homeLayout.cardPadding,
+    paddingBottom: 12,
+    paddingTop: 6,
+    gap: 6,
+  },
+  hero: {
+    position: 'relative',
+    minHeight: 156,
+    overflow: 'hidden',
+    backgroundColor: '#3A3835',
+    borderRadius: homeLayout.cardRadius,
+    borderCurve: 'continuous',
+  },
+  careHeroContent: { padding: homeLayout.cardPadding, gap: 6 },
+  careHeroHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  photoCopy: { alignSelf: 'flex-start', maxWidth: '58%', gap: 6 },
+  careHistoryLink: {
+    minHeight: 44,
+    minWidth: 44,
+    maxWidth: '45%',
+    flexShrink: 1,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  careHistoryCaption: {
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 14,
+    backgroundColor: 'rgba(16,16,16,0.58)',
+  },
+  careHistoryLabel: {
+    color: homeColors.surface,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
+  heroHeading: {
+    color: homeColors.surface,
+    fontWeight: '700',
+    flexShrink: 1,
+    maxWidth: '58%',
+  },
+  heroStatus: { color: homeColors.surface },
+  careDetails: { gap: 10, padding: homeLayout.cardPadding },
+  careRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  careCopy: { flex: 1, gap: 2 },
+  careTitle: { color: homeColors.text, fontWeight: '600' },
+  activityList: { flexDirection: 'row', gap: 10 },
+  activity: { flex: 1, minWidth: 0, maxWidth: '33.333%', gap: 2 },
+  activityFrame: {
+    alignItems: 'center',
+    aspectRatio: 1.3,
+    backgroundColor: homeColors.sageSoft,
+    borderRadius: homeLayout.imageRadius,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    marginBottom: 3,
+  },
+  activityTitle: {
+    color: homeColors.text,
+    fontSize: 13,
+    fontWeight: '500',
+    lineHeight: 17,
+  },
+  activityMeta: { marginTop: 'auto', flexDirection: 'row' },
+  activityMetaWrap: { flexWrap: 'wrap' },
+  activityAuthor: { flexShrink: 1 },
+  activityDate: { flexShrink: 0, maxWidth: '100%' },
+  activityCaption: {
+    color: homeColors.secondaryText,
+    fontSize: 11,
+    fontWeight: '400',
+    lineHeight: 14,
   },
   activityPlay: {
     position: 'absolute',
-    width: 30,
-    height: 30,
+    right: 5,
+    bottom: 5,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
-    backgroundColor: lightColors.overlay,
-    borderRadius: radius.full,
     justifyContent: 'center',
+    backgroundColor: 'rgba(23,23,23,0.78)',
   },
-  activityIcon: {
-    width: 54,
-    height: 54,
-    alignItems: 'center',
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.md,
-    justifyContent: 'center',
-  },
-  activityCopy: { flex: 1, gap: spacing.xs },
   familyRow: {
-    minHeight: 72,
-    alignItems: 'center',
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.lg,
     flexDirection: 'row',
-    gap: spacing.md,
-    padding: spacing.md,
-  },
-  memberAvatars: { flexDirection: 'row', minWidth: 42 },
-  memberAvatar: {
-    width: 36,
-    height: 36,
     alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.secondarySoft,
-    borderRadius: radius.full,
-    borderWidth: 2,
-    justifyContent: 'center',
+    gap: 10,
+    minHeight: 56,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: homeLayout.imageRadius,
+    backgroundColor: homeColors.controlSurface,
   },
-  familyCopy: { flex: 1, gap: spacing.xs },
-  skeletonWrap: { gap: spacing.lg, marginTop: spacing.xxxl },
+  familyAvatars: { flexDirection: 'row', paddingLeft: 5 },
+  memberAvatar: { marginLeft: -5 },
+  familyCopy: { flex: 1, gap: 2 },
+  familyTitle: { color: homeColors.text, fontSize: 15 },
   skeleton: {
-    backgroundColor: lightColors.surfaceSecondary,
-    borderRadius: radius.md,
+    backgroundColor: homeColors.neutral,
+    borderRadius: homeLayout.imageRadius,
   },
-  skeletonHero: { height: 92 },
-  skeletonLine: { height: 44, width: '72%' },
-  skeletonBlock: { height: 92 },
-  sectionSkeleton: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.md,
-    minHeight: 70,
-  },
-  sectionSkeletonImage: { height: 54, width: 54 },
-  sectionSkeletonCopy: { flex: 1, gap: spacing.sm },
-  sectionSkeletonTitle: { height: 16, width: '78%' },
-  sectionSkeletonLine: { height: 12, width: '48%' },
-  pressed: { opacity: 0.65 },
+  pressed: { opacity: 0.68 },
 });
