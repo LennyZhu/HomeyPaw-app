@@ -2,26 +2,32 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { type Href, useFocusEffect, useRouter } from 'expo-router';
 import { useBottomTabBarHeight } from 'expo-router/js-tabs';
-import { useCallback, type ComponentProps } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useState, type ComponentProps } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { useFeedback } from '@/components/feedback-provider';
-import { LoadingView } from '@/components/loading-view';
 import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
+import { isBillingSandboxEnabled } from '@/features/billing/billing-client';
 import { isFamilyPlusAvailable } from '@/features/billing/family-plus-environment';
 import { FamilyPlusBadge } from '@/features/billing/components/family-plus-badge';
 import { useFamilyPlus } from '@/features/billing/use-family-plus';
 import { useCurrentFamily } from '@/features/family/use-current-family';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 
 import { useProfile } from './use-profile';
-import { isBillingSandboxEnabled } from '@/features/billing/billing-client';
 import { profileAvatarBucket, useProfileAvatarUrl } from './profile-avatar';
 import { getProfilePresentationState } from './profile-query-state';
 
@@ -34,14 +40,74 @@ type MenuKey =
   | 'accountSecurity'
   | 'about';
 
-const menuItems: { icon: IoniconName; key: MenuKey }[] = [
-  { icon: 'paw-outline', key: 'myPets' },
-  { icon: 'people-circle-outline', key: 'manageFamilies' },
-  { icon: 'people-outline', key: 'joinFamily' },
-  { icon: 'person-outline', key: 'editProfile' },
-  { icon: 'shield-checkmark-outline', key: 'accountSecurity' },
-  { icon: 'information-circle-outline', key: 'about' },
-];
+const menuGroups = [
+  {
+    title: 'petsAndFamily',
+    items: [
+      { icon: 'paw-outline', key: 'myPets' },
+      { icon: 'people-outline', key: 'manageFamilies' },
+      { icon: 'person-add-outline', key: 'joinFamily' },
+    ],
+  },
+  {
+    title: 'accountAndSettings',
+    items: [
+      { icon: 'person-outline', key: 'editProfile' },
+      { icon: 'shield-checkmark-outline', key: 'accountSecurity' },
+      { icon: 'information-circle-outline', key: 'about' },
+    ],
+  },
+] as const;
+
+const planBadgeColors = {
+  background: homeColors.controlText,
+  text: homeColors.surface,
+};
+
+function Chevron() {
+  return (
+    <Ionicons
+      accessible={false}
+      name="chevron-forward"
+      size={17}
+      color="#909094"
+    />
+  );
+}
+
+function MenuRow({
+  label,
+  icon,
+  onPress,
+  first = false,
+}: {
+  label: string;
+  icon: IoniconName;
+  onPress: () => void;
+  first?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}
+    >
+      <Ionicons
+        accessible={false}
+        color={homeColors.controlText}
+        name={icon}
+        size={22}
+      />
+      <View style={[styles.rowContent, !first && styles.divider]}>
+        <AppText style={styles.menuLabel} variant="body">
+          {label}
+        </AppText>
+        <Chevron />
+      </View>
+    </Pressable>
+  );
+}
 
 export default function ProfileScreen() {
   const { t } = useTranslation();
@@ -49,6 +115,7 @@ export default function ProfileScreen() {
   const tabBarHeight = useBottomTabBarHeight();
   const { showFeedback } = useFeedback();
   const { signOut, user } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
   const familyContext = useCurrentFamily();
   const familyPlan = useFamilyPlus({
     userId: user?.id ?? null,
@@ -93,9 +160,12 @@ export default function ProfileScreen() {
 
   const confirmSignOut = () => {
     const performSignOut = () => {
-      void signOut().catch(() => {
-        showFeedback(t('auth.errors.generic'), 'error');
-      });
+      setSigningOut(true);
+      void signOut()
+        .catch(() => {
+          showFeedback(t('auth.errors.generic'), 'error');
+        })
+        .finally(() => setSigningOut(false));
     };
 
     if (Platform.OS === 'web') {
@@ -126,22 +196,26 @@ export default function ProfileScreen() {
 
   return (
     <Screen
+      style={styles.screen}
       contentContainerStyle={[
         styles.screenContent,
-        { paddingBottom: tabBarHeight + spacing.huge },
+        { paddingBottom: tabBarHeight + 24 },
       ]}
       scroll
     >
       {presentation.showInitialLoading ? (
-        <LoadingView label={t('profile.loading')} />
+        <View style={styles.state} accessibilityLiveRegion="polite">
+          <ActivityIndicator color={homeColors.secondaryText} />
+          <AppText style={styles.detail}>{t('profile.loading')}</AppText>
+        </View>
       ) : null}
       {presentation.showInitialError ? (
-        <View style={styles.errorState}>
-          <AppText tone="error">{t('profile.loadError')}</AppText>
+        <View style={styles.state}>
+          <AppText style={styles.detail}>{t('profile.loadError')}</AppText>
           <AppButton
             label={t('common.retry')}
             onPress={() => void refetch().catch(() => undefined)}
-            variant="secondary"
+            style={styles.retry}
           />
         </View>
       ) : null}
@@ -161,7 +235,8 @@ export default function ProfileScreen() {
             <Avatar
               accessibilityLabel={t('profile.avatar')}
               name={profile.display_name}
-              size={82}
+              size={76}
+              fallbackColors={journalAvatarColors}
               source={
                 profile.avatar_url && avatarQuery.data
                   ? createStorageImageSource(
@@ -173,23 +248,29 @@ export default function ProfileScreen() {
               }
             />
             <View style={styles.profileCopy}>
-              <AppText variant="title2">{profile.display_name}</AppText>
+              <AppText
+                variant="title2"
+                style={styles.name}
+                numberOfLines={2}
+                ellipsizeMode="tail"
+              >
+                {profile.display_name}
+              </AppText>
               <AppText
                 accessibilityLabel={profileEmail}
                 ellipsizeMode="tail"
                 numberOfLines={1}
-                style={styles.email}
+                style={[styles.email, styles.detail]}
                 tone="secondary"
                 variant="subheadline"
               >
                 {profileEmail}
               </AppText>
-              <AppText tone="secondary" variant="footnote">
-                {profile.locale === 'en'
-                  ? t('profile.english')
-                  : t('profile.zhHK')}
+              <AppText style={styles.language} variant="footnote">
+                {profileLanguage}
               </AppText>
             </View>
+            <Chevron />
           </Pressable>
 
           {showFamilyPlan ? (
@@ -204,83 +285,93 @@ export default function ProfileScreen() {
             >
               <MaterialCommunityIcons
                 accessible={false}
-                color={lightColors.secondary}
+                color={homeColors.controlText}
                 name="crown-outline"
-                size={21}
+                size={22}
               />
               <View style={styles.familyPlanCopy}>
                 <View style={styles.familyPlanHeading}>
                   <AppText variant="headline" style={styles.familyPlanTitle}>
                     {t('familyPlus.entry')}
                   </AppText>
-                  <FamilyPlusBadge snapshot={familyPlan.snapshot} />
+                  <FamilyPlusBadge
+                    snapshot={familyPlan.snapshot}
+                    colors={planBadgeColors}
+                  />
                 </View>
-                <AppText tone="secondary" variant="footnote">
+                <AppText style={styles.planStatus} variant="footnote">
                   {familyPlan.label}
                 </AppText>
               </View>
-              <Ionicons
-                accessible={false}
-                color={lightColors.textTertiary}
-                name="chevron-forward"
-                size={18}
-              />
+              <Chevron />
             </Pressable>
           ) : null}
 
           <View style={[styles.menu, showFamilyPlan && styles.menuAfterPlan]}>
-            {menuItems
-              .filter(
-                (item) =>
-                  item.key !== 'joinFamily' ||
-                  (familyContext.backendCapability === 'LEGACY_PET'
-                    ? familyContext.petsQuery.isSuccess
-                    : familyContext.familiesQuery.isSuccess &&
-                      !familyContext.currentFamilyId),
-              )
-              .map((item) => (
-                <Pressable
-                  accessibilityLabel={t(`profile.${item.key}`)}
-                  accessibilityRole="button"
-                  key={item.key}
-                  onPress={() => handleMenuPress(item.key)}
-                  style={({ pressed }) => [
-                    styles.menuRow,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <View style={styles.menuIcon}>
-                    <Ionicons
-                      color={lightColors.secondary}
-                      name={item.icon}
-                      size={21}
+            {menuGroups.map((group) => (
+              <View key={group.title}>
+                <AppText accessibilityRole="header" style={styles.sectionTitle}>
+                  {t(`profile.${group.title}`)}
+                </AppText>
+                <View style={styles.group}>
+                  {group.items
+                    .filter(
+                      (item) =>
+                        item.key !== 'joinFamily' ||
+                        (familyContext.backendCapability === 'LEGACY_PET'
+                          ? familyContext.petsQuery.isSuccess
+                          : familyContext.familiesQuery.isSuccess &&
+                            !familyContext.currentFamilyId),
+                    )
+                    .map((item, index) => (
+                      <MenuRow
+                        key={item.key}
+                        label={t(`profile.${item.key}`)}
+                        icon={item.icon}
+                        first={index === 0}
+                        onPress={() => handleMenuPress(item.key)}
+                      />
+                    ))}
+                  {group.title === 'accountAndSettings' &&
+                  isBillingSandboxEnabled() ? (
+                    <MenuRow
+                      label={t('billingSandbox.title')}
+                      icon="flask-outline"
+                      onPress={() => router.push('/family-plus-sandbox')}
                     />
-                  </View>
-                  <AppText style={styles.menuLabel} variant="body">
-                    {t(`profile.${item.key}`)}
-                  </AppText>
-                  <Ionicons
-                    color={lightColors.textTertiary}
-                    name="chevron-forward"
-                    size={18}
-                  />
-                </Pressable>
-              ))}
+                  ) : null}
+                </View>
+              </View>
+            ))}
           </View>
-
-          {isBillingSandboxEnabled() ? (
-            <AppButton
-              label={t('billingSandbox.title')}
-              onPress={() => router.push('/family-plus-sandbox')}
-              variant="ghost"
-            />
-          ) : null}
-          <AppButton
-            label={t('profile.signOut')}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('profile.signOut')}
+            accessibilityState={{ disabled: signingOut, busy: signingOut }}
+            disabled={signingOut}
             onPress={confirmSignOut}
-            style={styles.signOutButton}
-            variant="secondary"
-          />
+            style={({ pressed }) => [
+              styles.signOutButton,
+              (pressed || signingOut) && styles.pressed,
+            ]}
+          >
+            {signingOut ? (
+              <ActivityIndicator
+                color={homeColors.controlSecondaryText}
+                size="small"
+              />
+            ) : (
+              <Ionicons
+                accessible={false}
+                name="log-out-outline"
+                color={homeColors.controlSecondaryText}
+                size={19}
+              />
+            )}
+            <AppText style={styles.signOutLabel}>
+              {t('profile.signOut')}
+            </AppText>
+          </Pressable>
         </>
       ) : null}
     </Screen>
@@ -288,69 +379,101 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  screenContent: {
-    paddingTop: spacing.xl,
-  },
+  screen: { backgroundColor: homeColors.background },
+  screenContent: { paddingTop: 24, paddingHorizontal: 20 },
   profileHeader: {
     alignItems: 'center',
     flexDirection: 'row',
+    gap: 16,
+    paddingVertical: 8,
   },
-  profileCopy: {
-    minWidth: 0,
-    flex: 1,
-    gap: spacing.xs,
-    paddingLeft: spacing.lg,
+  profileCopy: { minWidth: 0, flex: 1, gap: 3 },
+  name: {
+    fontSize: 23,
+    lineHeight: 29,
+    fontWeight: '600',
+    color: homeColors.text,
   },
   email: { flexShrink: 1 },
+  detail: { fontSize: 14, lineHeight: 20, color: homeColors.secondaryText },
+  language: { fontSize: 13, lineHeight: 18, color: homeColors.secondaryText },
   familyPlanCard: {
-    marginTop: spacing.xxl,
-    padding: spacing.lg,
+    marginTop: 20,
+    padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.lg,
+    gap: 14,
+    backgroundColor: homeColors.surface,
+    borderRadius: 18,
   },
-  familyPlanCopy: { flex: 1, minWidth: 0, gap: spacing.xs },
-  familyPlanTitle: { flexShrink: 1, maxWidth: '100%' },
+  familyPlanCopy: { flex: 1, minWidth: 0, gap: 3 },
+  familyPlanTitle: {
+    flexShrink: 1,
+    maxWidth: '100%',
+    color: homeColors.text,
+    fontWeight: '600',
+    fontSize: 16,
+    lineHeight: 22,
+  },
   familyPlanHeading: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 8,
   },
-  menu: {
-    marginTop: spacing.huge,
-  },
-  menuAfterPlan: { marginTop: spacing.lg },
+  planStatus: { fontSize: 13, lineHeight: 19, color: homeColors.secondaryText },
+  menu: { marginTop: 24, gap: 20 },
+  menuAfterPlan: { marginTop: 16 },
   menuRow: {
-    minHeight: 62,
     alignItems: 'center',
-    borderBottomColor: lightColors.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
+    gap: 14,
+    paddingHorizontal: 16,
   },
-  menuIcon: {
-    width: 36,
-    height: 36,
+  rowContent: {
+    flex: 1,
+    minHeight: 56,
+    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.md,
-    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 12,
   },
+  divider: {
+    borderTopColor: homeColors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  sectionTitle: {
+    color: homeColors.secondaryText,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+    marginLeft: 16,
+    marginBottom: 7,
+  },
+  group: { backgroundColor: homeColors.surface, borderRadius: 18 },
   menuLabel: {
     flex: 1,
-    paddingHorizontal: spacing.md,
+    fontSize: 16,
+    lineHeight: 23,
+    color: homeColors.text,
+    fontWeight: '400',
   },
-  pressed: {
-    opacity: 0.58,
-  },
-  errorState: {
-    alignItems: 'flex-start',
-    gap: spacing.lg,
-    marginTop: spacing.xxxl,
-  },
+  pressed: { opacity: 0.55 },
+  state: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
+  retry: { backgroundColor: homeColors.controlText },
   signOutButton: {
-    marginTop: spacing.xxxl,
+    alignSelf: 'center',
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    marginTop: 28,
+    paddingHorizontal: 20,
+  },
+  signOutLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: homeColors.controlSecondaryText,
   },
 });

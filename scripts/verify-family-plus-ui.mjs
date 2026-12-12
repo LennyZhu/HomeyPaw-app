@@ -923,7 +923,9 @@ for (const lang of ['zh-HK', 'en']) {
 const navigated = [];
 const profileDeps = {
   ...shared,
-  react: { useCallback: (callback) => callback },
+  react: { ...screenDeps.react, useCallback: (callback) => callback },
+  'expo-router/js-tabs': { useBottomTabBarHeight: () => 92 },
+  '@/theme/home-and-tabs': load('src/theme/home-and-tabs.ts'),
   'react-native': {
     ...native,
     Platform: { OS: 'ios' },
@@ -994,6 +996,22 @@ for (const lang of ['zh-HK', 'en']) {
     globals,
   );
   const tree = render(profile.default());
+  assert.equal(tree.props.scroll, true);
+  assert.equal(tree.props.contentContainerStyle.at(-1).paddingBottom, 92 + 24);
+  assert.ok(
+    !nodes(tree).some(
+      (node) => node.props.accessibilityLabel === t('profile.joinFamily'),
+    ),
+  );
+  assert.ok(
+    !nodes(tree).some(
+      (node) => node.props.accessibilityLabel === t('billingSandbox.title'),
+    ),
+  );
+  nodes(tree)
+    .find((node) => node.props.accessibilityHint === t('profile.editProfile'))
+    .props.onPress();
+  assert.equal(navigated.at(-1), '/edit-profile');
   const card = nodes(tree).find(
     (node) =>
       node.type === 'Pressable' &&
@@ -1021,6 +1039,28 @@ for (const lang of ['zh-HK', 'en']) {
       node.props.style.some((style) => style?.marginTop === 16),
   );
   assert.ok(menu, 'Preview card-to-menu spacing uses the existing 16pt token.');
+  assert.equal(tree.props.style.backgroundColor, '#F6F5F3');
+  assert.equal(cardStyle.backgroundColor, '#FFFFFF');
+  const sections = menu.props.children;
+  assert.equal(sections.length, 2);
+  for (const [index, title, entries] of [
+    [0, 'petsAndFamily', ['myPets', 'manageFamilies']],
+    [1, 'accountAndSettings', ['editProfile', 'accountSecurity', 'about']],
+  ]) {
+    const [heading, group] = sections[index].props.children;
+    assert.equal(heading.props.accessibilityRole, 'header');
+    assert.equal(text(heading), t(`profile.${title}`));
+    assert.equal(group.props.style.backgroundColor, '#FFFFFF');
+    assert.equal(group.props.style.borderRadius, cardStyle.borderRadius);
+    assert.deepEqual(
+      Array.from(
+        nodes(group).filter((node) => node.type === 'Pressable'),
+        (node) => node.props.accessibilityLabel,
+      ),
+      entries.map((key) => t(`profile.${key}`)),
+    );
+  }
+
   assert.ok(
     all.indexOf(card) >
       all.findIndex(
@@ -1159,6 +1199,67 @@ const renderPage = (component) => {
   cursor = 0;
   return render(component());
 };
+// Exercise the no-family path and the confirmation lifecycle without a real session.
+{
+  let actions,
+    calls = 0;
+  const auth = profileDeps['@/features/auth/auth-context'].useAuth();
+  const current =
+    profileDeps['@/features/family/use-current-family'].useCurrentFamily();
+  const page = load(
+    'src/features/profile/profile-screen.tsx',
+    {
+      ...profileDeps,
+      'react-native': {
+        ...profileDeps['react-native'],
+        Alert: {
+          alert: (_title, _body, buttons) => {
+            actions = buttons;
+          },
+        },
+      },
+      '@/features/auth/auth-context': {
+        useAuth: () => ({
+          ...auth,
+          signOut: async () => {
+            calls++;
+            throw new Error('offline');
+          },
+        }),
+      },
+      '@/features/family/use-current-family': {
+        useCurrentFamily: () => ({
+          ...current,
+          currentFamilyId: null,
+          currentMembership: null,
+        }),
+      },
+    },
+    globals,
+  );
+  const button = (tree, key) =>
+    nodes(tree).find(
+      (node) => node.props.accessibilityLabel === translator.t(key),
+    ).props;
+  const initial = renderPage(page.default);
+  button(initial, 'profile.joinFamily').onPress();
+  assert.equal(navigated.at(-1), '/join-family');
+  button(initial, 'profile.signOut').onPress();
+  assert.equal(calls, 0);
+  assert.ok(actions.some((action) => action.style === 'cancel'));
+  actions.find((action) => action.style === 'destructive').onPress();
+  assert.equal(calls, 1);
+  cursor = 0;
+  const pending = button(render(page.default()), 'profile.signOut');
+  assert.ok(pending.disabled && pending.accessibilityState.busy);
+  await new Promise((resolve) => setImmediate(resolve));
+  cursor = 0;
+  assert.equal(
+    button(render(page.default()), 'profile.signOut').disabled,
+    false,
+  );
+  assert.equal(feedback.at(-1), translator.t('auth.errors.generic'));
+}
 for (const lang of ['zh-HK', 'en']) {
   await translator.changeLanguage(lang);
   const t = translator.t.bind(translator);
