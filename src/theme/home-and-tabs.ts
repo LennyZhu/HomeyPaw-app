@@ -32,8 +32,13 @@ export const homeCardShadow = {
 } as const;
 
 export const tabColors = {
-  surface: 'rgba(255,255,255,0.94)',
-  selected: '#222222',
-  inactive: '#555555',
-  onSelected: '#FFFFFF',
+  tint: 'rgba(255,255,255,0.28)',
+  rim: 'rgba(255,255,255,0.82)',
+  fallback: 'rgba(255,255,255,0.90)',
+  solid: '#F7F7F7',
+  selected: 'rgba(216,216,216,0.72)',
+  active: '#000000',
+  inactive: '#000000',
+  badgeBackground: '#222222',
+  onBadge: '#FFFFFF',
 } as const;

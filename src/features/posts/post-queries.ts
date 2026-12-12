@@ -16,6 +16,12 @@ import {
   toJournalCreatedAtBounds,
   type JournalDateRange,
 } from '@/features/journal/journal-browsing';
+import {
+  journalSearchPredicate,
+  journalFeedKey,
+  journalMediaSelect,
+  type JournalFeedFilter,
+} from '@/features/journal/journal-feed';
 import { toDateOnly } from '@/features/pets/pet-dates';
 import { requireSupabase } from '@/lib/supabase/client';
 import type { Post, PostMedia, PostVideo } from '@/types/database';
@@ -63,14 +69,18 @@ export const postKeys = {
     userId: string | undefined,
     petId: string | null,
     dateRange?: JournalDateRange,
-  ) =>
-    [
+    filter?: JournalFeedFilter,
+  ) => {
+    const feedKey = journalFeedKey(filter);
+    return [
       'posts',
       userId,
       'list',
       petId,
       createJournalDateRangeKey(dateRange),
-    ] as const,
+      ...(feedKey ?? []),
+    ] as const;
+  },
   memory: (
     userId: string | undefined,
     petId: string | null,
@@ -128,16 +138,24 @@ async function fetchPostPage(
   cursor: PostCursor | null,
   dateRange: JournalDateRange | undefined,
   capability: BackendCapability,
+  filter?: JournalFeedFilter,
 ): Promise<PostPage> {
+  if (capability === 'LEGACY_PET' && filter?.media === 'videos') {
+    return { nextCursor: null, posts: [] };
+  }
   let query = requireSupabase()
     .from('posts')
-    .select(getPostSelect(capability))
+    .select(journalMediaSelect(getPostSelect(capability), filter?.media))
     .eq('pet_id', petId)
     .order('event_date', { ascending: false })
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .order('position', { ascending: true, referencedTable: 'post_media' })
     .limit(postPageSize + 1);
+
+  if (filter?.search.trim())
+    query = query.or(journalSearchPredicate(filter.search));
+  if (filter?.tag) query = query.eq('tag', filter.tag);
 
   const createdAtBounds = toJournalCreatedAtBounds(dateRange);
   if (createdAtBounds) {
@@ -204,7 +222,11 @@ async function deletePost(postId: string) {
   return data;
 }
 
-export function usePosts(petId: string | null, dateRange?: JournalDateRange) {
+export function usePosts(
+  petId: string | null,
+  dateRange?: JournalDateRange,
+  filter?: JournalFeedFilter,
+) {
   const { user } = useAuth();
   const capability = useBackendCapability();
 
@@ -219,8 +241,8 @@ export function usePosts(petId: string | null, dateRange?: JournalDateRange) {
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: null as PostCursor | null,
     queryFn: ({ pageParam }) =>
-      fetchPostPage(petId!, pageParam, dateRange, capability.data!),
-    queryKey: postKeys.list(user?.id, petId, dateRange),
+      fetchPostPage(petId!, pageParam, dateRange, capability.data!, filter),
+    queryKey: postKeys.list(user?.id, petId, dateRange, filter),
   });
 }
 

@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import type { ComponentProps, ReactNode } from 'react';
 import { type Href, useFocusEffect, useRouter } from 'expo-router';
+import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -57,6 +58,7 @@ import { runManualRefresh } from '@/lib/manual-refresh';
 
 export default function HomeScreen() {
   const router = useRouter();
+  const tabBarHeight = useBottomTabBarHeight();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { i18n, t } = useTranslation();
@@ -226,7 +228,10 @@ export default function HomeScreen() {
   return (
     <Screen
       style={styles.screen}
-      contentContainerStyle={styles.screenContent}
+      contentContainerStyle={[
+        styles.screenContent,
+        { paddingBottom: tabBarHeight + 12 },
+      ]}
       refreshControl={
         <RefreshControl
           onRefresh={() => void refreshHome()}
@@ -911,7 +916,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: homeLayout.screenPadding,
     gap: homeLayout.sectionGap,
     paddingTop: 8,
-    paddingBottom: 12,
   },
   topRow: {
     flexDirection: 'row',

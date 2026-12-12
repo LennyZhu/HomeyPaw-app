@@ -60,7 +60,11 @@ const mocks = {
     }),
   },
   'react-native': {
-    StyleSheet: { create: (styles) => styles, absoluteFill },
+    StyleSheet: {
+      create: (styles) => styles,
+      absoluteFill,
+      hairlineWidth: 0.5,
+    },
     View: 'View',
     Pressable: 'Pressable',
     Text: 'Text',
@@ -72,6 +76,7 @@ const mocks = {
     useRouter: () => router,
     useFocusEffect: () => {},
   },
+  'expo-router/js-tabs': { useBottomTabBarHeight: () => 92 },
   'expo-router/react-navigation': { PlatformPressable: 'PlatformPressable' },
   'expo-image': { Image: 'Image' },
   '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Ionicons' },
@@ -370,14 +375,15 @@ memberResult = query('members', [
 const homeState = [];
 const renderHome = () => render(Home, {}, homeState).tree;
 let home = renderHome();
+assert.equal(home.props.contentContainerStyle[1].paddingBottom, 104);
 assert(!contains(home, 'home.brand'));
 assert(contains(home, 'Pepper'));
 assert.equal(only(home, 'PetSwitcherModal').props.pets.length, 1);
 const [topRow, nextSection] = home.props.children.filter(Boolean);
 assert.equal(topRow.props.style.flexDirection, 'row');
 assert.equal(topRow.props.style.alignItems, 'center');
-assert.equal(home.props.contentContainerStyle.paddingTop, 8);
-assert.equal(home.props.contentContainerStyle.gap, 12);
+assert.equal(home.props.contentContainerStyle[0].paddingTop, 8);
+assert.equal(home.props.contentContainerStyle[0].gap, 12);
 assert(only(nextSection, 'CareHero'));
 assert.equal(topRow.props.children.length, 2);
 const [petButton, topReminder] = topRow.props.children;
@@ -1021,9 +1027,34 @@ console.log(
 
 let unread = 0;
 let window = { isWide: false, width: 320, fontScale: 1 };
+let tabInsets = { bottom: 34, left: 0, right: 0 };
+let apiAvailable = true;
+let glassAvailable = true;
+let changeTransparency;
+let removed = false;
 const tabsLayout = load('src/app/(tabs)/_layout.tsx', {
-  '../../../assets/tabs/create-crest.svg': 'create-crest.svg',
-  '../../../assets/tabs/create-plus.svg': 'create-plus.svg',
+  'expo-glass-effect': {
+    GlassView: 'GlassView',
+    isGlassEffectAPIAvailable: () => apiAvailable,
+    isLiquidGlassAvailable: () => glassAvailable,
+  },
+  'react-native': {
+    ...mocks['react-native'],
+    Platform: { OS: 'ios' },
+    AccessibilityInfo: {
+      isReduceTransparencyEnabled: async () => false,
+      addEventListener: (event, handler) => {
+        assert.equal(event, 'reduceTransparencyChanged');
+        changeTransparency = handler;
+        return {
+          remove: () => {
+            removed = true;
+          },
+        };
+      },
+    },
+  },
+  '@expo/vector-icons/Feather': { __esModule: true, default: 'Feather' },
   '@/components/content-container': { useContentLayout: () => window },
   '@/config/features': { CHAT_ENABLED: true },
   '@/features/chat/chat-presentation': chat,
@@ -1037,7 +1068,7 @@ const tabsLayout = load('src/app/(tabs)/_layout.tsx', {
   },
   '@/theme/home-and-tabs': tokens,
   'react-native-safe-area-context': {
-    useSafeAreaInsets: () => ({ bottom: 34, left: 0, right: 0 }),
+    useSafeAreaInsets: () => tabInsets,
   },
 }).default;
 const navigator = tabsLayout().props.children.type;
@@ -1066,22 +1097,79 @@ assert.equal(named(tabs, 'Tabs.Screen')[3].props.options.tabBarBadge, '99+');
 const options = tabs.props.screenOptions;
 assert.equal(options.tabBarHideOnKeyboard, true);
 assert.equal(options.tabBarActiveBackgroundColor, 'transparent');
-assert.equal(options.tabBarActiveTintColor, '#FFFFFF');
+assert.equal(options.tabBarActiveTintColor, '#000000');
+assert.equal(options.tabBarInactiveTintColor, '#000000');
+const badgeStyle = screens[3].props.options.tabBarBadgeStyle;
+assert.equal(badgeStyle.backgroundColor, '#222222');
+assert.equal(badgeStyle.borderColor, '#FFFFFF');
+assert.equal(badgeStyle.color, '#FFFFFF');
 assert.equal(options.tabBarItemStyle.flex, 1);
 assert.equal(options.tabBarItemStyle.minWidth, 44);
 const [barStyle, phoneLayout] = options.tabBarStyle;
-const phoneSlotHeight =
-  phoneLayout.height -
-  barStyle.paddingTop -
-  phoneLayout.paddingBottom -
-  options.tabBarItemStyle.marginTop;
-assert.equal(phoneSlotHeight, 64);
-assert.equal(phoneLayout.paddingHorizontal, 22);
-assert.equal(phoneLayout.paddingBottom, 42);
+assert.equal(options.tabBarShowLabel, false);
+assert.equal(options.tabBarInactiveBackgroundColor, 'transparent');
+assert.equal(barStyle.backgroundColor, 'transparent');
+assert.equal(barStyle.borderTopWidth, 0);
+assert.equal(barStyle.elevation, 0);
+assert.equal(barStyle.shadowOpacity, 0);
+assert.equal(barStyle.paddingHorizontal, 0);
+assert.equal(phoneLayout.marginHorizontal, 20);
+assert.equal(options.tabBarStyle[2].position, 'absolute');
+assert.equal(screens[3].props.options.tabBarStyle.length, 2);
+const material = options.tabBarBackground();
+state = [];
+function renderMaterial() {
+  cursor = 0;
+  effects = [];
+  return material.type(material.props);
+}
+const initial = renderMaterial();
+assert.equal(initial.props.style.height, 58);
+assert.equal(initial.props.style.borderRadius, 29);
+assert.equal(initial.props.children[1].props.style.borderWidth, 1.5);
+assert.equal(
+  initial.props.children[0].props.style[1].backgroundColor,
+  tokens.tabColors.solid,
+);
+const unsubscribe = effects[0]();
+await Promise.resolve();
+assert.equal(
+  only(renderMaterial(), 'GlassView').props.glassEffectStyle,
+  'regular',
+);
+for (const [api, available] of [
+  [false, true],
+  [true, false],
+]) {
+  apiAvailable = api;
+  glassAvailable = available;
+  assert.equal(
+    renderMaterial().props.children[0].props.style[1].backgroundColor,
+    tokens.tabColors.fallback,
+  );
+}
+apiAvailable = glassAvailable = true;
+changeTransparency(true);
+assert.equal(
+  renderMaterial().props.children[0].props.style[1].backgroundColor,
+  tokens.tabColors.solid,
+);
+changeTransparency(false);
+assert.equal(only(renderMaterial(), 'GlassView').props.colorScheme, 'light');
+unsubscribe();
+assert(removed);
+const glyphs = ['home', 'book', 'plus', 'chatbubble-ellipses', 'person'];
+const labels = [
+  'tabs.home',
+  'tabs.journal',
+  'posts.create.title',
+  'tabs.chat',
+  'tabs.profile',
+];
 const hrefs = ['/', '/journal', '/create', '/chat', '/profile'];
 const onPress = () => {};
 const onLongPress = () => {};
-const iconContent = { type: 'IconAndLabel', props: {} };
+const iconContent = { type: 'Icon', props: {} };
 for (const activeIndex of [0, 1, 3, 4]) {
   for (const [index, screen] of screens.entries()) {
     const button = (screen.props.options.tabBarButton ?? options.tabBarButton)({
@@ -1091,7 +1179,7 @@ for (const activeIndex of [0, 1, 3, 4]) {
       onPress,
       onLongPress,
     });
-    const pressable = index === 2 ? button.type(button.props) : button;
+    const pressable = button;
     assert.equal(pressable.props['aria-selected'], index === activeIndex);
     assert.equal(pressable.props.href, hrefs[index]);
     assert.equal(pressable.props.onPress, onPress);
@@ -1101,94 +1189,54 @@ for (const activeIndex of [0, 1, 3, 4]) {
     assert.equal(content, iconContent);
     if (index === activeIndex) {
       assert.equal(selection.props.pointerEvents, 'none');
-      assert.equal(selection.props.style.backgroundColor, '#222222');
+      assert.equal(selection.props.style.position, 'absolute');
       assert.equal(
-        phoneSlotHeight -
-          selection.props.style.top -
-          selection.props.style.bottom,
-        54,
+        selection.props.style.backgroundColor,
+        'rgba(216,216,216,0.72)',
       );
-      assert.equal(selection.props.style.left, '6%');
-      assert.equal(selection.props.style.right, '6%');
-    } else {
-      assert.equal(selection, null);
-    }
+    } else assert.equal(selection, null);
+    assert.equal(pressable.props.style[1].justifyContent, 'center');
+    assert.equal(pressable.props.style[1].alignItems, 'center');
+    const item = screen.props.options;
+    assert.equal(item.tabBarAccessibilityLabel, labels[index]);
+    assert.equal(item.tabBarItemStyle, undefined);
+    assert.equal(item.tabBarBackground, undefined);
+    const focused = index === activeIndex;
+    const color = focused
+      ? options.tabBarActiveTintColor
+      : options.tabBarInactiveTintColor;
+    const rendered = item.tabBarIcon({ focused, color });
+    const icon = index === 2 ? rendered : rendered.type(rendered.props);
+    assert.equal(icon.type, index === 2 ? 'Feather' : 'Ionicons');
+    assert.equal(
+      icon.props.name,
+      focused || index === 2 ? glyphs[index] : glyphs[index] + '-outline',
+    );
+    assert.equal(icon.props.color, color);
+    assert.equal(icon.props.size, index === 2 ? 28 : 26);
+    assert.equal(icon.props.accessible, false);
   }
 }
-const createOptions = screens[2].props.options;
-const focusedCreate = createOptions.tabBarButton({
-  'aria-selected': true,
-  children: iconContent,
-});
-assert.equal(focusedCreate.type(focusedCreate.props).props.children[0], null);
-function checkCreateGeometry(expectedSize) {
-  const currentTabs = navigator();
-  const bar = currentTabs.props.screenOptions;
+function checkTabGeometry(expectedInset) {
+  const bar = navigator().props.screenOptions;
   const [base, sizes] = bar.tabBarStyle;
-  const regular = bar.tabBarItemStyle;
-  const create = named(currentTabs, 'Tabs.Screen')[2].props.options;
-  const icon = create.tabBarIcon();
-  const circle = icon.type(icon.props);
-  const circleStyle = Object.assign({}, ...circle.props.style);
-  const plus = only(circle, 'Image');
-  assert.equal(create.tabBarIconStyle.width, expectedSize);
-  assert.equal(create.tabBarIconStyle.height, expectedSize);
-  assert.equal(circleStyle.width, expectedSize);
-  assert.equal(circleStyle.height, expectedSize);
-  assert.equal(circleStyle.borderRadius, expectedSize / 2);
-  assert.equal(circleStyle.backgroundColor, '#222222');
-  assert.equal(plus.props.source, 'create-plus.svg');
-  assert.equal(plus.props.style.width, 28);
-  assert.equal(plus.props.style.height, 28);
-  const raised = Object.assign({}, ...create.tabBarItemStyle);
-  const button = create.tabBarButton({ children: iconContent });
-  const pressableStyle = Object.assign(
-    {},
-    ...button.type(button.props).props.style,
-  );
-  const background = bar.tabBarBackground();
-  const drawing = background.type(background.props);
-  const crest = only(drawing, 'Image');
-  const crestStyle = Object.assign({}, ...crest.props.style);
-  const body = drawing.props.children[0].props.style[0];
-  const slotWidth =
-    (window.width - 2 * sizes.paddingHorizontal) / screens.length;
-  const createTop = base.paddingTop + raised.marginTop;
-  const iconTop = createTop + pressableStyle.paddingTop;
-  const iconCenter = iconTop + expectedSize / 2;
-  assert.equal(raised.flex, regular.flex);
-  assert.equal(raised.minWidth, 44);
-  assert.equal(pressableStyle.justifyContent, 'flex-start');
-  assert.equal(body.top, base.paddingTop + regular.marginTop);
-  assert.equal(body.top - crestStyle.top, 12);
-  assert.equal(crest.props.source, 'create-crest.svg');
-  assert.equal(
-    crestStyle.start + crestStyle.width / 2,
-    sizes.paddingHorizontal + 2.5 * slotWidth,
-  );
-  assert(crestStyle.top < iconTop && iconTop < body.top);
-  assert(crestStyle.top + crestStyle.height >= body.top);
-  assert(createTop <= crestStyle.top);
-  assert(sizes.height - sizes.paddingBottom >= iconTop + expectedSize);
-  assert(iconTop >= createTop && slotWidth >= Math.max(44, expectedSize));
-  assert.equal(body.top + 64 / 2 - iconCenter, 12);
-  // The closest edge of either adjacent selected pill clears the circle.
-  assert(slotWidth * (1 - 0.88 / 2) - expectedSize / 2 >= 2.5);
+  assert.equal(sizes.paddingBottom, Math.max(12, tabInsets.bottom));
+  assert.equal(sizes.height - sizes.paddingBottom - base.borderTopWidth, 58);
+  assert.equal(sizes.marginHorizontal, expectedInset);
+  assert((window.width - 2 * sizes.marginHorizontal) / screens.length >= 44);
+  assert.equal(bar.tabBarStyle[2].position, 'absolute');
+  assert.equal(sizes.position, undefined);
+  assert.equal(bar.tabBarItemStyle.marginTop, undefined);
+  assert.equal(bar.tabBarIconStyle.height, 28);
+  assert.equal(bar.tabBarIconStyle.width, 28);
 }
-checkCreateGeometry(52);
+checkTabGeometry(20);
 window = { isWide: false, width: 252, fontScale: 1 };
-checkCreateGeometry(44);
-const narrowLayout = navigator().props.screenOptions.tabBarStyle[1];
-assert.equal(
-  (window.width - narrowLayout.paddingHorizontal * 2) / screens.length,
-  44,
-);
+tabInsets = { bottom: 0, left: 16, right: 0 };
+checkTabGeometry(16);
 window = { isWide: true, width: 1024, fontScale: 1.6 };
-checkCreateGeometry(52);
-const tabletLayout = navigator().props.screenOptions.tabBarStyle[1];
-assert(tabletLayout.paddingHorizontal > phoneLayout.paddingHorizontal);
-assert(tabletLayout.height > phoneLayout.height);
-assert.equal(tabletLayout.position, undefined);
+tabInsets = { bottom: 20, left: 0, right: 0 };
+checkTabGeometry(152);
 assert.equal(calendar.buildCalendarMonth('2023-02-01').length, 35);
 assert.equal(calendar.buildCalendarMonth('2026-05-01').length, 42);
 console.log(

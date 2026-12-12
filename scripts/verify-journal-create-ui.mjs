@@ -41,7 +41,7 @@ assert.equal(journal.includes('styles.petSelector'), false);
 assert.equal(journal.includes('setCurrentPetId'), false);
 assert.equal(journal.includes("router.push('/pets/new')"), false);
 assert.ok(journal.includes('const petId = petsState.currentPetId'));
-assert.ok(journal.includes('usePosts(petId, dateRange)'));
+assert.ok(journal.includes('usePosts(petId, dateRange, filter)'));
 assert.ok(journal.includes('usePetPostAuthors(petId)'));
 assert.ok(journal.includes('styles.titleRow'));
 assert.ok(journal.includes('styles.filterAction'));
@@ -152,24 +152,13 @@ assert.match(
   postRoute,
   /export \{ default \} from '@\/features\/posts\/create-post-screen'/u,
 );
-assert.match(
+assert.match(tabs, /tabBarShowLabel: false/u);
+assert.match(tabs, /tabBarAccessibilityLabel: t\('posts\.create\.title'\)/u);
+assert.match(tabs, /<Feather[^>]*name="plus"\s+size=\{28\}/u);
+assert.doesNotMatch(
   tabs,
-  /tabBarIcon: \(\) => <CreateTabIcon size=\{createSize\} \/>/u,
+  /create-plus\.svg|create-crest\.svg|createBackground/u,
 );
-assert.match(tabs, /tabBarLabel: \(\) => null/u);
-assert.match(tabs, /create-plus\.svg/u);
-assert.match(tabs, /plus: \{ width: 28, height: 28 \}/u);
-assert.match(
-  await read('assets/tabs/create-plus.svg'),
-  /stroke="#fff" stroke-width="2\.2"/u,
-);
-assert.match(tabs, /const createIconSize = 52;/u);
-assert.match(
-  tabs,
-  /tabBarIconStyle: \{ width: createSize, height: createSize \}/u,
-);
-assert.match(tabs, /createIcon: \{[^}]*backgroundColor: tabColors\.selected/u);
-assert.match(tabs, /borderRadius: size \/ 2/u);
 assert.doesNotMatch(
   tabs,
   /Modal|setVisible|setActiveMenu|primaryCreateActions/u,

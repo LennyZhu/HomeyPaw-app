@@ -176,6 +176,30 @@
     }
   },
   "journal": {
+    "noPhotos": "No photos yet",
+    "noVideos": "No videos yet",
+    "noEntries": "No journal entries yet",
+    "emptyBody": {
+      "all": "Capture the moments you share with your pet.",
+      "photos": "Save the little moments that make you smile.",
+      "videos": "Record your pet’s most memorable moments."
+    },
+    "openEntry": "Open journal entry",
+    "openEntryHint": "Touch and hold to open the journal entry.",
+    "search": "Search journal",
+    "searchPlaceholder": "Search text or location",
+    "clearSearch": "Clear search",
+    "searchEmpty": "No matching entries",
+    "filterEmpty": "No entries match these filters",
+    "clearFilters": "Clear filters",
+    "applyFilters": "Apply filters",
+    "tagFilter": "Tags",
+    "currentPetScope": "Current pet: {{name}}",
+    "media": {
+      "all": "All",
+      "photos": "Photos",
+      "videos": "Videos"
+    },
     "title": "Journal",
     "subtitle": "A quiet collection of Doudou's everyday life.",
     "photoCount": "{{count}} photos",

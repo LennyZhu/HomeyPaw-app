@@ -176,6 +176,30 @@
     }
   },
   "journal": {
+    "noPhotos": "尚未有照片",
+    "noVideos": "尚未有影片",
+    "noEntries": "尚未有日記",
+    "emptyBody": {
+      "all": "記下與毛孩相處的每個瞬間。",
+      "photos": "收藏毛孩生活中的可愛瞬間。",
+      "videos": "把毛孩的動人時刻記錄下來。"
+    },
+    "openEntry": "開啟原始日記",
+    "openEntryHint": "長按即可開啟原始日記。",
+    "search": "搜尋日記",
+    "searchPlaceholder": "搜尋日記內容或地點",
+    "clearSearch": "清除搜尋",
+    "searchEmpty": "找不到符合的日記",
+    "filterEmpty": "沒有符合篩選條件的日記",
+    "clearFilters": "清除篩選",
+    "applyFilters": "套用篩選",
+    "tagFilter": "標籤",
+    "currentPetScope": "目前寵物：{{name}}",
+    "media": {
+      "all": "全部",
+      "photos": "照片",
+      "videos": "影片"
+    },
     "title": "日記",
     "subtitle": "豆豆的生活，都在這裡慢慢累積。",
     "photoCount": "{{count}} 張相片",

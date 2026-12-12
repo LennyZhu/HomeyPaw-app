@@ -4,10 +4,11 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { ModalScreen } from '@/components/modal-screen';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { IconButton } from '@/components/icon-button';
-import { lightColors, layout, radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
+import { postTags } from '@/features/posts/post-schema';
+import type { PostTag } from '@/types/database';
 
 import {
   getRecentJournalDateRange,
@@ -19,6 +20,10 @@ import { JournalDateField } from './journal-date-field';
 type Props = {
   onApply: (range: JournalDateRange | undefined) => void;
   onClose: () => void;
+  onClear: () => void;
+  onSelectTag: (tag: PostTag | undefined) => void;
+  petName?: string | undefined;
+  tag?: PostTag | undefined;
   range: JournalDateRange | undefined;
   visible: boolean;
 };
@@ -26,19 +31,27 @@ type Props = {
 export function JournalDateFilterModal({
   onApply,
   onClose,
+  onClear,
+  onSelectTag,
+  petName,
+  tag,
   range,
   visible,
 }: Props) {
   const { t } = useTranslation();
+  const [draftTag, setDraftTag] = useState(tag);
+  const [customRange, setCustomRange] = useState(Boolean(range));
   const [draft, setDraft] = useState<JournalDateRange>(
     () => range ?? getRecentJournalDateRange(30),
   );
-  const isValid = isValidJournalDateRange(draft);
+  const isValid = !customRange || isValidJournalDateRange(draft);
 
-  const applyPreset = (days: number) => {
-    onApply(getRecentJournalDateRange(days));
+  const apply = (nextRange: JournalDateRange | undefined) => {
+    onSelectTag(draftTag);
+    onApply(nextRange);
     onClose();
   };
+  const applyPreset = (days: number) => apply(getRecentJournalDateRange(days));
 
   return (
     <Modal
@@ -47,7 +60,7 @@ export function JournalDateFilterModal({
       presentationStyle="pageSheet"
       visible={visible}
     >
-      <ModalScreen contentContainerStyle={styles.content}>
+      <ModalScreen contentContainerStyle={styles.content} style={styles.screen}>
         <View style={styles.header}>
           <View style={styles.headerCopy}>
             <AppText accessibilityRole="header" variant="title1">
@@ -57,21 +70,58 @@ export function JournalDateFilterModal({
               {t('journal.filter.subtitle')}
             </AppText>
           </View>
-          <IconButton
+          <Pressable
             accessibilityLabel={t('common.close')}
-            icon="close"
+            accessibilityRole="button"
             onPress={onClose}
-          />
+            style={styles.close}
+          >
+            <Ionicons
+              accessible={false}
+              name="close"
+              size={22}
+              color={homeColors.text}
+            />
+          </Pressable>
         </View>
 
+        {petName ? (
+          <AppText style={styles.scope} variant="subheadline">
+            {t('journal.currentPetScope', { name: petName })}
+          </AppText>
+        ) : null}
+        <View style={styles.tagSection}>
+          <AppText variant="headline">{t('journal.tagFilter')}</AppText>
+          <View style={styles.tags}>
+            {[undefined, ...postTags].map((value) => (
+              <Pressable
+                key={value ?? 'all'}
+                accessibilityRole="button"
+                accessibilityState={{ selected: draftTag === value }}
+                onPress={() => setDraftTag(value)}
+                style={styles.tagTarget}
+              >
+                <View
+                  style={[styles.tag, draftTag === value && styles.selectedTag]}
+                >
+                  <AppText
+                    style={
+                      draftTag === value ? styles.selectedText : styles.scope
+                    }
+                    variant="footnote"
+                  >
+                    {value ? t(`posts.tags.${value}`) : t('journal.filter.all')}
+                  </AppText>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        </View>
         <View style={styles.presets}>
           <FilterPreset
             icon="albums-outline"
             label={t('journal.filter.all')}
-            onPress={() => {
-              onApply(undefined);
-              onClose();
-            }}
+            onPress={() => apply(undefined)}
           />
           <FilterPreset
             icon="calendar-outline"
@@ -90,16 +140,18 @@ export function JournalDateFilterModal({
           <View style={styles.dateFields}>
             <JournalDateField
               label={t('journal.filter.startDate')}
-              onChange={(startDate) =>
-                setDraft((current) => ({ ...current, startDate }))
-              }
+              onChange={(startDate) => {
+                setCustomRange(true);
+                setDraft((current) => ({ ...current, startDate }));
+              }}
               value={draft.startDate}
             />
             <JournalDateField
               label={t('journal.filter.endDate')}
-              onChange={(endDate) =>
-                setDraft((current) => ({ ...current, endDate }))
-              }
+              onChange={(endDate) => {
+                setCustomRange(true);
+                setDraft((current) => ({ ...current, endDate }));
+              }}
               value={draft.endDate}
             />
           </View>
@@ -110,14 +162,29 @@ export function JournalDateFilterModal({
           ) : null}
         </View>
 
-        <AppButton
-          disabled={!isValid}
-          label={t('journal.filter.apply')}
+        <Pressable
+          accessibilityRole="button"
           onPress={() => {
-            onApply(draft);
+            onClear();
             onClose();
           }}
-        />
+          style={styles.clearAction}
+        >
+          <AppText style={styles.scope} variant="subheadline">
+            {t('journal.clearFilters')}
+          </AppText>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !isValid }}
+          disabled={!isValid}
+          style={[styles.apply, !isValid && styles.pressed]}
+          onPress={() => apply(customRange ? draft : undefined)}
+        >
+          <AppText style={styles.selectedText} variant="subheadline">
+            {t('journal.applyFilters')}
+          </AppText>
+        </Pressable>
       </ModalScreen>
     </Modal>
   );
@@ -139,14 +206,49 @@ function FilterPreset({
       onPress={onPress}
       style={({ pressed }) => [styles.preset, pressed && styles.pressed]}
     >
-      <Ionicons color={lightColors.secondary} name={icon} size={20} />
+      <Ionicons
+        accessible={false}
+        color={homeColors.secondaryText}
+        name={icon}
+        size={20}
+      />
       <AppText variant="subheadline">{label}</AppText>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: lightColors.background },
+  screen: { backgroundColor: homeColors.background },
+  scope: { color: homeColors.secondaryText },
+  close: {
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tagSection: { gap: 4 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tagTarget: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  tag: {
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: homeColors.controlSurface,
+  },
+  selectedTag: { backgroundColor: homeColors.controlText },
+  selectedText: { color: homeColors.surface },
+  clearAction: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  apply: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 20,
+    backgroundColor: homeColors.controlText,
+  },
   content: {
     gap: spacing.xl,
     padding: layout.screenPadding,
@@ -162,8 +264,8 @@ const styles = StyleSheet.create({
   preset: {
     minHeight: 48,
     alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
+    backgroundColor: homeColors.surface,
+    borderColor: homeColors.border,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
@@ -171,8 +273,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   customSection: {
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
+    backgroundColor: homeColors.surface,
+    borderColor: homeColors.border,
     borderRadius: radius.xl,
     borderWidth: StyleSheet.hairlineWidth,
     gap: spacing.lg,

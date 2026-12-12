@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { type Href, useFocusEffect, useRouter } from 'expo-router';
+import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { useCallback, type ComponentProps } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -45,6 +46,7 @@ const menuItems: { icon: IoniconName; key: MenuKey }[] = [
 export default function ProfileScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const tabBarHeight = useBottomTabBarHeight();
   const { showFeedback } = useFeedback();
   const { signOut, user } = useAuth();
   const familyContext = useCurrentFamily();
@@ -123,7 +125,13 @@ export default function ProfileScreen() {
   };
 
   return (
-    <Screen contentContainerStyle={styles.screenContent} scroll>
+    <Screen
+      contentContainerStyle={[
+        styles.screenContent,
+        { paddingBottom: tabBarHeight + spacing.huge },
+      ]}
+      scroll
+    >
       {presentation.showInitialLoading ? (
         <LoadingView label={t('profile.loading')} />
       ) : null}

@@ -73,17 +73,58 @@ export function useStorageSignedUrl(bucket: string, path: string | null) {
   });
 }
 
-export function useStorageSignedUrls(bucket: string, paths: string[]) {
+// Only cache misses that start together share a request. Each path still
+// owns its query, expiry, cancellation and failure state.
+function createBatchSigner(bucket: string) {
+  let pending:
+    { paths: string[]; result: Promise<Map<string, string>> } | undefined;
+  return async (path: string) => {
+    if (!pending) {
+      const paths: string[] = [];
+      const result = Promise.resolve().then(async () => {
+        if (pending?.paths === paths) pending = undefined;
+        const { data, error } = await requireSupabase()
+          .storage.from(bucket)
+          .createSignedUrls(paths, storageSignedUrlTtlSeconds);
+        if (error) throw error;
+        const urls = new Map<string, string>();
+        for (const item of data) {
+          if (item.path && item.signedUrl && !item.error)
+            urls.set(item.path, item.signedUrl);
+        }
+        return urls;
+      });
+      pending = { paths, result };
+    }
+    const batch = pending;
+    batch.paths.push(path);
+    if (batch.paths.length === 100) pending = undefined;
+    const url = (await batch.result).get(path);
+    if (!url) throw new Error('STORAGE_SIGNED_URL_UNAVAILABLE');
+    return url;
+  };
+}
+
+export function useStorageSignedUrls(
+  bucket: string,
+  paths: string[],
+  { batch = false } = {},
+) {
   const queryClient = useQueryClient();
+  const sign = useMemo(
+    () => (batch ? createBatchSigner(bucket) : null),
+    [batch, bucket],
+  );
   const pathKey = [...new Set(paths.filter(Boolean))].sort().join('\u0000');
   const stablePaths = useMemo(
     () => (pathKey ? pathKey.split('\u0000') : []),
     [pathKey],
   );
   const results = useQueries({
-    queries: stablePaths.map((path) =>
-      storageSignedUrlQueryOptions(bucket, path),
-    ),
+    queries: stablePaths.map((path) => ({
+      ...storageSignedUrlQueryOptions(bucket, path),
+      ...(sign ? { queryFn: () => sign(path) } : {}),
+    })),
   });
   const data = useMemo(
     () =>
