@@ -1,13 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet } from 'react-native';
+import { ActivityIndicator, Keyboard, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppText } from '@/components/app-text';
 import { AppButton } from '@/components/app-button';
 import { useFeedback } from '@/components/feedback-provider';
-import { LoadingView } from '@/components/loading-view';
+import {
+  AuthScreen,
+  AuthSubmit,
+  AuthSecondaryAction,
+} from '@/features/auth/components/auth-screen';
+import { FormMessage } from '@/features/auth/components/form-message';
 import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
 import { familyLabel } from '@/features/family/family-label';
@@ -16,12 +21,18 @@ import { familyKeys } from '@/features/family/family-queries';
 import { useCurrentFamily } from '@/features/family/use-current-family';
 import { useCurrentFamilyStore } from '@/stores/current-family-store';
 import { useCurrentPetStore } from '@/stores/current-pet-store';
-import { spacing } from '@/theme';
 import { homeColors } from '@/theme/home-and-tabs';
 
 import { removePetAvatar, uploadPetAvatar } from './pet-avatar';
-import { PetForm, type PetAvatarChange } from './components/pet-form';
-import { PetProfileEditor } from './components/pet-profile-editor';
+import {
+  usePetFormState,
+  type PetFormProps,
+  type PetAvatarChange,
+} from './components/pet-form';
+import {
+  PetProfileEditor,
+  PetProfileFields,
+} from './components/pet-profile-editor';
 import {
   petKeys,
   updatePetAvatarPath,
@@ -147,10 +158,16 @@ function PetCreationScreen({ createNewFamily }: { createNewFamily: boolean }) {
     (familyMode && familyContext.familiesQuery.isError);
 
   // A failed capability check also leaves the dependent pet query pending.
-  if (loading && (createNewFamily || !failed)) {
+  if (loading && !failed) {
     const label = t('family.lifecycle.loading');
     return createNewFamily ? (
-      <LoadingView label={label} />
+      <AuthScreen
+        account="family"
+        title={t('family.create.title')}
+        subtitle={label}
+      >
+        <ActivityIndicator color={homeColors.secondaryText} />
+      </AuthScreen>
     ) : (
       <Screen style={styles.screen} contentContainerStyle={styles.state} scroll>
         <ActivityIndicator color={homeColors.secondaryText} />
@@ -169,7 +186,7 @@ function PetCreationScreen({ createNewFamily }: { createNewFamily: boolean }) {
   if (failed) {
     const retry = () => {
       void familyContext.capabilityQuery.refetch();
-      if (!createNewFamily && familyContext.capabilityQuery.isError) return;
+      if (familyContext.capabilityQuery.isError) return;
       if (familyMode) void familyContext.familiesQuery.refetch();
       void familyContext.petsQuery.refetch();
     };
@@ -185,14 +202,10 @@ function PetCreationScreen({ createNewFamily }: { createNewFamily: boolean }) {
       );
     }
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('family.lifecycle.loadError')}</AppText>
-        <AppButton
-          label={t('common.retry')}
-          onPress={retry}
-          variant="secondary"
-        />
-      </Screen>
+      <AuthScreen account="family" title={t('family.create.title')}>
+        <FormMessage account message={t('family.lifecycle.loadError')} />
+        <AuthSubmit label={t('common.retry')} onPress={retry} />
+      </AuthScreen>
     );
   }
 
@@ -210,35 +223,31 @@ function PetCreationScreen({ createNewFamily }: { createNewFamily: boolean }) {
       );
     }
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('pets.create.title')}
-        </AppText>
-        <AppText tone="secondary">
-          {t('family.bridge.secondPetUnavailable')}
-        </AppText>
-        <AppButton
+      <AuthScreen
+        account="family"
+        title={t('family.create.title')}
+        subtitle={t('family.bridge.secondPetUnavailable')}
+      >
+        <AuthSubmit
           label={t('common.back')}
           onPress={() => router.replace('/pets')}
-          variant="secondary"
         />
-      </Screen>
+      </AuthScreen>
     );
   }
 
   if (createNewFamily && currentFamilyId) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('family.create.title')}
-        </AppText>
-        <AppText tone="secondary">{t('family.single.alreadyInFamily')}</AppText>
-        <AppButton
+      <AuthScreen
+        account="family"
+        title={t('family.create.title')}
+        subtitle={t('family.single.alreadyInFamily')}
+      >
+        <AuthSubmit
           label={t('family.lifecycle.manage')}
           onPress={() => router.replace('/families')}
-          variant="secondary"
         />
-      </Screen>
+      </AuthScreen>
     );
   }
 
@@ -293,19 +302,47 @@ function PetCreationScreen({ createNewFamily }: { createNewFamily: boolean }) {
   }
 
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <AppText accessibilityRole="header" variant="largeTitle">
-        {t('family.create.title')}
-      </AppText>
-      <AppText style={styles.subtitle} tone="secondary">
-        {t('family.create.subtitle')}
-      </AppText>
-      <PetForm
+    <AuthScreen
+      account="family"
+      title={t('family.create.title')}
+      subtitle={t('family.create.subtitle')}
+    >
+      <FirstPetForm
+        onBack={goBack}
         onSubmit={handleSubmit}
         submitError={submitError}
         submitLabel={t('family.create.submit')}
       />
-    </Screen>
+    </AuthScreen>
+  );
+}
+
+function FirstPetForm(props: PetFormProps & { onBack: () => void }) {
+  const { t } = useTranslation();
+  const form = usePetFormState(props);
+  return (
+    <>
+      <View pointerEvents={form.isSubmitting ? 'none' : 'auto'}>
+        <PetProfileFields form={form} creating />
+      </View>
+      {props.submitError ? (
+        <FormMessage account message={props.submitError} />
+      ) : null}
+      <AuthSubmit
+        label={props.submitLabel}
+        disabled={form.isPickingAvatar}
+        loading={form.isSubmitting}
+        onPress={() => {
+          Keyboard.dismiss();
+          void form.submit();
+        }}
+      />
+      <AuthSecondaryAction
+        label={t('common.cancel')}
+        disabled={form.isSubmitting || form.isPickingAvatar}
+        onPress={props.onBack}
+      />
+    </>
   );
 }
 
@@ -361,12 +398,4 @@ const styles = StyleSheet.create({
   },
   primary: { backgroundColor: homeColors.controlText },
   secondary: { backgroundColor: homeColors.surface },
-  content: {
-    gap: spacing.xl,
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.md,
-  },
-  subtitle: {
-    marginTop: -spacing.md,
-  },
 });

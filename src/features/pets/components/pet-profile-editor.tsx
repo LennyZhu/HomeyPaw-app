@@ -40,27 +40,9 @@ type EditorProps = PetFormProps & {
 export function PetProfileEditor(props: EditorProps) {
   const { t } = useTranslation();
   const { bottom } = useSafeAreaInsets();
-  const { width, fontScale } = useWindowDimensions();
-  const stacked = width / fontScale < 360 || fontScale > 1.4;
-  const {
-    control,
-    petName,
-    submit,
-    isSubmitting,
-    selectedAvatar,
-    avatarRemoved,
-    selectAvatar,
-    removeAvatar,
-    isPickingAvatar,
-    avatarError,
-    showPhotoSettings,
-  } = usePetFormState(props);
+  const form = usePetFormState(props);
+  const { submit, isSubmitting, isPickingAvatar } = form;
   const busy = isSubmitting || isPickingAvatar;
-  const choose = () => {
-    Keyboard.dismiss();
-    void selectAvatar();
-  };
-  const avatarName = petName.trim() || t('pets.form.unnamedPet');
   return (
     <Screen style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.header}>
@@ -116,116 +98,155 @@ export function PetProfileEditor(props: EditorProps) {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scroll, { paddingBottom: bottom + 24 }]}
       >
-        <View style={styles.avatarArea}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('pets.avatar.accessibility', {
-              name: avatarName,
-            })}
-            accessibilityHint={t('pets.avatar.choose')}
-            disabled={busy}
-            onPress={choose}
-          >
-            {props.creation && !selectedAvatar && !petName.trim() ? (
-              <View style={styles.emptyAvatar}>
-                <Ionicons
-                  accessible={false}
-                  name="camera-outline"
-                  size={32}
-                  color={homeColors.controlSecondaryText}
-                />
-              </View>
-            ) : (
-              <PetAvatar
-                accessibilityLabel={t('pets.avatar.accessibility', {
-                  name: avatarName,
-                })}
-                name={avatarName}
-                avatarPath={avatarRemoved ? null : (props.avatarPath ?? null)}
-                localUri={selectedAvatar?.uri}
-                fallbackColors={journalAvatarColors}
-                size={104}
-              />
-            )}
-          </Pressable>
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityLabel={t('pets.avatar.choose')}
-              accessibilityRole="button"
-              disabled={busy}
-              accessibilityState={{ busy: isPickingAvatar, disabled: busy }}
-              onPress={choose}
-              style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-            >
-              {isPickingAvatar ? (
-                <ActivityIndicator color={homeColors.text} />
-              ) : (
-                <AppText style={styles.linkText}>
-                  {t('pets.avatar.choose')}
-                </AppText>
-              )}
-            </Pressable>
-            {selectedAvatar || (props.avatarPath && !avatarRemoved) ? (
-              <Pressable
-                disabled={busy}
-                accessibilityRole="button"
-                onPress={removeAvatar}
-                style={({ pressed }) => [
-                  styles.link,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <AppText style={styles.remove}>
-                  {t('pets.avatar.remove')}
-                </AppText>
-              </Pressable>
-            ) : null}
-          </View>
-          {avatarError ? (
-            <AppText style={styles.error} accessibilityRole="alert">
-              {avatarError}
-            </AppText>
-          ) : null}
-          {showPhotoSettings ? (
-            <Pressable
-              accessibilityRole="button"
-              style={styles.link}
-              onPress={() => void Linking.openSettings()}
-            >
-              <AppText style={styles.linkText}>
-                {t('pets.avatar.openSettings')}
-              </AppText>
-            </Pressable>
-          ) : null}
-        </View>
-
-        {props.creation ? (
-          <AppText style={styles.familyHint}>{props.creation.subtitle}</AppText>
-        ) : null}
-        <AppText accessibilityRole="header" style={styles.section}>
-          {t('pets.detail.info')}
-        </AppText>
-        <View style={styles.group}>
-          <TextField control={control} name="name" stacked={stacked} />
-          <Options control={control} name="species" stacked={stacked} />
-          <TextField control={control} name="breed" stacked={stacked} />
-          <Options control={control} name="gender" stacked={stacked} />
-          <TextField control={control} name="weight" stacked={stacked} />
-        </View>
-        <View style={[styles.group, styles.separated]}>
-          <DateField control={control} name="birthday" />
-          <View style={styles.divider}>
-            <DateField control={control} name="adoptionDate" />
-          </View>
-        </View>
-        <AppText accessibilityRole="header" style={styles.section}>
-          {t('pets.fields.description')}
-        </AppText>
-        <View style={styles.group}>
-          <TextField control={control} name="description" stacked />
-        </View>
+        <PetProfileFields
+          form={form}
+          creating={!!props.creation}
+          avatarPath={props.avatarPath}
+          subtitle={props.creation?.subtitle}
+        />
       </ScrollView>
     </Screen>
+  );
+}
+
+export function PetProfileFields({
+  form,
+  creating,
+  avatarPath,
+  subtitle,
+}: {
+  form: ReturnType<typeof usePetFormState>;
+  creating: boolean;
+  avatarPath?: string | null | undefined;
+  subtitle?: string | undefined;
+}) {
+  const { t } = useTranslation();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 360 || fontScale > 1.4;
+  const {
+    control,
+    petName,
+    isSubmitting,
+    selectedAvatar,
+    avatarRemoved,
+    selectAvatar,
+    removeAvatar,
+    isPickingAvatar,
+    avatarError,
+    showPhotoSettings,
+  } = form;
+  const busy = isSubmitting || isPickingAvatar;
+  const choose = () => {
+    Keyboard.dismiss();
+    void selectAvatar();
+  };
+  const avatarName = petName.trim() || t('pets.form.unnamedPet');
+  return (
+    <>
+      <View style={styles.avatarArea}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('pets.avatar.accessibility', {
+            name: avatarName,
+          })}
+          accessibilityHint={t('pets.avatar.choose')}
+          disabled={busy}
+          onPress={choose}
+        >
+          {creating && !selectedAvatar && !petName.trim() ? (
+            <View style={styles.emptyAvatar}>
+              <Ionicons
+                accessible={false}
+                name="camera-outline"
+                size={32}
+                color={homeColors.controlSecondaryText}
+              />
+            </View>
+          ) : (
+            <PetAvatar
+              accessibilityLabel={t('pets.avatar.accessibility', {
+                name: avatarName,
+              })}
+              name={avatarName}
+              avatarPath={avatarRemoved ? null : (avatarPath ?? null)}
+              localUri={selectedAvatar?.uri}
+              fallbackColors={journalAvatarColors}
+              size={104}
+            />
+          )}
+        </Pressable>
+        <View style={styles.actions}>
+          <Pressable
+            accessibilityLabel={t('pets.avatar.choose')}
+            accessibilityRole="button"
+            disabled={busy}
+            accessibilityState={{ busy: isPickingAvatar, disabled: busy }}
+            onPress={choose}
+            style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+          >
+            {isPickingAvatar ? (
+              <ActivityIndicator color={homeColors.text} />
+            ) : (
+              <AppText style={styles.linkText}>
+                {t('pets.avatar.choose')}
+              </AppText>
+            )}
+          </Pressable>
+          {selectedAvatar || (avatarPath && !avatarRemoved) ? (
+            <Pressable
+              disabled={busy}
+              accessibilityRole="button"
+              onPress={removeAvatar}
+              style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+            >
+              <AppText style={styles.remove}>{t('pets.avatar.remove')}</AppText>
+            </Pressable>
+          ) : null}
+        </View>
+        {avatarError ? (
+          <AppText style={styles.error} accessibilityRole="alert">
+            {avatarError}
+          </AppText>
+        ) : null}
+        {showPhotoSettings ? (
+          <Pressable
+            accessibilityRole="button"
+            style={styles.link}
+            onPress={() => void Linking.openSettings()}
+          >
+            <AppText style={styles.linkText}>
+              {t('pets.avatar.openSettings')}
+            </AppText>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {subtitle ? (
+        <AppText style={styles.familyHint}>{subtitle}</AppText>
+      ) : null}
+      <AppText accessibilityRole="header" style={styles.section}>
+        {t('pets.detail.info')}
+      </AppText>
+      <View style={styles.group}>
+        <TextField control={control} name="name" stacked={stacked} />
+        <Options control={control} name="species" stacked={stacked} />
+        <TextField control={control} name="breed" stacked={stacked} />
+        <Options control={control} name="gender" stacked={stacked} />
+        <TextField control={control} name="weight" stacked={stacked} />
+      </View>
+      <View style={[styles.group, styles.separated]}>
+        <DateField control={control} name="birthday" />
+        <View style={styles.divider}>
+          <DateField control={control} name="adoptionDate" />
+        </View>
+      </View>
+      <AppText accessibilityRole="header" style={styles.section}>
+        {t('pets.fields.description')}
+      </AppText>
+      <View style={styles.group}>
+        <TextField control={control} name="description" stacked />
+      </View>
+    </>
   );
 }
 

@@ -18,7 +18,7 @@ import { AppText } from '@/components/app-text';
 import { lightColors, layout, spacing } from '@/theme';
 
 type AuthScreenProps = PropsWithChildren<{
-  account?: 'signIn' | 'signUp' | 'recovery' | 'profileSetup';
+  account?: 'signIn' | 'signUp' | 'recovery' | 'profileSetup' | 'family';
   subtitle?: string;
   title: string;
   footer?: ReactNode;
