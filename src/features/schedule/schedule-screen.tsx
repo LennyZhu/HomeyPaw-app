@@ -9,6 +9,7 @@ import {
 } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   AppState,
   FlatList,
   Pressable,
@@ -20,7 +21,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { EmptyState } from '@/components/empty-state';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 import { useFeedback } from '@/components/feedback-provider';
 import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
@@ -32,10 +33,10 @@ import { PetSwitcherModal } from '@/features/pets/components/pet-switcher-modal'
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import { TaskCompletionModal } from '@/features/reminders/components/task-completion-modal';
 import { runManualRefresh } from '@/lib/manual-refresh';
-import { lightColors, radius, spacing } from '@/theme';
 
 import {
   formatCalendarDate,
+  formatScheduleDayHeading,
   getSixWeekCalendarRange,
   parseCalendarDate,
   shiftCalendarDateByMonth,
@@ -115,9 +116,14 @@ export default function ScheduleScreen() {
   const claimShift = useClaimCareShift(petId ?? '');
   const completeTask = useCompleteCareShiftTask(petId ?? '');
   const role = getScheduleRole(membersQuery.data ?? [], user?.id);
+  const canAdd = role === 'owner' || role === 'member';
+  // The range query keeps previous data during navigation, including pet switches.
   const currentItems = useMemo(
-    () => selectCurrentCareScheduleItems(scheduleQuery.data ?? []),
-    [scheduleQuery.data],
+    () =>
+      selectCurrentCareScheduleItems(scheduleQuery.data ?? []).filter(
+        (item) => item.pet_id === petId,
+      ),
+    [petId, scheduleQuery.data],
   );
   const selectedShifts = useMemo(
     () =>
@@ -129,6 +135,21 @@ export default function ScheduleScreen() {
   const selectedGroups = useMemo(
     () => groupCareScheduleByAssignee(selectedShifts),
     [selectedShifts],
+  );
+
+  const today = getLocalDateOnly();
+  const dayHeading = formatScheduleDayHeading(
+    selectedDate,
+    today,
+    i18n.language,
+    {
+      today: t('journal.today'),
+      yesterday: t('journal.yesterday'),
+    },
+  );
+  const taskCount = selectedGroups.reduce(
+    (total, group) => total + group.items.length,
+    0,
   );
 
   const expansionKey = useCallback(
@@ -263,104 +284,78 @@ export default function ScheduleScreen() {
 
   const header = (
     <View style={styles.headerContent}>
-      <View style={styles.topBar}>
-        <IconButton
-          accessibilityLabel={t('common.back')}
-          icon="chevron-back"
-          onPress={() => router.back()}
-        />
-        <View style={styles.titleCopy}>
-          <AppText
-            accessibilityRole="header"
-            maxFontSizeMultiplier={1.5}
-            variant="largeTitle"
+      {pet ? (
+        <>
+          <Pressable
+            accessibilityLabel={`${pet.name}, ${t('home.changePet')}`}
+            accessibilityRole="button"
+            onPress={() => setIsSwitcherOpen(true)}
+            style={({ pressed }) => [
+              styles.petSelector,
+              pressed && styles.pressed,
+            ]}
           >
-            {t('schedule.title')}
-          </AppText>
-          <AppText maxFontSizeMultiplier={1.6} tone="secondary">
-            {t('schedule.subtitle')}
-          </AppText>
-        </View>
-      </View>
-
-      {pet ? (
-        <Pressable
-          accessibilityLabel={t('home.changePet')}
-          accessibilityRole="button"
-          onPress={() => setIsSwitcherOpen(true)}
-          style={({ pressed }) => [
-            styles.petSelector,
-            pressed && styles.pressed,
-          ]}
-        >
-          <PetAvatar
-            accessibilityLabel={pet.name}
-            avatarPath={pet.avatar_path}
-            name={pet.name}
-            size={46}
-          />
-          <View style={styles.petCopy}>
-            <AppText maxFontSizeMultiplier={1.5} variant="headline">
-              {pet.name}
-            </AppText>
-            <AppText
-              maxFontSizeMultiplier={1.5}
-              tone="secondary"
-              variant="footnote"
-            >
-              {t('schedule.petFamily')}
-            </AppText>
+            <PetAvatar
+              accessibilityLabel={pet.name}
+              avatarPath={pet.avatar_path}
+              name={pet.name}
+              fallbackColors={journalAvatarColors}
+              size={46}
+            />
+            <AppText style={styles.petName}>{pet.name}</AppText>
+            <Ionicons
+              accessible={false}
+              color={homeColors.controlText}
+              name="chevron-down"
+              size={17}
+            />
+          </Pressable>
+          <View style={styles.calendarCard}>
+            <ScheduleMonthCalendar
+              isUpdating={isBackgroundScheduleFetching}
+              items={currentItems}
+              month={month}
+              onNextMonth={() => moveMonth(1)}
+              onPreviousMonth={() => moveMonth(-1)}
+              onSelectDate={setSelectedDate}
+              selectedDate={selectedDate}
+              today={today}
+            />
           </View>
-          <Ionicons
-            color={lightColors.textSecondary}
-            name="chevron-down"
-            size={20}
-          />
-        </Pressable>
-      ) : null}
-
-      {pet ? (
-        <View style={styles.calendarCard}>
-          <ScheduleMonthCalendar
-            fixedSixWeeks
-            isUpdating={isBackgroundScheduleFetching}
-            items={currentItems}
-            month={month}
-            onNextMonth={() => moveMonth(1)}
-            onPreviousMonth={() => moveMonth(-1)}
-            onSelectDate={setSelectedDate}
-            selectedDate={selectedDate}
-            today={getLocalDateOnly()}
-          />
-        </View>
-      ) : null}
-
-      {pet ? (
-        <View style={styles.dayHeading}>
-          <View style={styles.dayHeadingCopy}>
-            <AppText accessibilityRole="header" variant="title2">
-              {formatCalendarDate(selectedDate, i18n.language)}
-            </AppText>
-            <AppText tone="secondary" variant="footnote">
-              {t('schedule.dayItemCount', {
-                count: selectedGroups.reduce(
-                  (total, group) => total + group.items.length,
-                  0,
-                ),
-              })}
-            </AppText>
+          <View style={styles.dayHeading}>
+            <View style={styles.dayHeadingCopy}>
+              <AppText
+                accessibilityRole="header"
+                accessibilityValue={{
+                  text: formatCalendarDate(selectedDate, i18n.language),
+                }}
+                style={styles.date}
+              >
+                {dayHeading}
+              </AppText>
+              {hasScheduleData &&
+              !scheduleQuery.isError &&
+              !scheduleQuery.isPlaceholderData ? (
+                <AppText style={styles.meta}>
+                  {taskCount
+                    ? t('schedule.dayItemCount', { count: taskCount })
+                    : t('schedule.emptyDate')}
+                </AppText>
+              ) : null}
+            </View>
+            {canAdd ? (
+              <AppButton
+                label={t('schedule.add')}
+                onPress={() =>
+                  router.push(
+                    `/schedule/new?date=${encodeURIComponent(selectedDate)}` as Href,
+                  )
+                }
+                style={styles.addButton}
+              />
+            ) : null}
           </View>
-          <AppButton
-            label={t('schedule.add')}
-            onPress={() =>
-              router.push(
-                `/schedule/new?date=${encodeURIComponent(selectedDate)}` as Href,
-              )
-            }
-            style={styles.addButton}
-            variant="secondary"
-          />
-        </View>
+        </>
       ) : null}
 
       {scheduleQuery.isError && !isScheduleAccessDenied(scheduleQuery.error) ? (
@@ -373,7 +368,7 @@ export default function ScheduleScreen() {
           <AppButton
             label={t('common.retry')}
             onPress={() => void refresh()}
-            variant="secondary"
+            style={styles.addButton}
           />
         </View>
       ) : null}
@@ -382,19 +377,54 @@ export default function ScheduleScreen() {
 
   return (
     <Screen
+      modal
+      style={styles.screen}
       contentWidth="schedule"
       contentContainerStyle={styles.screenContent}
     >
+      <View style={styles.topBar}>
+        <IconButton
+          accessibilityLabel={t('common.back')}
+          icon="chevron-back"
+          color={homeColors.text}
+          size={24}
+          style={styles.back}
+          onPress={() => router.back()}
+        />
+        <AppText accessibilityRole="header" style={styles.title}>
+          {t('schedule.title')}
+        </AppText>
+      </View>
       {!pet && petsState.isSuccess ? (
         <View style={styles.noPetWrap}>
-          {header}
-          <EmptyState
-            actionLabel={t('pets.empty.action')}
-            body={t('schedule.noPetBody')}
-            icon="paw-outline"
-            onActionPress={() => router.push('/pets/new')}
-            title={t('schedule.noPetTitle')}
+          <Ionicons
+            name="paw-outline"
+            size={32}
+            color={homeColors.secondaryText}
+            accessible={false}
           />
+          <AppText style={styles.title}>{t('schedule.noPetTitle')}</AppText>
+          <AppText style={styles.meta}>{t('schedule.noPetBody')}</AppText>
+          <AppButton
+            label={t('pets.empty.action')}
+            style={styles.addButton}
+            onPress={() => router.push('/pets/new')}
+          />
+        </View>
+      ) : !pet ? (
+        <View style={styles.noPetWrap}>
+          {petsState.isError ? (
+            <>
+              <AppText tone="error">{t('pets.errors.load')}</AppText>
+              <AppButton
+                style={styles.addButton}
+                label={t('common.retry')}
+                onPress={() => void refetchPets()}
+              />
+            </>
+          ) : (
+            <ActivityIndicator color={homeColors.controlText} />
+          )}
         </View>
       ) : (
         <FlatList
@@ -402,26 +432,11 @@ export default function ScheduleScreen() {
           data={scheduleQuery.isError ? [] : selectedGroups}
           keyExtractor={(group) => group.key}
           ListEmptyComponent={
-            isInitialScheduleLoading ? (
-              <View
+            isInitialScheduleLoading || scheduleQuery.isPlaceholderData ? (
+              <ActivityIndicator
                 accessibilityLabel={t('schedule.loading')}
                 style={styles.loadingList}
-              >
-                {[0, 1].map((index) => (
-                  <View key={index} style={styles.skeletonCard} />
-                ))}
-              </View>
-            ) : !scheduleQuery.isError ? (
-              <EmptyState
-                actionLabel={t('schedule.add')}
-                body={t('schedule.emptyDateBody')}
-                icon="calendar-clear-outline"
-                onActionPress={() =>
-                  router.push(
-                    `/schedule/new?date=${encodeURIComponent(selectedDate)}` as Href,
-                  )
-                }
-                title={t('schedule.emptyDate')}
+                color={homeColors.controlText}
               />
             ) : null
           }
@@ -430,7 +445,7 @@ export default function ScheduleScreen() {
             <RefreshControl
               onRefresh={() => void manualRefresh()}
               refreshing={isManualRefreshing}
-              tintColor={lightColors.primary}
+              tintColor={homeColors.controlText}
             />
           }
           renderItem={({ item }) => (
@@ -470,9 +485,9 @@ export default function ScheduleScreen() {
         onClose={() => setIsSwitcherOpen(false)}
         onSelectPet={(nextPetId) => {
           petsState.setCurrentPetId(nextPetId);
-          const today = getLocalDateOnly();
-          setMonth(startOfCalendarMonth(today));
-          setSelectedDate(today);
+          const switchDate = getLocalDateOnly();
+          setMonth(startOfCalendarMonth(switchDate));
+          setSelectedDate(switchDate);
           setIsSwitcherOpen(false);
         }}
         pets={petsState.pets}
@@ -496,45 +511,85 @@ export default function ScheduleScreen() {
 }
 
 const styles = StyleSheet.create({
-  screenContent: { flex: 1 },
-  listContent: { gap: spacing.md, paddingBottom: spacing.huge },
-  headerContent: {
-    gap: spacing.xl,
-    paddingBottom: spacing.sm,
-    paddingTop: spacing.md,
-  },
-  topBar: { alignItems: 'flex-start', flexDirection: 'row', gap: spacing.md },
-  titleCopy: { flex: 1, gap: spacing.xs },
-  petSelector: {
-    minHeight: 70,
-    alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.lg,
+  screen: { backgroundColor: homeColors.background },
+  screenContent: { flex: 1, paddingHorizontal: 0 },
+  topBar: {
     flexDirection: 'row',
-    gap: spacing.md,
-    padding: spacing.md,
+    alignItems: 'center',
+    minHeight: 56,
+    paddingLeft: 8,
+    paddingRight: 52,
   },
-  petCopy: { flex: 1 },
+  back: { backgroundColor: 'transparent' },
+  title: {
+    flexShrink: 1,
+    width: '100%',
+    textAlign: 'center',
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    color: homeColors.text,
+  },
+  listContent: { paddingHorizontal: 16, paddingBottom: 32, gap: 12 },
+  headerContent: { gap: 12, paddingTop: 8 },
+  petSelector: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 10,
+    maxWidth: '100%',
+    paddingHorizontal: 2,
+  },
+  petName: {
+    fontSize: 21,
+    lineHeight: 27,
+    fontWeight: '600',
+    flexShrink: 1,
+    color: homeColors.text,
+  },
   calendarCard: {
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
+    borderRadius: 20,
+    backgroundColor: homeColors.surface,
+    paddingHorizontal: 8,
+    paddingTop: 4,
+    paddingBottom: 6,
   },
   dayHeading: {
-    alignItems: 'center',
     flexDirection: 'row',
-    gap: spacing.md,
+    alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 2,
   },
-  dayHeadingCopy: { flex: 1, gap: spacing.xxs },
-  addButton: { minHeight: 44, paddingHorizontal: spacing.md },
-  errorState: { alignItems: 'flex-start', gap: spacing.md },
-  loadingList: { gap: spacing.md },
-  skeletonCard: {
-    height: 148,
-    backgroundColor: lightColors.surfaceSecondary,
-    borderRadius: radius.lg,
+  dayHeadingCopy: {
+    gap: 2,
+    maxWidth: '100%',
+    minHeight: 44,
+    justifyContent: 'center',
   },
-  noPetWrap: { flex: 1, gap: spacing.xl, paddingTop: spacing.md },
-  pressed: { opacity: 0.68 },
+  date: {
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    color: homeColors.text,
+  },
+  meta: { fontSize: 13, lineHeight: 19, color: homeColors.secondaryText },
+  addButton: {
+    backgroundColor: homeColors.controlText,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    maxWidth: '100%',
+  },
+  loadingList: { paddingVertical: 30 },
+  errorState: { alignItems: 'center', gap: 12 },
+  noPetWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingHorizontal: 20,
+  },
+  pressed: { opacity: 0.6 },
 });

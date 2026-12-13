@@ -10,6 +10,7 @@ import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
 import { resolveHistoricalActorDisplayName } from '@/features/family/historical-actor';
 import { useAuth } from '@/features/auth/auth-context';
+import { checkInAppearance } from '@/features/care/check-in-appearance';
 import { HomeAvatar } from '@/features/home/components/home-avatar';
 import { HomeSectionHeader } from '@/features/home/components/home-section-header';
 import { homeCardShadow, homeColors, homeLayout } from '@/theme/home-and-tabs';
@@ -247,7 +248,7 @@ export function HomeScheduleCard({
                         <View style={styles.unassignedAvatar}>
                           <Ionicons
                             accessible={false}
-                            color={homeColors.secondaryText}
+                            color={checkInAppearance.feeding.ink}
                             name="hand-left-outline"
                             size={12}
                           />
@@ -276,7 +277,7 @@ export function HomeScheduleCard({
                         accessible={false}
                         color={
                           completed && !canceled
-                            ? homeColors.sageInk
+                            ? checkInAppearance.walk.ink
                             : homeColors.secondaryText
                         }
                         name={
@@ -492,7 +493,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     alignItems: 'center',
-    backgroundColor: homeColors.controlSurface,
+    backgroundColor: checkInAppearance.feeding.tint,
     borderRadius: 11,
     justifyContent: 'center',
   },
@@ -510,7 +511,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   wrapTrailing: { maxWidth: '100%' },
-  completedState: { color: homeColors.sageInk, flexShrink: 1 },
+  completedState: { color: checkInAppearance.walk.ink, flexShrink: 1 },
   pendingState: { color: homeColors.secondaryText, flexShrink: 1 },
   overflowAction: {
     borderTopColor: homeColors.border,

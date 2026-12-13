@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
 import {
   addCalendarDays,
   buildCalendarMonth,
   formatCalendarDate,
+  formatScheduleDayHeading,
   getCalendarMonthRange,
   getLocalDateInTimeZone,
   getSixWeekCalendarRange,
@@ -91,6 +93,45 @@ assert.equal(
 );
 assert.equal(buildCalendarMonth('2026-11-01')[0]?.date, '2026-11-01');
 assert.equal(buildCalendarMonth('2026-06-01')[1]?.date, '2026-06-01');
+for (const [month, weeks] of [
+  ['2026-02-01', 4],
+  ['2024-02-01', 5],
+  ['2026-05-01', 6],
+]) {
+  const cells = buildCalendarMonth(month);
+  assert.equal(cells.length, weeks * 7);
+  assert.ok(cells.slice(-7).some((cell) => cell.inMonth));
+  const range = getSixWeekCalendarRange(month);
+  assert.equal(range.start, cells[0].date);
+  assert.equal(range.end, addCalendarDays(range.start, 42));
+  assert.deepEqual(
+    buildCalendarMonth(month, { fixedSixWeeks: true }).slice(0, cells.length),
+    cells,
+  );
+}
+for (const [locale, labels] of [
+  ['en', { today: 'Today', yesterday: 'Yesterday' }],
+  ['zh-HK', { today: '今天', yesterday: '昨天' }],
+]) {
+  const heading = (day) =>
+    formatScheduleDayHeading(day, '2027-01-01', locale, labels);
+  const weekday = (day) =>
+    new Intl.DateTimeFormat(locale, {
+      timeZone: 'UTC',
+      weekday: 'short',
+    }).format(new Date(day + 'T00:00:00Z'));
+  assert.equal(
+    heading('2027-01-01'),
+    labels.today + ' · ' + weekday('2027-01-01'),
+  );
+  assert.equal(
+    heading('2026-12-31'),
+    labels.yesterday + ' · ' + weekday('2026-12-31'),
+  );
+  assert.ok(heading('2024-02-29').includes(weekday('2024-02-29')));
+  assert.match(heading('2024-02-29'), /29/u);
+  assert.doesNotMatch(heading('2024-02-29'), /2024/u);
+}
 assert.equal(buildCalendarMonth('2026-05-01').length, 42);
 assert.equal(getSixWeekCalendarRange('2026-09-08').end, '2026-10-11');
 assert.deepEqual(getCalendarMonthRange('2026-12-20'), {
@@ -114,7 +155,7 @@ assert.equal(
   '2026-09-08',
 );
 console.log(
-  'PASS: leap year, month boundaries, localized dates, 6-week grid, and date-only math.',
+  'PASS: leap year, month boundaries, localized headings, 4–6 week grids, 42-day query range, and date-only math.',
 );
 
 const assigneeMembers = Array.from({ length: 10 }, (_, index) => ({
@@ -532,7 +573,50 @@ assert(
 assert(scheduleScreen.includes('groupCareScheduleByAssignee'));
 assert(scheduleScreen.includes('setGroupExpansion'));
 assert(scheduleScreen.includes('<ScheduleMonthCalendar'));
-assert(scheduleScreen.includes('fixedSixWeeks'));
+assert(homeSchedule.includes('<ScheduleMonthCalendar'));
+assert(homeSchedule.includes('getCalendarMonthRange(today)'));
+assert(homeSchedule.includes('month={range.start}'));
+assert(scheduleScreen.includes('onNextMonth={() => moveMonth(1)}'));
+assert(scheduleScreen.includes('onPreviousMonth={() => moveMonth(-1)}'));
+assert.doesNotMatch(calendar, /variant\?:|selectedCell|todayNumber/u);
+assert.match(
+  calendar,
+  /styles\.dateBadge,\s*isSelected && styles\.selectedDate,\s*isToday && !disabled && styles\.todayRing/u,
+);
+assert.doesNotMatch(scheduleScreen, /schedule\.emptyDateBody/u);
+assert.match(
+  scheduleScreen,
+  /taskCount\s*\? t\('schedule\.dayItemCount'[\s\S]*?: t\('schedule\.emptyDate'\)/u,
+);
+assert.match(
+  scheduleScreen,
+  /\{canAdd \? \(\s*<AppButton\s+label=\{t\('schedule\.add'\)\}/u,
+);
+// Exercise the screen selectors with stale range data during a pet switch.
+const selectors = scheduleScreen.slice(
+  scheduleScreen.indexOf('  const canAdd ='),
+  scheduleScreen.indexOf('  const selectedShifts ='),
+);
+const visible = scheduleItem();
+const stale = scheduleItem({ pet_id: 'previous-pet' });
+const canceledTask = scheduleItem({ shift_task_status: 'canceled' });
+for (const role of ['owner', 'member', 'viewer', null]) {
+  const result = runInNewContext(selectors + '\n({canAdd,currentItems})', {
+    role,
+    petId: visible.pet_id,
+    scheduleQuery: { data: [stale, visible, canceledTask] },
+    selectCurrentCareScheduleItems,
+    useMemo: (fn) => fn(),
+  });
+  assert.equal(result.canAdd, role === 'owner' || role === 'member');
+  assert.deepEqual(result.currentItems, [visible]);
+}
+console.log(
+  'PASS: shared calendar presentation, role-based Add, and previous-pet placeholders excluded.',
+);
+assert.doesNotMatch(scheduleScreen, /fixedSixWeeks/u);
+assert(calendar.includes('const cells = buildCalendarMonth(month);'));
+assert.match(scheduleScreen, /getSixWeekCalendarRange\(month\)/u);
 assert(!scheduleScreen.includes('icon="add"'));
 assert(
   scheduleScreen.includes(
@@ -601,13 +685,15 @@ assert(
   calendar.includes('const overflow = Math.max(summary.members.length - 2, 0)'),
 );
 assert(calendar.includes('name="hand-left-outline"'));
-assert(calendar.includes('minHeight: 58')); // grows for Dynamic Type
-assert(calendar.includes('wideCell: { minHeight: 72 }'));
-assert(!calendar.includes('styles.todayCell'));
-assert(calendar.includes('isToday && styles.todayNumber'));
-assert(calendar.includes("todayNumber: { textDecorationLine: 'underline' }"));
-assert(calendar.includes('isSelected && styles.selectedCell'));
-assert(calendar.includes('backgroundColor: lightColors.primarySoft'));
+assert(calendar.includes('minHeight: 44'));
+assert(calendar.includes('wideCell: { minHeight: 50 }'));
+assert(calendar.includes("selectedDate: { backgroundColor: '#D9EBE0' }"));
+assert(
+  calendar.includes('todayRing: { borderColor: checkInAppearance.walk.ink }'),
+);
+assert(calendar.includes('fallbackColors={journalAvatarColors}'));
+assert(calendar.includes('size={denseMarkers ? 14 : 16}'));
+assert(calendar.includes('backgroundColor: checkInAppearance.feeding.tint'));
 assert(assigneeGroup.includes('accessibilityState={{ expanded }}'));
 assert(
   assigneeGroup.includes(

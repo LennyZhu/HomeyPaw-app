@@ -158,6 +158,28 @@ export function formatCalendarDate(value: string, locale: string) {
   }).format(utcDate(value));
 }
 
+// The month header already supplies the year. Format date-only values in UTC
+// so the weekday matches the grid even west of Greenwich.
+export function formatScheduleDayHeading(
+  value: string,
+  today: string,
+  locale: string,
+  labels: { today: string; yesterday: string },
+) {
+  const relative =
+    value === today
+      ? labels.today
+      : value === addCalendarDays(today, -1)
+        ? labels.yesterday
+        : null;
+  const date = new Intl.DateTimeFormat(locale, {
+    timeZone: 'UTC',
+    weekday: 'short',
+    ...(!relative ? ({ month: 'short', day: 'numeric' } as const) : {}),
+  }).format(utcDate(value));
+  return relative ? `${relative} · ${date}` : date;
+}
+
 export function calendarDatePickerLocale(locale: string) {
   return locale.startsWith('en') ? 'en' : 'zh-HK';
 }

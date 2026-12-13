@@ -779,11 +779,13 @@ const scheduleModel = load('src/features/schedule/care-schedule-model.ts', {
 });
 let scheduleResult = query('schedule', []);
 const purged = [];
+const carePalette = load('src/features/care/check-in-appearance.ts');
 const Schedule = load(
   'src/features/schedule/components/home-schedule-card.tsx',
   {
     ...appText,
     '@/features/auth/auth-context': { useAuth },
+    '@/features/care/check-in-appearance': carePalette,
     '@/features/home/components/home-avatar': { HomeAvatar: avatar },
     '@/features/home/components/home-section-header':
       direct('HomeSectionHeader'),
@@ -985,7 +987,22 @@ assert(!contains(schedule, 'Canceled item'));
 const completedText = named(schedule, 'AppText').find((node) =>
   contains(node, 'schedule.status.completed'),
 );
-assert.equal(completedText?.props.style.color, tokens.homeColors.sageInk);
+assert.equal(
+  completedText?.props.style.color,
+  carePalette.checkInAppearance.walk.ink,
+);
+assert.equal(
+  named(visibleTasks[0], 'Ionicons').find(
+    (node) => node.props.name === 'checkmark-circle',
+  )?.props.color,
+  carePalette.checkInAppearance.walk.ink,
+);
+assert.equal(
+  named(unassignedTask, 'Ionicons').find(
+    (node) => node.props.name === 'hand-left-outline',
+  )?.props.color,
+  carePalette.checkInAppearance.feeding.ink,
+);
 scheduleResult = query(
   'schedule',
   Array.from({ length: 5 }, (_, index) => ({

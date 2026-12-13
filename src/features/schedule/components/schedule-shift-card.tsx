@@ -1,3 +1,4 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +11,8 @@ import type { PetMemberSummary } from '@/features/family/family-queries';
 import { resolveHistoricalActorDisplayName } from '@/features/family/historical-actor';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
+import { checkInAppearance } from '@/features/care/check-in-appearance';
 
 import { formatScheduleTime } from '../calendar-date';
 import {
@@ -70,7 +72,7 @@ export function ScheduleShiftCard({
           {isUnassigned ? (
             <View style={[styles.avatar, styles.unassignedAvatar]}>
               <Ionicons
-                color={lightColors.warning}
+                color={checkInAppearance.feeding.ink}
                 name="hand-left-outline"
                 size={20}
               />
@@ -79,6 +81,7 @@ export function ScheduleShiftCard({
             <Avatar
               accessibilityLabel={assigneeName}
               name={assigneeName}
+              fallbackColors={journalAvatarColors}
               size={44}
               source={createStorageImageSource(
                 profileAvatarBucket,
@@ -104,7 +107,7 @@ export function ScheduleShiftCard({
           {canManage ? (
             <IconButton
               accessibilityLabel={t('schedule.edit')}
-              color={lightColors.textSecondary}
+              color={homeColors.secondaryText}
               icon="pencil-outline"
               onPress={() => onEdit(shift)}
               style={styles.editAction}
@@ -116,7 +119,7 @@ export function ScheduleShiftCard({
       {shift.note ? (
         <View style={styles.note}>
           <Ionicons
-            color={lightColors.textTertiary}
+            color={homeColors.secondaryText}
             name="document-text-outline"
             size={16}
           />
@@ -126,7 +129,7 @@ export function ScheduleShiftCard({
         </View>
       ) : null}
 
-      <View style={styles.items}>
+      <View>
         {shift.items.map((item, index) => {
           const completed = isCareScheduleItemCompleted(item);
           const canceled =
@@ -141,85 +144,121 @@ export function ScheduleShiftCard({
               ? 'completed'
               : 'pending';
 
+          const kind = item.task_care_type;
+          const appearance =
+            kind && kind !== 'health' ? checkInAppearance[kind] : null;
+          const showEdit = !showAssigneeHeader && canManage && index === 0;
+          const done = state === 'completed';
+          const plannedTime = formatScheduleTime(
+            item.source_scheduled_for,
+            item.task_time_zone,
+            i18n.language,
+          );
           return (
-            <View key={item.shift_task_id} style={styles.itemRow}>
-              <View style={styles.timeBlock}>
-                <AppText style={styles.time} variant="subheadline">
-                  {formatScheduleTime(
-                    item.source_scheduled_for,
-                    item.task_time_zone,
-                    i18n.language,
-                  )}
-                </AppText>
-                <Ionicons
-                  color={
-                    state === 'completed'
-                      ? lightColors.success
-                      : state === 'canceled'
-                        ? lightColors.textTertiary
-                        : lightColors.secondary
-                  }
+            <View
+              key={item.shift_task_id}
+              style={[styles.itemRow, index > 0 && styles.itemDivider]}
+            >
+              <View
+                style={[
+                  styles.taskIcon,
+                  {
+                    backgroundColor:
+                      appearance?.tint ?? homeColors.controlSurface,
+                  },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  accessible={false}
+                  size={22}
+                  color={appearance?.ink ?? homeColors.controlSecondaryText}
                   name={
-                    state === 'completed'
-                      ? 'checkmark-circle'
-                      : state === 'canceled'
-                        ? 'close-circle-outline'
-                        : 'time-outline'
+                    appearance?.icon ??
+                    (kind === 'health'
+                      ? 'heart-outline'
+                      : 'calendar-clock-outline')
                   }
-                  size={18}
                 />
               </View>
               <View style={styles.itemCopy}>
-                <AppText
-                  style={canceled && styles.canceledText}
-                  variant="headline"
-                >
-                  {item.task_title}
-                </AppText>
-                <AppText
-                  tone={state === 'completed' ? 'success' : 'secondary'}
-                  variant="footnote"
-                >
-                  {t(`schedule.status.${state}`)}
-                </AppText>
-                {completed ? (
-                  <AppText tone="tertiary" variant="caption">
-                    {canceled
-                      ? t('schedule.status.completedOutsideSchedule', {
-                          name: resolveHistoricalActorDisplayName({
-                            actorId: item.completed_by,
-                            displayName: item.completer_display_name,
-                            t,
-                          }),
-                        })
-                      : t('schedule.completedBy', {
-                          name: resolveHistoricalActorDisplayName({
-                            actorId: item.completed_by,
-                            displayName: item.completer_display_name,
-                            t,
-                          }),
-                        })}
+                <View style={styles.line}>
+                  <AppText
+                    style={[styles.taskTitle, canceled && styles.canceledText]}
+                  >
+                    {item.task_title}
                   </AppText>
-                ) : null}
+                  <AppText style={styles.time}>{plannedTime}</AppText>
+                </View>
+                <View style={styles.detailRow}>
+                  <View style={styles.statusCopy}>
+                    <View style={styles.status}>
+                      <Ionicons
+                        accessible={false}
+                        color={
+                          done
+                            ? checkInAppearance.walk.ink
+                            : homeColors.secondaryText
+                        }
+                        name={
+                          done
+                            ? 'checkmark-circle'
+                            : canceled
+                              ? 'close-circle-outline'
+                              : 'time-outline'
+                        }
+                        size={15}
+                      />
+                      <AppText style={[styles.secondary, done && styles.done]}>
+                        {t(`schedule.status.${state}`)}
+                      </AppText>
+                    </View>
+                    {completed ? (
+                      <AppText style={styles.secondary}>
+                        {canceled
+                          ? t('schedule.status.completedOutsideSchedule', {
+                              name: resolveHistoricalActorDisplayName({
+                                actorId: item.completed_by,
+                                displayName: item.completer_display_name,
+                                t,
+                              }),
+                            })
+                          : t('schedule.completedBy', {
+                              name: resolveHistoricalActorDisplayName({
+                                actorId: item.completed_by,
+                                displayName: item.completer_display_name,
+                                t,
+                              }),
+                            })}
+                      </AppText>
+                    ) : null}
+                  </View>
+                  {showEdit || canComplete ? (
+                    <View style={styles.actions}>
+                      {showEdit ? (
+                        <IconButton
+                          accessibilityLabel={t('schedule.edit')}
+                          accessibilityValue={{ text: item.task_title }}
+                          color={homeColors.secondaryText}
+                          icon="pencil-outline"
+                          size={18}
+                          onPress={() => onEdit(shift)}
+                          style={styles.editAction}
+                        />
+                      ) : null}
+                      {canComplete ? (
+                        <AppButton
+                          label={t('schedule.complete')}
+                          accessibilityLabel={`${t('schedule.complete')}, ${item.task_title}, ${plannedTime}`}
+                          loading={isCompletingId === item.shift_task_id}
+                          onPress={() => onComplete(item)}
+                          style={styles.completeAction}
+                          variant="secondary"
+                        />
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
               </View>
-              {!showAssigneeHeader && canManage && index === 0 ? (
-                <IconButton
-                  accessibilityLabel={t('schedule.edit')}
-                  color={lightColors.textSecondary}
-                  icon="pencil-outline"
-                  onPress={() => onEdit(shift)}
-                  style={styles.editAction}
-                />
-              ) : null}
-              {canComplete ? (
-                <AppButton
-                  label={t('schedule.complete')}
-                  loading={isCompletingId === item.shift_task_id}
-                  onPress={() => onComplete(item)}
-                  style={styles.completeAction}
-                  variant="secondary"
-                />
-              ) : null}
             </View>
           );
         })}
@@ -229,11 +268,12 @@ export function ScheduleShiftCard({
         <AppButton
           icon={
             <Ionicons
-              color={lightColors.onPrimary}
+              color={homeColors.surface}
               name="hand-left-outline"
               size={20}
             />
           }
+          style={styles.claim}
           label={t('schedule.claim')}
           loading={isClaiming}
           onPress={() => onClaim(shift)}
@@ -244,55 +284,106 @@ export function ScheduleShiftCard({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.lg,
-    gap: spacing.md,
-    padding: spacing.lg,
-  },
-  embeddedCard: {
-    backgroundColor: 'transparent',
-    borderRadius: 0,
-  },
-  header: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
+  card: { backgroundColor: homeColors.surface, borderRadius: 18, padding: 14 },
+  embeddedCard: { padding: 0, borderRadius: 0, backgroundColor: 'transparent' },
+  header: { alignItems: 'center', flexDirection: 'row', gap: 10 },
   avatar: {
     width: 44,
     height: 44,
     alignItems: 'center',
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.full,
     justifyContent: 'center',
+    borderRadius: 22,
   },
-  unassignedAvatar: {
-    backgroundColor: '#FFF4DD',
-    borderColor: lightColors.warning,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  headerCopy: { flex: 1, gap: spacing.xxs },
-  assigneeName: { flexShrink: 1 },
+  unassignedAvatar: { backgroundColor: checkInAppearance.feeding.tint },
+  headerCopy: { flex: 1, gap: 2 },
+  assigneeName: { flexShrink: 1, color: homeColors.text },
   editAction: { backgroundColor: 'transparent' },
   note: {
     alignItems: 'flex-start',
-    backgroundColor: lightColors.surfaceSecondary,
-    borderRadius: radius.md,
     flexDirection: 'row',
-    gap: spacing.sm,
-    padding: spacing.md,
+    gap: 8,
+    paddingTop: 12,
   },
-  noteCopy: { flex: 1 },
-  items: { gap: spacing.xs },
+  noteCopy: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: homeColors.secondaryText,
+  },
   itemRow: {
-    minHeight: 68,
-    alignItems: 'center',
-    borderTopColor: lightColors.border,
-    borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
-    gap: spacing.md,
-    paddingTop: spacing.md,
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingVertical: 12,
   },
-  timeBlock: { alignItems: 'center', gap: spacing.xs, minWidth: 52 },
-  time: { fontVariant: ['tabular-nums'], fontWeight: '600' },
-  itemCopy: { flex: 1, gap: spacing.xxs },
+  itemDivider: {
+    borderTopColor: homeColors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  taskIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 3,
+  },
+  itemCopy: { flex: 1, gap: 3 },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    columnGap: 8,
+    rowGap: 3,
+  },
+  taskTitle: {
+    flexBasis: '50%',
+    flexGrow: 1,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+    color: homeColors.text,
+  },
+  time: {
+    fontVariant: ['tabular-nums'],
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: '500',
+    color: homeColors.controlText,
+    marginLeft: 'auto',
+    maxWidth: '100%',
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: 6,
+    rowGap: 2,
+  },
+  statusCopy: { flexGrow: 1, flexBasis: 78, gap: 2, maxWidth: '100%' },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  secondary: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: homeColors.secondaryText,
+    flexShrink: 1,
+  },
+  done: { color: checkInAppearance.walk.ink },
+  actions: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    maxWidth: '100%',
+  },
   canceledText: { textDecorationLine: 'line-through' },
-  completeAction: { minHeight: 44, paddingHorizontal: spacing.md },
+  completeAction: {
+    minHeight: 44,
+    minWidth: 70,
+    maxWidth: '100%',
+    paddingHorizontal: 14,
+    backgroundColor: homeColors.controlSurface,
+  },
+  claim: { backgroundColor: homeColors.controlText, marginBottom: 14 },
 });
