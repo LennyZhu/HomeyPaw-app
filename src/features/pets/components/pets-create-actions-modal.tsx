@@ -9,7 +9,8 @@ import {
   useContentLayout,
 } from '@/components/content-container';
 import { modalSupportedOrientations } from '@/config/orientation';
-import { lightColors, radius, shadows, spacing } from '@/theme';
+import { lightColors, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 type Props = {
   canAddPet: boolean;
@@ -70,14 +71,14 @@ export function PetsCreateActionsModal({
               ) : null}
               {canCreateOrJoinFamily ? (
                 <ActionRow
-                  icon="people-circle-outline"
+                  icon="people-outline"
                   label={t('family.create.action')}
                   onPress={onCreateFamily}
                 />
               ) : null}
               {canCreateOrJoinFamily ? (
                 <ActionRow
-                  icon="people-outline"
+                  icon="person-add-outline"
                   label={t('pets.list.joinFamily')}
                   onPress={onJoinFamily}
                 />
@@ -105,10 +106,7 @@ function ActionRow({
 }: {
   cancel?: boolean;
   icon:
-    | 'close-outline'
-    | 'paw-outline'
-    | 'people-outline'
-    | 'people-circle-outline';
+    'close-outline' | 'paw-outline' | 'people-outline' | 'person-add-outline';
   label: string;
   onPress: () => void;
 }) {
@@ -123,7 +121,12 @@ function ActionRow({
         pressed && styles.pressed,
       ]}
     >
-      <Ionicons color={lightColors.textPrimary} name={icon} size={22} />
+      <Ionicons
+        accessible={false}
+        color={homeColors.controlText}
+        name={icon}
+        size={22}
+      />
       <AppText style={styles.actionLabel}>{label}</AppText>
     </Pressable>
   );
@@ -142,33 +145,36 @@ const styles = StyleSheet.create({
   },
   safeArea: { ...contentStyles.modal },
   sheet: {
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.xl,
+    backgroundColor: homeColors.surface,
+    borderRadius: 20,
     overflow: 'hidden',
-    ...shadows.subtle,
   },
   title: {
+    color: homeColors.text,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '600',
     paddingBottom: spacing.md,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xl,
   },
   actions: {
-    borderTopColor: lightColors.border,
+    borderTopColor: homeColors.border,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   action: {
     minHeight: 56,
     alignItems: 'center',
-    borderBottomColor: lightColors.border,
+    borderBottomColor: homeColors.border,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: spacing.md,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
   },
-  actionLabel: { flex: 1 },
+  actionLabel: { flex: 1, color: homeColors.text, fontSize: 16 },
   cancelAction: {
-    backgroundColor: lightColors.surfaceSecondary,
+    backgroundColor: homeColors.background,
     borderBottomWidth: 0,
   },
   pressed: { opacity: 0.62 },

@@ -1083,6 +1083,7 @@
     "empty": {
       "title": "No pets yet",
       "body": "Create your first pet profile and start keeping the days you share.",
+      "memberBody": "Pets will appear here once the family owner adds them.",
       "noFamilyBody": "Create a family with its first pet, or join a family you've been invited to.",
       "action": "Add a pet",
       "homeTitle": "Welcome to HomeyPaw",
