@@ -16,7 +16,7 @@
     "deletedUser": "已刪除用戶"
   },
   "auth": {
-    "tagline": "記錄毛孩一生的私人寵物日記",
+    "tagline": "和家人一起，記下毛孩的每一天。",
     "restoringSession": "正在恢復登入狀態…",
     "fields": {
       "displayName": "暱稱",
@@ -28,6 +28,8 @@
       "passwordCreatePlaceholder": "最少 8 個字元",
       "confirmPassword": "確認密碼",
       "confirmPasswordPlaceholder": "再次輸入密碼",
+      "showField": "顯示{{field}}",
+      "hideField": "隱藏{{field}}",
       "togglePassword": "顯示或隱藏密碼"
     },
     "validation": {
@@ -52,7 +54,7 @@
       "weakPassword": "密碼強度不足，請使用更長且較難猜的密碼。"
     },
     "signIn": {
-      "title": "登入",
+      "title": "歡迎回來",
       "submit": "登入",
       "forgotPassword": "忘記密碼？",
       "noAccount": "還沒有帳戶？",
@@ -60,7 +62,7 @@
     },
     "signUp": {
       "title": "建立帳戶",
-      "subtitle": "建立你的私人 HomeyPaw 空間。",
+      "subtitle": "為毛孩開一本私人的家庭日記。",
       "submit": "建立帳戶",
       "hasAccount": "已經有帳戶？",
       "signIn": "登入"

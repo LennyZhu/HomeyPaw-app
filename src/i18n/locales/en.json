@@ -16,7 +16,7 @@
     "deletedUser": "Deleted user"
   },
   "auth": {
-    "tagline": "A private journal for your pet's whole life",
+    "tagline": "A family journal for life with your pet.",
     "restoringSession": "Restoring your session…",
     "fields": {
       "displayName": "Display name",
@@ -28,6 +28,8 @@
       "passwordCreatePlaceholder": "At least 8 characters",
       "confirmPassword": "Confirm password",
       "confirmPasswordPlaceholder": "Enter your password again",
+      "showField": "Show {{field}}",
+      "hideField": "Hide {{field}}",
       "togglePassword": "Show or hide password"
     },
     "validation": {
@@ -52,7 +54,7 @@
       "weakPassword": "Choose a longer password that is harder to guess."
     },
     "signIn": {
-      "title": "Sign in",
+      "title": "Welcome back",
       "submit": "Sign in",
       "forgotPassword": "Forgot password?",
       "noAccount": "Don't have an account?",
@@ -60,7 +62,7 @@
     },
     "signUp": {
       "title": "Create account",
-      "subtitle": "Create your private space in HomeyPaw.",
+      "subtitle": "Start a private pet journal for your family.",
       "submit": "Create account",
       "hasAccount": "Already have an account?",
       "signIn": "Sign in"
