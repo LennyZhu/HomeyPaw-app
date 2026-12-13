@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { StackRouter } from '../node_modules/expo-router/build/react-navigation/routers/StackRouter.js';
+import { createTimeline } from '../src/features/care/care-timeline.ts';
 import { checkInAppearance } from '../src/features/care/check-in-appearance.ts';
 import { createCareFormSchema } from '../src/features/care/care-schema.ts';
 
@@ -209,6 +210,61 @@ assert.equal(
 assert.equal(english.care.create.submit, 'Save Care Record');
 assert.equal(english.care.health.submit, 'Save Health Record');
 
+assert.deepEqual(createTimeline([]), []);
+const dayOne = '2026-12-02';
+const dayTwo = '2026-12-01';
+const pageOne = [{ id: 'a', local_date: dayOne }];
+const pageTwo = [
+  { id: 'b', local_date: dayOne },
+  { id: 'c', local_date: dayTwo },
+  { id: 'd', local_date: dayOne },
+];
+assert.equal(createTimeline(pageOne)[1].last, true);
+const timeline = createTimeline([...pageOne, ...pageTwo]);
+assert.deepEqual(
+  timeline.filter((row) => row.kind === 'header').map((row) => row.date),
+  [dayOne, dayTwo, dayOne],
+);
+assert.deepEqual(
+  timeline
+    .filter((row) => row.kind === 'log')
+    .map((row) => [row.id, row.first, row.last]),
+  [
+    ['a', true, false],
+    ['b', false, true],
+    ['c', true, true],
+    ['d', true, true],
+  ],
+);
+assert.equal(new Set(timeline.map((row) => row.id)).size, timeline.length);
+assert.match(history, /checkInAppearance\[kind\]/u);
+assert.match(history, /log\.health_subtype/u);
+assert.match(history, /historyQuery\.isPending/u);
+assert.match(history, /historyQuery\.isFetchNextPageError/u);
+assert.match(history, /historyQuery\.fetchNextPage\(\)/u);
+console.log(
+  'PASS: Care timeline preserves cursor order, joins split days and retains distinct keys for repeated local dates.',
+);
+assert.match(
+  history,
+  /pet\?\.id === petId && petsState\.isSuccess && membersQuery\.isSuccess/u,
+);
+assert.match(
+  history,
+  /currentScope && \(role === 'owner' \|\| role === 'member'\)/u,
+);
+assert.match(
+  history,
+  /canRecord \? \(\s*<IconButton[^>]*[\s\S]*?icon="add"\s+onPress=\{\(\) => router\.push\('\/create'\)\}/u,
+);
+assert.match(history, /canRecord=\{canRecord\}/u);
+assert.match(history, /members\.get\(item\.log\.performed_by\)/u);
+assert.match(
+  history,
+  /createStorageImageSource\(\s*profileAvatarBucket,\s*member\.avatarPath,\s*member\.avatarUrl,/u,
+);
+assert.match(history, /fallbackColors=\{journalAvatarColors\}/u);
+assert.match(history, /compact = !log\.note/u);
 assert.match(history, /icon="ellipsis-horizontal"/u);
 assert.match(history, /care\.history\.actions\.label/u);
 assert.match(history, /<CareLogActionsModal/u);

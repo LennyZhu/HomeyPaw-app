@@ -1,7 +1,7 @@
 import { contentStyles } from '@/components/content-container';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type Href, useRouter } from 'expo-router';
-import type { TFunction } from 'i18next';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,15 +17,21 @@ import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { EmptyState } from '@/components/empty-state';
+import { Avatar } from '@/components/avatar';
+import { PetAvatar } from '@/features/pets/components/pet-avatar';
 import { useFeedback } from '@/components/feedback-provider';
 import { IconButton } from '@/components/icon-button';
 import { useAuth } from '@/features/auth/auth-context';
 import { resolveHistoricalActorDisplayName } from '@/features/family/historical-actor';
-import { usePetMembers } from '@/features/family/family-queries';
+import { createStorageImageSource } from '@/features/media/storage-signed-url';
+import { profileAvatarBucket } from '@/features/profile/profile-avatar';
+import {
+  type PetMemberSummary,
+  usePetMembers,
+} from '@/features/family/family-queries';
 import { PetSwitcherModal } from '@/features/pets/components/pet-switcher-modal';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 import type { CareLog } from '@/types/database';
 
 import { formatCareDate, formatCareTime, getCareDateKind } from './care-date';
@@ -34,15 +40,13 @@ import {
   useCarePerformers,
   useDeleteCareLog,
 } from './care-queries';
-import { careLogLabel, careTypeIcons } from './care-types';
+import { careLogLabel } from './care-types';
+import { checkInAppearance } from './check-in-appearance';
+import { createTimeline } from './care-timeline';
 import { CareLogActionsModal } from './components/care-log-actions-modal';
 
-type TimelineItem =
-  | { id: string; kind: 'header'; label: string }
-  | { id: string; kind: 'log'; log: CareLog };
-
 export default function CareHistoryScreen() {
-  const { i18n, t } = useTranslation();
+  const { t } = useTranslation();
   const router = useRouter();
   const { showFeedback } = useFeedback();
   const { user } = useAuth();
@@ -58,10 +62,8 @@ export default function CareHistoryScreen() {
     () => historyQuery.data?.pages.flatMap((page) => page.logs) ?? [],
     [historyQuery.data],
   );
-  const timeline = useMemo(
-    () => createTimeline(logs, i18n.language, t),
-    [i18n.language, logs, t],
-  );
+  const timeline = useMemo(() => createTimeline(logs), [logs]);
+  const pet = petsState.currentPet;
   const performerNames = useMemo(
     () =>
       Object.fromEntries(
@@ -69,9 +71,16 @@ export default function CareHistoryScreen() {
       ),
     [performersQuery.data],
   );
-  const isOwner = membersQuery.data?.some(
-    (member) => member.userId === user?.id && member.role === 'owner',
+  const members = useMemo(
+    () => new Map(membersQuery.data?.map((member) => [member.userId, member])),
+    [membersQuery.data],
   );
+  const role = user ? members.get(user.id)?.role : undefined;
+  const currentScope = Boolean(
+    petId && pet?.id === petId && petsState.isSuccess && membersQuery.isSuccess,
+  );
+  const canRecord = currentScope && (role === 'owner' || role === 'member');
+  const isOwner = role === 'owner';
   const targetCanEdit = actionTarget?.performed_by === user?.id;
   const targetCanDelete = Boolean(
     actionTarget && (isOwner || actionTarget.performed_by === user?.id),
@@ -94,77 +103,112 @@ export default function CareHistoryScreen() {
     ]);
   };
 
+  const retry = () => {
+    if (petsState.isError) void petsState.refetch();
+    if (!petId) return;
+    if (historyQuery.isFetchNextPageError) void historyQuery.fetchNextPage();
+    else if (historyQuery.isError) void historyQuery.refetch();
+    if (performersQuery.isError) void performersQuery.refetch();
+  };
+  const failure = error ? (
+    <View style={styles.failure}>
+      <AppText accessibilityRole="alert" style={styles.error}>
+        {t('care.errors.load')}
+      </AppText>
+      <AppButton
+        label={t('common.retry')}
+        onPress={retry}
+        style={styles.button}
+      />
+    </View>
+  ) : null;
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea}>
+      <View style={[styles.header, !canRecord && styles.noAction]}>
+        <IconButton
+          accessibilityLabel={t('common.back')}
+          icon="chevron-back"
+          onPress={() => router.back()}
+          color={homeColors.text}
+          size={24}
+          style={styles.clear}
+        />
+        <AppText accessibilityRole="header" style={styles.title}>
+          {t('home.careHistory')}
+        </AppText>
+        {canRecord ? (
+          <IconButton
+            accessibilityLabel={t('care.home.add')}
+            accessibilityValue={{ text: pet?.name ?? '' }}
+            icon="add"
+            onPress={() => router.push('/create')}
+            color={homeColors.text}
+            size={28}
+            style={styles.clear}
+          />
+        ) : null}
+      </View>
       <FlatList
         ListEmptyComponent={
-          error ? (
-            <View style={styles.state}>
-              <AppText tone="error">{t('care.errors.load')}</AppText>
-              <AppButton
-                label={t('common.retry')}
-                onPress={() => void historyQuery.refetch()}
+          <View style={styles.state}>
+            {error ? (
+              failure
+            ) : petsState.isPending || (petId && historyQuery.isPending) ? (
+              <ActivityIndicator
+                color={homeColors.controlText}
+                accessibilityRole="progressbar"
               />
-            </View>
-          ) : petsState.currentPet ? (
-            <View style={styles.state}>
-              <EmptyState
-                actionLabel={t('care.empty.action')}
-                body={t('care.empty.body', { name: petsState.currentPet.name })}
-                icon="heart-outline"
+            ) : (
+              <HistoryEmpty
+                canRecord={canRecord}
+                petName={pet?.name}
                 onActionPress={() => router.push('/create')}
-                title={t('care.empty.title')}
               />
-            </View>
-          ) : null
+            )}
+          </View>
         }
         ListFooterComponent={
           historyQuery.isFetchingNextPage ? (
-            <ActivityIndicator color={lightColors.primary} />
+            <ActivityIndicator
+              style={styles.spinner}
+              color={homeColors.controlText}
+            />
+          ) : historyQuery.isFetchNextPageError && logs.length ? (
+            failure
           ) : null
         }
         ListHeaderComponent={
-          <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <IconButton
-                accessibilityLabel={t('common.back')}
-                icon="chevron-back"
-                onPress={() => router.back()}
-              />
-              <View style={styles.titleCopy}>
-                <AppText accessibilityRole="header" variant="largeTitle">
-                  {t('care.history.title')}
-                </AppText>
-                <AppText tone="secondary" variant="footnote">
-                  {t('care.history.subtitle')}
-                </AppText>
-              </View>
-            </View>
-            {petsState.currentPet ? (
+          <>
+            {pet ? (
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={`${pet.name}, ${t('care.form.changePet')}`}
                 onPress={() => setSwitcherOpen(true)}
                 style={({ pressed }) => [
                   styles.petSelector,
                   pressed && styles.pressed,
                 ]}
               >
-                <Ionicons
-                  color={lightColors.secondary}
-                  name="paw-outline"
-                  size={20}
+                <PetAvatar
+                  avatarPath={pet.avatar_path}
+                  name={pet.name}
+                  size={46}
+                  fallbackColors={journalAvatarColors}
+                  accessibilityLabel={pet.name}
                 />
-                <AppText style={styles.petName} variant="headline">
-                  {petsState.currentPet.name}
-                </AppText>
+                <AppText style={styles.petName}>{pet.name}</AppText>
                 <Ionicons
-                  color={lightColors.textSecondary}
                   name="chevron-down"
-                  size={18}
+                  color={homeColors.controlText}
+                  size={17}
+                  accessible={false}
                 />
               </Pressable>
             ) : null}
-          </View>
+            {logs.length > 0 && !historyQuery.isFetchNextPageError
+              ? failure
+              : null}
+          </>
         }
         contentContainerStyle={styles.content}
         data={timeline}
@@ -174,7 +218,11 @@ export default function CareHistoryScreen() {
         keyExtractor={(item) => item.id}
         maxToRenderPerBatch={10}
         onEndReached={() => {
-          if (historyQuery.hasNextPage && !historyQuery.isFetchingNextPage)
+          if (
+            historyQuery.hasNextPage &&
+            !historyQuery.isFetching &&
+            !historyQuery.isFetchNextPageError
+          )
             void historyQuery.fetchNextPage();
         }}
         onEndReachedThreshold={0.35}
@@ -187,32 +235,39 @@ export default function CareHistoryScreen() {
               void historyQuery.refetch();
               void performersQuery.refetch();
             }}
-            tintColor={lightColors.primary}
+            tintColor={homeColors.controlText}
           />
         }
         renderItem={({ item }) =>
           item.kind === 'header' ? (
-            <AppText
-              style={styles.dateHeader}
-              tone="secondary"
-              variant="headline"
-            >
-              {item.label}
-            </AppText>
+            <DayHeading date={item.date} />
           ) : (
             <CareRow
+              first={item.first}
+              last={item.last}
               hasActions={Boolean(
                 isOwner || item.log.performed_by === user?.id,
               )}
               log={item.log}
               onActions={() => setActionTarget(item.log)}
-              performerName={resolveHistoricalActorDisplayName({
-                actorId: item.log.performed_by,
-                displayName: item.log.performed_by
-                  ? performerNames[item.log.performed_by]
-                  : null,
-                t,
-              })}
+              member={
+                currentScope && item.log.performed_by
+                  ? members.get(item.log.performed_by)
+                  : undefined
+              }
+              performerName={
+                item.log.performed_by &&
+                !performersQuery.data &&
+                (performersQuery.isPending || performersQuery.isError)
+                  ? null
+                  : resolveHistoricalActorDisplayName({
+                      actorId: item.log.performed_by,
+                      displayName: item.log.performed_by
+                        ? performerNames[item.log.performed_by]
+                        : null,
+                      t,
+                    })
+              }
             />
           )
         }
@@ -258,146 +313,341 @@ export default function CareHistoryScreen() {
   );
 }
 
-function createTimeline(
-  logs: CareLog[],
-  locale: string,
-  t: TFunction,
-): TimelineItem[] {
-  const items: TimelineItem[] = [];
-  let lastDate = '';
-  for (const log of logs) {
-    if (log.local_date !== lastDate) {
-      const kind = getCareDateKind(log.local_date);
-      items.push({
-        id: `date-${log.local_date}`,
-        kind: 'header',
-        label:
-          kind === 'today'
-            ? t('journal.today')
-            : kind === 'yesterday'
-              ? t('journal.yesterday')
-              : formatCareDate(log.local_date, locale),
-      });
-      lastDate = log.local_date;
-    }
-    items.push({ id: log.id, kind: 'log', log });
-  }
-  return items;
+function HistoryEmpty({
+  canRecord,
+  petName,
+  onActionPress,
+}: {
+  canRecord: boolean;
+  petName: string | undefined;
+  onActionPress: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <View style={styles.emptyIcon}>
+        <MaterialCommunityIcons
+          name="clipboard-clock-outline"
+          size={30}
+          color={checkInAppearance.feeding.ink}
+          accessible={false}
+        />
+      </View>
+      <AppText accessibilityRole="header" style={styles.title}>
+        {t(
+          petName === undefined ? 'care.empty.noPetTitle' : 'care.empty.title',
+        )}
+      </AppText>
+      {petName === undefined || canRecord ? (
+        <AppText style={styles.emptyBody}>
+          {petName === undefined
+            ? t('care.empty.noPetBody')
+            : t('care.empty.body', { name: petName })}
+        </AppText>
+      ) : null}
+      {canRecord ? (
+        <AppButton
+          label={t('care.empty.action')}
+          onPress={onActionPress}
+          style={styles.button}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function DayHeading({ date }: { date: string }) {
+  const { i18n, t } = useTranslation();
+  const kind = getCareDateKind(date);
+  const fullDate = formatCareDate(date, i18n.language);
+  const relative =
+    kind === 'today'
+      ? t('journal.today')
+      : kind === 'yesterday'
+        ? t('journal.yesterday')
+        : null;
+  return (
+    <View style={styles.dateHeader}>
+      <AppText accessibilityRole="header" style={styles.day}>
+        {relative ?? fullDate}
+      </AppText>
+      {relative ? <AppText style={styles.meta}>{fullDate}</AppText> : null}
+    </View>
+  );
 }
 
 function CareRow({
+  first,
+  last,
   hasActions,
   log,
   onActions,
   performerName,
+  member,
 }: {
+  first: boolean;
+  last: boolean;
   hasActions: boolean;
   log: CareLog;
   onActions: () => void;
-  performerName: string;
+  performerName: string | null;
+  member: PetMemberSummary | undefined;
 }) {
   const { i18n, t } = useTranslation();
+  const kind = log.care_type === 'health' ? log.health_subtype : log.care_type;
+  const appearance = kind ? checkInAppearance[kind] : null;
+  const time = formatCareTime(log.occurred_at, log.time_zone, i18n.language);
+  const label = careLogLabel(log, t);
+  const actor =
+    performerName === null
+      ? null
+      : t('care.performedBy', { name: performerName });
+  const duration = log.duration_minutes
+    ? t('care.durationMinutes', { count: log.duration_minutes })
+    : null;
+  const compact = !log.note;
   return (
-    <View style={styles.logRow}>
-      <View style={styles.logIcon}>
-        <Ionicons
-          color={lightColors.secondary}
-          name={careTypeIcons[log.care_type]}
-          size={22}
+    <View style={[styles.row, first && styles.first, last && styles.last]}>
+      <View
+        style={[
+          styles.icon,
+          compact && styles.compactIcon,
+          { backgroundColor: appearance?.tint ?? homeColors.controlSurface },
+        ]}
+      >
+        <MaterialCommunityIcons
+          name={appearance?.icon ?? 'heart-outline'}
+          color={appearance?.ink ?? homeColors.controlSecondaryText}
+          size={24}
+          accessible={false}
         />
       </View>
-      <View style={[styles.logCopy, hasActions && styles.logCopyWithActions]}>
-        <View style={styles.logTitleRow}>
-          <AppText style={styles.logTitle} variant="headline">
-            {careLogLabel(log, t)}
-          </AppText>
-          <AppText tone="tertiary" variant="footnote">
-            {formatCareTime(log.occurred_at, log.time_zone, i18n.language)}
-          </AppText>
+      <View
+        style={[
+          styles.copy,
+          compact && styles.compactCopy,
+          !last && styles.divider,
+        ]}
+      >
+        <View style={styles.main}>
+          <View style={styles.titleLine}>
+            <AppText style={styles.activity}>{label}</AppText>
+            {hasActions ? (
+              <IconButton
+                accessibilityLabel={t('care.history.actions.label')}
+                accessibilityValue={{
+                  text: [label, time, actor].filter(Boolean).join(', '),
+                }}
+                icon="ellipsis-horizontal"
+                onPress={onActions}
+                color={homeColors.secondaryText}
+                size={20}
+                style={styles.actionsButton}
+              />
+            ) : null}
+          </View>
+          <View style={styles.metaLine}>
+            {performerName || duration ? (
+              <View
+                accessible
+                accessibilityLabel={[actor, duration]
+                  .filter(Boolean)
+                  .join(', ')}
+                style={styles.byline}
+              >
+                {performerName ? (
+                  <Avatar
+                    accessibilityLabel={performerName}
+                    fallbackColors={journalAvatarColors}
+                    name={performerName}
+                    size={20}
+                    source={
+                      member?.avatarPath
+                        ? createStorageImageSource(
+                            profileAvatarBucket,
+                            member.avatarPath,
+                            member.avatarUrl,
+                          )
+                        : null
+                    }
+                  />
+                ) : null}
+                <AppText style={[styles.meta, styles.bylineText]}>
+                  {[performerName, duration].filter(Boolean).join(' · ')}
+                </AppText>
+              </View>
+            ) : null}
+            <AppText style={styles.time}>{time}</AppText>
+          </View>
         </View>
-        <AppText tone="secondary" variant="footnote">
-          {t('care.performedBy', { name: performerName })}
-        </AppText>
-        {log.duration_minutes ? (
-          <AppText tone="secondary" variant="footnote">
-            {t('care.durationMinutes', { count: log.duration_minutes })}
-          </AppText>
-        ) : null}
         {log.note ? (
-          <AppText numberOfLines={3} style={styles.note}>
+          <AppText style={styles.note} selectable>
             {log.note}
           </AppText>
         ) : null}
       </View>
-      {hasActions ? (
-        <IconButton
-          accessibilityLabel={t('care.history.actions.label')}
-          icon="ellipsis-horizontal"
-          onPress={onActions}
-          size={20}
-          style={styles.actionsButton}
-        />
-      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: lightColors.background },
-  list: {
+  safeArea: { flex: 1, backgroundColor: homeColors.background },
+  header: {
     ...contentStyles.readable,
-  },
-  content: {
-    gap: spacing.md,
-    paddingBottom: spacing.huge,
-    paddingHorizontal: spacing.lg,
-  },
-  header: { gap: spacing.lg, paddingBottom: spacing.sm },
-  titleRow: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
-  titleCopy: { flex: 1, gap: spacing.xxs },
-  petSelector: {
+    minHeight: 56,
+    flexDirection: 'row',
     alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.sm,
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.md,
-    padding: spacing.md,
+    paddingHorizontal: 8,
   },
-  petName: { flex: 1 },
-  pressed: { opacity: 0.62 },
-  state: { paddingVertical: spacing.huge },
-  dateHeader: { marginTop: spacing.md },
-  logRow: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    gap: spacing.md,
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    position: 'relative',
+  noAction: { paddingRight: 52 },
+  clear: { backgroundColor: 'transparent' },
+  title: {
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    color: homeColors.text,
+    textAlign: 'center',
+    flexShrink: 1,
+    width: '100%',
   },
-  logIcon: {
-    width: 42,
-    height: 42,
+  list: { ...contentStyles.readable, flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: 18, paddingBottom: 32 },
+  petSelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 8,
+    paddingBottom: 4,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+  },
+  petName: {
+    fontSize: 21,
+    lineHeight: 27,
+    fontWeight: '600',
+    color: homeColors.text,
+    flexShrink: 1,
+  },
+  pressed: { opacity: 0.6 },
+  state: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.full,
-    backgroundColor: lightColors.secondarySoft,
+    gap: 8,
+    paddingVertical: 32,
+    paddingBottom: 76,
   },
-  logCopy: { flex: 1, gap: spacing.xs },
-  logCopyWithActions: { paddingRight: 36 },
-  logTitleRow: {
+  failure: { alignItems: 'center', gap: 8, paddingVertical: 16 },
+  error: { color: homeColors.danger, textAlign: 'center' },
+  emptyIcon: {
+    width: 64,
+    height: 64,
     alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+    justifyContent: 'center',
+    borderRadius: 32,
+    backgroundColor: checkInAppearance.feeding.tint,
+    marginBottom: 6,
   },
-  logTitle: { flex: 1 },
-  note: { marginTop: spacing.xs },
+  emptyBody: {
+    color: homeColors.secondaryText,
+    textAlign: 'center',
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  button: { backgroundColor: homeColors.controlText, marginTop: 10 },
+  spinner: { paddingVertical: 20 },
+  dateHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: 10,
+    rowGap: 2,
+    marginTop: 22,
+    marginBottom: 9,
+    paddingHorizontal: 3,
+  },
+  day: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+    color: homeColors.text,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 12,
+    backgroundColor: homeColors.surface,
+    paddingHorizontal: 14,
+  },
+  first: { borderTopLeftRadius: 18, borderTopRightRadius: 18 },
+  last: { borderBottomLeftRadius: 18, borderBottomRightRadius: 18 },
+  icon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    marginTop: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactIcon: { marginTop: 11 },
+  compactCopy: { paddingTop: 0, paddingBottom: 8 },
+  byline: {
+    flexDirection: 'row',
+    gap: 6,
+    alignItems: 'center',
+    flexGrow: 1,
+    flexBasis: '50%',
+  },
+  bylineText: { flexShrink: 1 },
+  copy: { flex: 1, paddingTop: 5, paddingBottom: 13, gap: 6 },
+  divider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: homeColors.border,
+  },
+  main: { gap: 2 },
+  // Keep the full touch target inside this record, using the space around
+  // the title and above the non-interactive timestamp.
+  titleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: -14,
+    zIndex: 1,
+  },
+  metaLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: 8,
+    rowGap: 2,
+  },
+  activity: {
+    flex: 1,
+    paddingTop: 8,
+    paddingBottom: 14,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+    color: homeColors.text,
+    maxWidth: '100%',
+  },
+  time: {
+    marginLeft: 'auto',
+    textAlign: 'right',
+    fontSize: 14,
+    lineHeight: 20,
+    color: homeColors.controlSecondaryText,
+    fontVariant: ['tabular-nums'],
+    maxWidth: '100%',
+  },
+  meta: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: homeColors.secondaryText,
+    maxWidth: '100%',
+  },
+  note: { fontSize: 15, lineHeight: 22, color: homeColors.avatarInitial },
   actionsButton: {
-    position: 'absolute',
-    right: spacing.xs,
-    top: spacing.xs,
-    backgroundColor: lightColors.surfaceSecondary,
+    backgroundColor: 'transparent',
+    alignItems: 'flex-end',
+    paddingBottom: 6,
   },
 });
