@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ReactNode } from 'react';
 import { Controller, type Control } from 'react-hook-form';
 import {
@@ -30,29 +29,16 @@ type EditorProps = {
   onRetry: (() => void) | undefined;
   isSubmitting: boolean;
   submitError: string | null;
-  avatar: ReactNode;
-  chooseAvatar: () => Promise<void>;
-  removeAvatar: (() => void) | undefined;
   picking: boolean;
-  avatarLoading: boolean;
-  avatarError: string | null;
-  onRetryAvatar: (() => void) | undefined;
-  permissionDenied: boolean;
+  avatarSection: ReactNode;
+  languageSection: ReactNode;
 };
 
 export function ProfileEditor(props: EditorProps) {
   const { t } = useTranslation();
   const { bottom } = useSafeAreaInsets();
-  const [avatarAttempt, setAvatarAttempt] = useState(0);
   const busy = props.isSubmitting || props.picking;
   const ready = !props.isLoading && !props.onRetry;
-  const photoLabel = props.removeAvatar
-    ? t('profile.edit.changePhoto')
-    : t('profileSetup.addPhoto');
-  const choose = () => {
-    Keyboard.dismiss();
-    void props.chooseAvatar();
-  };
   return (
     <Screen style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.header}>
@@ -121,61 +107,7 @@ export function ProfileEditor(props: EditorProps) {
           </View>
         ) : (
           <>
-            <View style={styles.avatarArea}>
-              <Pressable
-                key={avatarAttempt}
-                accessibilityRole="button"
-                accessibilityLabel={photoLabel}
-                disabled={busy}
-                onPress={choose}
-                style={({ pressed }) => pressed && styles.dim}
-              >
-                {props.avatar}
-              </Pressable>
-              <View style={styles.actions}>
-                <Action
-                  label={photoLabel}
-                  onPress={choose}
-                  disabled={busy}
-                  loading={props.picking}
-                />
-                {props.removeAvatar ? (
-                  <Action
-                    label={t('profile.edit.removePhoto')}
-                    onPress={props.removeAvatar}
-                    disabled={busy}
-                    secondary
-                  />
-                ) : null}
-              </View>
-              {props.avatarLoading ? (
-                <AppText style={styles.subtitle}>
-                  {t('profile.edit.avatarLoading')}
-                </AppText>
-              ) : null}
-              {props.avatarError ? (
-                <AppText accessibilityRole="alert" style={styles.error}>
-                  {props.avatarError}
-                </AppText>
-              ) : null}
-              {props.permissionDenied ? (
-                <Action
-                  label={t('profile.edit.openSettings')}
-                  disabled={busy}
-                  onPress={() => void Linking.openSettings()}
-                />
-              ) : props.onRetryAvatar ? (
-                <Action
-                  label={t('common.retry')}
-                  disabled={busy}
-                  onPress={() => {
-                    // Reset the image's failed-source fallback even if the signed URL is unchanged.
-                    setAvatarAttempt((value) => value + 1);
-                    props.onRetryAvatar?.();
-                  }}
-                />
-              ) : null}
-            </View>
+            {props.avatarSection}
             <Controller
               control={props.control}
               name="displayName"
@@ -208,64 +140,94 @@ export function ProfileEditor(props: EditorProps) {
                 </View>
               )}
             />
-            <Controller
-              control={props.control}
-              name="locale"
-              render={({ field }) => (
-                <View style={styles.section}>
-                  <AppText style={styles.label}>
-                    {t('profile.language')}
-                  </AppText>
-                  <View
-                    accessibilityRole="radiogroup"
-                    accessibilityLabel={t('profile.language')}
-                    style={styles.group}
-                  >
-                    {(['zh-HK', 'en'] as const).map((locale, index) => {
-                      const checked = field.value === locale;
-                      return (
-                        <Pressable
-                          key={locale}
-                          accessibilityRole="radio"
-                          accessibilityState={{
-                            checked,
-                            disabled: props.isSubmitting,
-                          }}
-                          disabled={props.isSubmitting}
-                          onPress={() => {
-                            Keyboard.dismiss();
-                            field.onChange(locale);
-                          }}
-                          style={({ pressed }) => [
-                            styles.option,
-                            index > 0 && styles.divider,
-                            pressed && styles.dim,
-                          ]}
-                        >
-                          <AppText style={styles.language}>
-                            {locale === 'zh-HK'
-                              ? t('profile.zhHK')
-                              : t('profile.english')}
-                          </AppText>
-                          {checked ? (
-                            <Ionicons
-                              accessible={false}
-                              name="checkmark"
-                              size={22}
-                              color={homeColors.text}
-                            />
-                          ) : null}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              )}
-            />
+            {props.languageSection}
           </>
         )}
       </ScrollView>
     </Screen>
+  );
+}
+
+type AvatarSectionProps = {
+  emptyLabel: string | undefined;
+  isSubmitting: boolean;
+  avatar: ReactNode;
+  chooseAvatar: () => Promise<void>;
+  removeAvatar: (() => void) | undefined;
+  picking: boolean;
+  avatarLoading: boolean;
+  avatarError: string | null;
+  onRetryAvatar: (() => void) | undefined;
+  permissionDenied: boolean;
+};
+
+export function ProfileAvatarSection(props: AvatarSectionProps) {
+  const { t } = useTranslation();
+  const busy = props.isSubmitting || props.picking;
+  const [avatarAttempt, setAvatarAttempt] = useState(0);
+  const photoLabel = props.removeAvatar
+    ? t('profile.edit.changePhoto')
+    : (props.emptyLabel ?? t('profileSetup.addPhoto'));
+  const choose = () => {
+    Keyboard.dismiss();
+    void props.chooseAvatar();
+  };
+  return (
+    <View style={styles.avatarArea}>
+      <Pressable
+        key={avatarAttempt}
+        accessibilityRole="button"
+        accessibilityLabel={photoLabel}
+        disabled={busy}
+        onPress={choose}
+        style={({ pressed }) => pressed && styles.dim}
+      >
+        {props.avatar}
+      </Pressable>
+      <View style={styles.actions}>
+        <Action
+          label={photoLabel}
+          onPress={choose}
+          disabled={busy}
+          loading={props.picking}
+        />
+        {props.removeAvatar ? (
+          <Action
+            label={t('profile.edit.removePhoto')}
+            onPress={props.removeAvatar}
+            disabled={busy}
+            secondary
+          />
+        ) : null}
+      </View>
+      {props.avatarLoading ? (
+        <AppText style={styles.subtitle}>
+          {t('profile.edit.avatarLoading')}
+        </AppText>
+      ) : null}
+      {props.avatarError ? (
+        <AppText accessibilityRole="alert" style={styles.error}>
+          {props.avatarError}
+        </AppText>
+      ) : null}
+      {props.permissionDenied ? (
+        <Action
+          label={t('profile.edit.openSettings')}
+          disabled={busy}
+          onPress={() => void Linking.openSettings()}
+        />
+      ) : props.onRetryAvatar ? (
+        <Action
+          label={t('common.retry')}
+          disabled={busy}
+          onPress={() => {
+            // Reset the image's failed-source fallback even if the signed URL is unchanged.
+            setAvatarAttempt((value) => value + 1);
+            props.onRetryAvatar?.();
+          }}
+        />
+      ) : null}
+    </View>
   );
 }
 
@@ -391,18 +353,6 @@ const styles = StyleSheet.create({
     color: homeColors.text,
     paddingHorizontal: 0,
     paddingVertical: 12,
-  },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 54,
-    paddingVertical: 12,
-    gap: 12,
-  },
-  language: { flex: 1, fontSize: 16, lineHeight: 22, color: homeColors.text },
-  divider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: homeColors.border,
   },
   error: {
     color: homeColors.danger,

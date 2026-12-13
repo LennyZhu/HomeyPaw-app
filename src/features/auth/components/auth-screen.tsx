@@ -18,7 +18,7 @@ import { AppText } from '@/components/app-text';
 import { lightColors, layout, spacing } from '@/theme';
 
 type AuthScreenProps = PropsWithChildren<{
-  account?: 'signIn' | 'signUp' | 'recovery';
+  account?: 'signIn' | 'signUp' | 'recovery' | 'profileSetup';
   subtitle?: string;
   title: string;
   footer?: ReactNode;
@@ -126,10 +126,12 @@ export function AuthSubmit(
   return <AppButton {...props} style={styles.submit} />;
 }
 
-export function AuthBackAction({
+export function AuthSecondaryAction({
+  disabled = false,
   label,
   onPress,
 }: {
+  disabled?: boolean;
   label: string;
   onPress: () => void;
 }) {
@@ -137,8 +139,12 @@ export function AuthBackAction({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.link,
+        (disabled || pressed) && styles.pressed,
+      ]}
     >
       <AppText variant="subheadline" style={styles.linkLabel}>
         {label}
@@ -146,6 +152,8 @@ export function AuthBackAction({
     </Pressable>
   );
 }
+
+export { AuthSecondaryAction as AuthBackAction };
 
 export function AuthLink({
   href,
