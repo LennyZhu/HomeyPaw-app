@@ -1,7 +1,8 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
-import { lightColors, radius, spacing, typography } from '@/theme';
+import { spacing, typography } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 type Props = {
   error?: string | undefined;
@@ -20,7 +21,7 @@ export function ScheduleDateField({ error, label, onChange, value }: Props) {
         autoCorrect={false}
         onChangeText={onChange}
         placeholder="YYYY-MM-DD"
-        placeholderTextColor={lightColors.textTertiary}
+        placeholderTextColor={homeColors.secondaryText}
         style={[styles.input, error && styles.inputError]}
         value={value}
       />
@@ -34,16 +35,11 @@ export function ScheduleDateField({ error, label, onChange, value }: Props) {
 }
 
 const styles = StyleSheet.create({
-  field: { gap: spacing.sm },
+  field: { padding: spacing.md, gap: spacing.xs },
   input: {
     minHeight: 50,
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    color: lightColors.textPrimary,
-    paddingHorizontal: spacing.lg,
+    color: homeColors.text,
     ...typography.body,
   },
-  inputError: { borderColor: lightColors.error },
+  inputError: { color: homeColors.danger },
 });

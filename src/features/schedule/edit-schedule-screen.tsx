@@ -7,20 +7,27 @@ import {
   useRouter,
 } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { useFeedback } from '@/components/feedback-provider';
-import { IconButton } from '@/components/icon-button';
-import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
 import { usePetMembers } from '@/features/family/family-queries';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import { useCareTaskOccurrences } from '@/features/reminders/care-task-queries';
 import type { CareTaskOccurrence } from '@/features/reminders/care-task-types';
-import { lightColors, radius, spacing, typography } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
+import { checkInAppearance } from '@/features/care/check-in-appearance';
+import {
+  ScheduleDateRow,
+  ScheduleEditor,
+  ScheduleNote,
+  EditorAction,
+  EditorSection,
+  EditorStatus,
+  editorStyles,
+} from './components/schedule-editor';
 
 import {
   addCalendarDays,
@@ -46,7 +53,10 @@ import {
   useCareScheduleRange,
   useUpdateCareShift,
 } from './care-schedule-queries';
-import { CareTaskOccurrencePicker } from './components/care-task-occurrence-picker';
+import {
+  CareTaskOccurrencePicker,
+  TaskSummary,
+} from './components/care-task-occurrence-picker';
 import { occurrenceKey } from './schedule-reminder-return';
 import { ScheduleAssigneeSelector } from './components/schedule-assignee-selector';
 
@@ -257,221 +267,192 @@ export default function EditScheduleScreen() {
     });
   };
 
-  return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <View style={styles.header}>
-        <IconButton
-          accessibilityLabel={t('common.back')}
-          icon="chevron-back"
-          onPress={() => router.back()}
+  const title = t('schedule.edit');
+  const pet = petsState.currentPet;
+  if (
+    (petsState.isError && !pet) ||
+    (rangeQuery.isError && !rangeQuery.data) ||
+    (membersQuery.isError && !membersQuery.data)
+  ) {
+    return (
+      <ScheduleEditor title={title} pet={pet}>
+        <EditorStatus
+          message={t('schedule.errors.load')}
+          retry={() =>
+            void (pet
+              ? Promise.all([refetchRange(), refetchMembers()])
+              : refetchPets())
+          }
         />
-        <View style={styles.headerCopy}>
-          <AppText accessibilityRole="header" variant="largeTitle">
-            {t('schedule.edit')}
+      </ScheduleEditor>
+    );
+  }
+  if (
+    petsState.isPending ||
+    (date && petId && (rangeQuery.isPending || membersQuery.isPending))
+  ) {
+    return (
+      <ScheduleEditor title={title} pet={pet}>
+        <EditorStatus message={t('schedule.loading')} />
+      </ScheduleEditor>
+    );
+  }
+  if (!date || !shift || !canManage || !petId) {
+    return (
+      <ScheduleEditor title={title} pet={pet}>
+        <View style={editorStyles.centered}>
+          <AppText style={editorStyles.message}>
+            {t('schedule.errors.notMutable')}
           </AppText>
-          {date ? (
-            <AppText tone="secondary">
-              {formatCalendarDate(date, i18n.language)}
-            </AppText>
-          ) : null}
-        </View>
-      </View>
-
-      {rangeQuery.isPending || membersQuery.isPending ? (
-        <AppText tone="secondary">{t('schedule.loading')}</AppText>
-      ) : !date || !shift || !canManage ? (
-        <View style={styles.errorState}>
-          <AppText tone="error">{t('schedule.errors.notMutable')}</AppText>
-          <AppButton
+          <EditorAction
             label={t('common.back')}
             onPress={() => router.back()}
-            variant="secondary"
           />
         </View>
-      ) : (
-        <>
-          <View style={styles.section}>
-            <AppText variant="title2">{t('schedule.form.details')}</AppText>
-            <ScheduleAssigneeSelector
-              currentUserId={user?.id}
-              members={membersQuery.data ?? []}
-              onChange={setAssigneeOverride}
-              role={role}
-              selectedFallback={{
-                avatarPath: shift.assigneeAvatarPath,
-                avatarUrl: shift.assigneeAvatarUrl,
-                displayName: shift.assigneeDisplayName,
-                userId: shift.assigneeUserId,
-              }}
-              value={role === 'member' ? (user?.id ?? null) : assigneeUserId}
-            />
-            <View style={styles.field}>
-              <AppText variant="subheadline">{t('schedule.form.note')}</AppText>
-              <TextInput
-                accessibilityLabel={t('schedule.form.note')}
-                maxLength={300}
-                multiline
-                onChangeText={setNoteOverride}
-                placeholder={t('schedule.form.notePlaceholder')}
-                placeholderTextColor={lightColors.textTertiary}
-                style={styles.noteInput}
-                textAlignVertical="top"
-                value={note}
-              />
-            </View>
-            <AppButton
-              label={t('common.save')}
-              loading={updateShift.isPending}
-              onPress={() => void saveDetails()}
-            />
-          </View>
+      </ScheduleEditor>
+    );
+  }
 
-          <View style={styles.section}>
-            <AppText variant="title2">
-              {t('schedule.form.currentTasks')}
-            </AppText>
-            {shift.items.map((item) => {
-              const completed = isCareScheduleItemCompleted(item);
-              const canceled = item.shift_task_status === 'canceled';
-              const mutable = isCareScheduleItemMutable(item);
-              return (
-                <View key={item.shift_task_id} style={styles.currentItem}>
-                  <View style={styles.itemCopy}>
-                    <AppText variant="headline">{item.task_title}</AppText>
-                    <AppText tone="secondary" variant="footnote">
-                      {formatScheduleTime(
-                        item.source_scheduled_for,
-                        item.task_time_zone,
-                        i18n.language,
-                      )}{' '}
-                      ·{' '}
-                      {t(
-                        `schedule.status.${
-                          canceled
-                            ? 'canceled'
-                            : completed
-                              ? 'completed'
-                              : 'pending'
-                        }`,
-                      )}
-                    </AppText>
-                  </View>
-                  {mutable ? (
-                    <AppButton
-                      label={t('schedule.cancelItem.action')}
-                      onPress={() => cancelItem(item.shift_task_id)}
-                      style={styles.itemAction}
-                      variant="ghost"
-                    />
-                  ) : (
-                    <Ionicons
-                      color={
-                        completed
-                          ? lightColors.success
-                          : lightColors.textTertiary
-                      }
-                      name={completed ? 'lock-closed' : 'close-circle-outline'}
-                      size={20}
-                    />
-                  )}
+  return (
+    <ScheduleEditor
+      title={title}
+      pet={pet}
+      loading={updateShift.isPending}
+      onSave={() => void saveDetails()}
+    >
+      <View style={editorStyles.group}>
+        <ScheduleDateRow
+          label={t('schedule.form.date')}
+          value={formatCalendarDate(date, i18n.language)}
+        />
+        <View style={editorStyles.divider} />
+        <ScheduleAssigneeSelector
+          currentUserId={user?.id}
+          members={membersQuery.data ?? []}
+          onChange={setAssigneeOverride}
+          role={role}
+          selectedFallback={{
+            avatarPath: shift.assigneeAvatarPath,
+            avatarUrl: shift.assigneeAvatarUrl,
+            displayName: shift.assigneeDisplayName,
+            userId: shift.assigneeUserId,
+          }}
+          value={role === 'member' ? (user?.id ?? null) : assigneeUserId}
+        />
+      </View>
+      <ScheduleNote value={note} onChange={setNoteOverride} />
+      <EditorSection title={t('schedule.form.currentTasks')}>
+        {shift.items.map((item, index) => {
+          const completed = isCareScheduleItemCompleted(item);
+          const canceled = item.shift_task_status === 'canceled';
+          const mutable = isCareScheduleItemMutable(item);
+          return (
+            <View
+              key={item.shift_task_id}
+              style={[styles.item, index > 0 && editorStyles.divider]}
+            >
+              <TaskSummary
+                kind={item.task_care_type}
+                title={item.task_title}
+                time={formatScheduleTime(
+                  item.source_scheduled_for,
+                  item.task_time_zone,
+                  i18n.language,
+                )}
+                completed={completed && !canceled}
+                status={t(
+                  `schedule.status.${canceled ? 'canceled' : completed ? 'completed' : 'pending'}`,
+                )}
+              />
+              {mutable ? (
+                <View style={styles.cancel}>
+                  <EditorAction
+                    tone="danger"
+                    label={t('schedule.cancelItem.action')}
+                    accessibilityLabel={[
+                      t('schedule.cancelItem.action'),
+                      item.task_title,
+                    ].join(', ')}
+                    onPress={() => cancelItem(item.shift_task_id)}
+                  />
                 </View>
-              );
-            })}
-          </View>
-
-          <View style={styles.section}>
-            <View style={styles.sectionHeading}>
-              <AppText style={styles.sectionTitle} variant="title2">
-                {t('schedule.form.addTasks')}
-              </AppText>
-              <AppButton
-                label={t('schedule.addCareTask')}
-                onPress={() =>
-                  router.push({
-                    pathname: '/reminders/new',
-                    params: {
-                      date,
-                      petId: petId ?? '',
-                      returnTo: `/schedule/${shift.shiftId}/edit?date=${date}`,
-                    },
-                  } as Href)
-                }
-                style={styles.itemAction}
-                variant="ghost"
-              />
+              ) : (
+                <Ionicons
+                  color={
+                    completed
+                      ? checkInAppearance.walk.ink
+                      : homeColors.secondaryText
+                  }
+                  name={completed ? 'lock-closed' : 'close-circle-outline'}
+                  size={20}
+                />
+              )}
             </View>
-            <CareTaskOccurrencePicker
-              assignedKeys={assignedKeys}
-              occurrences={occurrences}
-              onToggle={toggleOccurrence}
-              selectedKeys={selectedKeys}
-            />
-            <AppButton
-              disabled={selectedOccurrences.length === 0}
-              label={t('schedule.form.addSelected')}
-              loading={addTasks.isPending}
-              onPress={() => void addSelected()}
-              variant="secondary"
-            />
-          </View>
-
-          <View style={styles.dangerSection}>
-            <AppText variant="title2">
-              {t('schedule.cancelShift.title')}
-            </AppText>
-            <AppText tone="secondary">{t('schedule.cancelShift.body')}</AppText>
-            <AppButton
-              label={t('schedule.cancelShift.action')}
-              loading={cancelShift.isPending}
-              onPress={cancelEntireShift}
-              variant="danger"
-            />
-          </View>
-        </>
-      )}
-    </Screen>
+          );
+        })}
+      </EditorSection>
+      <EditorSection
+        title={t('schedule.form.addTasks')}
+        action={
+          <EditorAction
+            label={t('schedule.addCareTask')}
+            onPress={() =>
+              router.push({
+                pathname: '/reminders/new',
+                params: {
+                  date,
+                  petId: petId ?? '',
+                  returnTo: `/schedule/${shift.shiftId}/edit?date=${date}`,
+                },
+              } as Href)
+            }
+          />
+        }
+      >
+        {occurrencesQuery.isPending ? (
+          <EditorStatus message={t('schedule.loadingOccurrences')} />
+        ) : occurrencesQuery.isError ? (
+          <EditorStatus
+            message={t('schedule.errors.occurrences')}
+            retry={() => void refetchOccurrences()}
+          />
+        ) : (
+          <CareTaskOccurrencePicker
+            assignedKeys={assignedKeys}
+            occurrences={occurrences}
+            onToggle={toggleOccurrence}
+            selectedKeys={selectedKeys}
+          />
+        )}
+        <View style={styles.add}>
+          <EditorAction
+            disabled={selectedOccurrences.length === 0}
+            label={t('schedule.form.addSelected')}
+            loading={addTasks.isPending}
+            onPress={() => void addSelected()}
+            tone="add"
+          />
+        </View>
+      </EditorSection>
+      <EditorAction
+        tone="danger"
+        label={t('schedule.cancelShift.action')}
+        loading={cancelShift.isPending}
+        onPress={cancelEntireShift}
+      />
+    </ScheduleEditor>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: spacing.xl, paddingTop: spacing.md },
-  header: { alignItems: 'flex-start', flexDirection: 'row', gap: spacing.md },
-  headerCopy: { flex: 1, gap: spacing.xs },
-  errorState: { alignItems: 'flex-start', gap: spacing.md },
-  section: { gap: spacing.lg },
-  sectionHeading: {
-    alignItems: 'center',
+  item: {
+    minHeight: 66,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
     flexDirection: 'row',
-    gap: spacing.md,
-  },
-  sectionTitle: { flex: 1 },
-  field: { gap: spacing.sm },
-  noteInput: {
-    minHeight: 112,
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    color: lightColors.textPrimary,
-    padding: spacing.lg,
-    ...typography.body,
-  },
-  currentItem: {
-    minHeight: 68,
     alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.md,
-    flexDirection: 'row',
-    gap: spacing.md,
-    padding: spacing.md,
+    gap: 10,
   },
-  itemCopy: { flex: 1, gap: spacing.xxs },
-  itemAction: { minHeight: 44, paddingHorizontal: spacing.md },
-  dangerSection: {
-    backgroundColor: '#FBEAEA',
-    borderRadius: radius.lg,
-    gap: spacing.md,
-    padding: spacing.lg,
-  },
-  pressed: { opacity: 0.68 },
+  cancel: { maxWidth: '35%' },
+  add: { padding: 12 },
 });

@@ -784,3 +784,90 @@ assert(
 console.log(
   'PASS: accessibility structure, i18n coverage, and no Schedule Realtime.',
 );
+
+// Render the editor controls without a native runtime. Keep the actual disabled
+// expressions, event handlers and accessibility state in the tested path.
+const editorSource = await read(
+  'src/features/schedule/components/schedule-editor.tsx',
+);
+function renderableControls(source) {
+  const exports = {};
+  const jsx = (type, props) => ({ type, props });
+  const modules = {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': {
+      StyleSheet: { create: (styles) => styles },
+      Pressable: 'Pressable',
+      View: 'View',
+    },
+    'react-i18next': {
+      useTranslation: () => ({ t: (key) => key, i18n: { language: 'en' } }),
+    },
+    '@/theme/home-and-tabs': { homeColors: {} },
+    '@/features/care/check-in-appearance': { checkInAppearance: { walk: {} } },
+    './schedule-editor': { editorStyles: {} },
+    '../schedule-reminder-return': { occurrenceKey: (item) => item.task_id },
+    '../calendar-date': { formatScheduleTime: (time) => time },
+  };
+  const code = ts.transpileModule(source, {
+    fileName: 'editor.tsx',
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  runInNewContext(code, { exports, require: (name) => modules[name] ?? {} });
+  return exports;
+}
+const { EditorAction } = renderableControls(editorSource);
+for (const loading of [false, true])
+  for (const disabled of [false, true]) {
+    const { props } = EditorAction({
+      loading,
+      disabled,
+      label: 'Save',
+      tone: 'save',
+    });
+    assert.equal(props.disabled, loading || disabled);
+    assert.equal(props.accessibilityState.busy, loading);
+    assert.equal(props.accessibilityState.disabled, props.disabled);
+  }
+const { CareTaskOccurrencePicker } = renderableControls(occurrencePicker);
+const picked = [];
+const taskRows = CareTaskOccurrencePicker({
+  assignedKeys: new Set(['assigned']),
+  selectedKeys: new Set(['selected']),
+  occurrences: ['open', 'selected', 'assigned', 'done'].map((task_id) => ({
+    task_id,
+    completion_id: task_id === 'done' ? 'completed' : null,
+  })),
+  onToggle: (item) => picked.push(item.task_id),
+}).props.children;
+assert.deepEqual(
+  Array.from(taskRows, (row) => row.props.disabled),
+  [false, false, true, true],
+);
+assert.deepEqual(
+  Array.from(taskRows, (row) => row.props.accessibilityState.checked),
+  [false, true, false, false],
+);
+taskRows[0].props.onPress();
+assert.deepEqual(picked, ['open']);
+for (const page of [newScreen, editScreen]) {
+  assert.match(page, /<ScheduleEditor/u);
+  assert.match(page, /<ScheduleNote/u);
+  assert.match(page, /occurrencesQuery.isError/u);
+}
+assert.match(editorSource, /maxLength=\{300\}/u);
+assert.match(newScreen, /onSave=\{\(\) => void submit\(\)\}/u);
+assert.match(editScreen, /onSave=\{\(\) => void saveDetails\(\)\}/u);
+assert.match(editScreen, /onPress=\{\(\) => void addSelected\(\)\}/u);
+assert.match(
+  editScreen,
+  /onPress=\{\(\) => cancelItem\(item.shift_task_id\)\}/u,
+);
+assert.doesNotMatch(editScreen, /<ScheduleDateField/u);
+console.log(
+  'PASS: shared schedule editor, busy actions, disabled reminders and separate edit operations.',
+);

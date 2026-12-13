@@ -10,11 +10,13 @@ import {
   contentStyles,
   useContentLayout,
 } from '@/components/content-container';
+import { checkInAppearance } from '@/features/care/check-in-appearance';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 import { modalSupportedOrientations } from '@/config/orientation';
 import type { PetMemberSummary } from '@/features/family/family-queries';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
-import { lightColors, radius, shadows, spacing } from '@/theme';
+import { lightColors, radius, spacing } from '@/theme';
 
 import {
   getScheduleAssigneeOptions,
@@ -64,8 +66,7 @@ export function ScheduleAssigneeSelector({
   const selectedName = selectedOption?.displayName ?? t('schedule.unassigned');
 
   return (
-    <View style={styles.field}>
-      <AppText variant="subheadline">{t('schedule.form.assignee')}</AppText>
+    <View>
       <Pressable
         accessibilityHint={t('schedule.form.assigneeHint')}
         accessibilityLabel={t('schedule.form.assigneeSelection', {
@@ -76,9 +77,10 @@ export function ScheduleAssigneeSelector({
         onPress={() => setVisible(true)}
         style={({ pressed }) => [styles.control, pressed && styles.pressed]}
       >
-        <AssigneeIdentity option={selectedOption} />
+        <AppText style={styles.label}>{t('schedule.form.assignee')}</AppText>
+        <AssigneeIdentity option={selectedOption} trailing />
         <Ionicons
-          color={lightColors.textTertiary}
+          color={homeColors.secondaryText}
           name="chevron-down"
           size={20}
         />
@@ -104,7 +106,7 @@ export function ScheduleAssigneeSelector({
               style={styles.sheet}
             >
               <View style={styles.header}>
-                <AppText accessibilityRole="header" variant="title2">
+                <AppText accessibilityRole="header" style={styles.sheetTitle}>
                   {t('schedule.form.assigneePickerTitle')}
                 </AppText>
                 <Pressable
@@ -117,7 +119,7 @@ export function ScheduleAssigneeSelector({
                   ]}
                 >
                   <Ionicons
-                    color={lightColors.textSecondary}
+                    color={homeColors.secondaryText}
                     name="close"
                     size={22}
                   />
@@ -151,7 +153,7 @@ export function ScheduleAssigneeSelector({
                       <AssigneeIdentity option={option} />
                       {selected ? (
                         <Ionicons
-                          color={lightColors.primary}
+                          color={checkInAppearance.walk.ink}
                           name="checkmark-circle"
                           size={24}
                         />
@@ -171,18 +173,20 @@ export function ScheduleAssigneeSelector({
 
 function AssigneeIdentity({
   option,
+  trailing = false,
 }: {
+  trailing?: boolean;
   option: ScheduleAssigneeOption | null;
 }) {
   const { t } = useTranslation();
 
   if (!option?.userId) {
     return (
-      <View style={styles.identity}>
+      <View style={[styles.identity, trailing && styles.trailing]}>
         <View style={styles.unassignedIcon}>
           <Ionicons
-            color={lightColors.textSecondary}
-            name="person-outline"
+            color={checkInAppearance.feeding.ink}
+            name="hand-left-outline"
             size={19}
           />
         </View>
@@ -194,11 +198,12 @@ function AssigneeIdentity({
   }
 
   return (
-    <View style={styles.identity}>
+    <View style={[styles.identity, trailing && styles.trailing]}>
       <Avatar
         accessibilityLabel={option.displayName}
         name={option.displayName}
-        size={34}
+        size={32}
+        fallbackColors={journalAvatarColors}
         source={createStorageImageSource(
           profileAvatarBucket,
           option.avatarPath ?? '',
@@ -213,32 +218,41 @@ function AssigneeIdentity({
 }
 
 const styles = StyleSheet.create({
-  field: { gap: spacing.sm },
+  label: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: homeColors.secondaryText,
+    maxWidth: '38%',
+  },
   control: {
-    minHeight: 52,
+    minHeight: 58,
     alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: homeColors.surface,
     flexDirection: 'row',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 16,
     paddingVertical: spacing.sm,
   },
+  trailing: { justifyContent: 'flex-end' },
   identity: {
     minWidth: 0,
     alignItems: 'center',
     flex: 1,
     flexDirection: 'row',
-    gap: spacing.md,
+    gap: 8,
   },
-  name: { flex: 1 },
+  name: {
+    flexShrink: 1,
+    color: homeColors.text,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '500',
+  },
   unassignedIcon: {
     width: 34,
     height: 34,
     alignItems: 'center',
-    backgroundColor: lightColors.surfaceSecondary,
+    backgroundColor: checkInAppearance.feeding.tint,
     borderRadius: radius.full,
     justifyContent: 'center',
   },
@@ -255,10 +269,16 @@ const styles = StyleSheet.create({
   safeArea: { ...contentStyles.modal },
   sheet: {
     maxHeight: '82%',
-    backgroundColor: lightColors.surface,
+    backgroundColor: homeColors.surface,
     borderRadius: radius.xl,
     overflow: 'hidden',
-    ...shadows.subtle,
+  },
+  sheetTitle: {
+    flex: 1,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '600',
+    color: homeColors.text,
   },
   header: {
     minHeight: 64,
@@ -272,25 +292,25 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     alignItems: 'center',
-    backgroundColor: lightColors.surfaceSecondary,
+    backgroundColor: homeColors.controlSurface,
     borderRadius: radius.full,
     justifyContent: 'center',
   },
   optionScroll: { maxHeight: 480 },
   options: {
-    borderTopColor: lightColors.border,
+    borderTopColor: homeColors.border,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   option: {
     minHeight: 56,
     alignItems: 'center',
-    borderBottomColor: lightColors.border,
+    borderBottomColor: homeColors.border,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: spacing.md,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
   },
-  selectedOption: { backgroundColor: lightColors.primarySoft },
+  selectedOption: { backgroundColor: checkInAppearance.walk.tint },
   pressed: { opacity: 0.66 },
 });
