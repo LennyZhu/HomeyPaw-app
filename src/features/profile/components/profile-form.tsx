@@ -21,6 +21,7 @@ import {
 } from '@/features/media/avatar-image';
 import type { SupportedLanguage } from '@/i18n';
 import { lightColors, radius, spacing } from '@/theme';
+import { journalAvatarColors } from '@/theme/home-and-tabs';
 import type { ProfileUpdate } from '@/types/database';
 
 import {
@@ -31,10 +32,12 @@ import {
   useProfileAvatarUrl,
 } from '../profile-avatar';
 import { useProfile } from '../use-profile';
+import { ProfileEditor } from './profile-editor';
 
 type AvatarIssue = 'load' | 'permission' | 'prepare';
 
 type ProfileFormProps = {
+  onBack?: () => void;
   emptyAvatarActionLabel?: string;
   nicknameLabel?: string;
   onSaved: () => Promise<void> | void;
@@ -44,6 +47,7 @@ type ProfileFormProps = {
 };
 
 export function ProfileForm({
+  onBack,
   emptyAvatarActionLabel,
   nicknameLabel,
   onSaved,
@@ -195,6 +199,76 @@ export function ProfileForm({
     }
   });
 
+  const avatar = (
+    <Avatar
+      accessibilityLabel={
+        avatarName
+          ? t('profile.avatarWithName', { name: avatarName })
+          : t('profile.avatar')
+      }
+      name={avatarName}
+      onError={() => setAvatarIssue('load')}
+      size={onBack ? 104 : 112}
+      {...(onBack ? { fallbackColors: journalAvatarColors } : {})}
+      source={
+        selectedAvatar
+          ? { uri: selectedAvatar.uri }
+          : !avatarRemoved && avatarQuery.data && profile?.avatar_url
+            ? createStorageImageSource(
+                profileAvatarBucket,
+                profile.avatar_url,
+                avatarQuery.data,
+              )
+            : undefined
+      }
+    />
+  );
+  const removeAvatar = () => {
+    setSelectedAvatar(null);
+    setAvatarRemoved(true);
+    setAvatarIssue(null);
+  };
+
+  if (onBack) {
+    const remote = !selectedAvatar && !avatarRemoved;
+    return (
+      <ProfileEditor
+        onBack={onBack}
+        saveLabel={primaryLabel}
+        onSubmit={onSubmit}
+        control={control}
+        isLoading={isLoading}
+        onRetry={!profile ? refetch : undefined}
+        isSubmitting={isSubmitting}
+        submitError={submitError}
+        avatar={avatar}
+        chooseAvatar={chooseAvatar}
+        removeAvatar={
+          selectedAvatar || (remote && profile?.avatar_url)
+            ? removeAvatar
+            : undefined
+        }
+        picking={isPickingAvatar}
+        avatarLoading={remote && avatarQuery.isLoading}
+        avatarError={
+          avatarError ??
+          (remote && avatarQuery.isError
+            ? t('profile.edit.avatarLoadError')
+            : null)
+        }
+        onRetryAvatar={
+          remote && (avatarIssue === 'load' || avatarQuery.isError)
+            ? () => {
+                setAvatarIssue(null);
+                void avatarQuery.refetch();
+              }
+            : undefined
+        }
+        permissionDenied={avatarIssue === 'permission'}
+      />
+    );
+  }
+
   if (isLoading) return <LoadingView label={t('profile.loading')} />;
 
   if (error && !profile) {
@@ -222,27 +296,7 @@ export function ProfileForm({
       {submitError ? <FormMessage message={submitError} /> : null}
       <View style={styles.avatarSection}>
         <AppText variant="subheadline">{t('profile.edit.avatarTitle')}</AppText>
-        <Avatar
-          accessibilityLabel={
-            avatarName
-              ? t('profile.avatarWithName', { name: avatarName })
-              : t('profile.avatar')
-          }
-          name={avatarName}
-          onError={() => setAvatarIssue('load')}
-          size={112}
-          source={
-            selectedAvatar
-              ? { uri: selectedAvatar.uri }
-              : !avatarRemoved && avatarQuery.data && profile?.avatar_url
-                ? createStorageImageSource(
-                    profileAvatarBucket,
-                    profile.avatar_url,
-                    avatarQuery.data,
-                  )
-                : undefined
-          }
-        />
+        {avatar}
         {avatarQuery.isLoading && !selectedAvatar && !avatarRemoved ? (
           <AppText tone="secondary" variant="footnote">
             {t('profile.edit.avatarLoading')}
@@ -277,11 +331,7 @@ export function ProfileForm({
           {selectedAvatar || (!avatarRemoved && profile?.avatar_url) ? (
             <AppButton
               label={t('profile.edit.removePhoto')}
-              onPress={() => {
-                setSelectedAvatar(null);
-                setAvatarRemoved(true);
-                setAvatarIssue(null);
-              }}
+              onPress={removeAvatar}
               style={styles.avatarAction}
               variant="ghost"
             />

@@ -519,7 +519,7 @@
       "removeTitle": "移除{{name}}？",
       "removeConfirm": "{{name}}會立即失去這隻毛孩及其日記的存取權；過去發布的日記會繼續保留。",
       "removed": "已移除家庭成員。",
-      "capacity": "家庭人數 {{count}} / {{maximum}}（包含擁有者）"
+      "capacity": "{{count}} / {{maximum}}（包含擁有者）"
     },
     "invite": {
       "title": "邀請家人加入照顧{{name}}",
@@ -1441,25 +1441,28 @@
     "hideScenes": "收起情境",
     "rolePreview": "角色預覽僅改變此頁示例，不會更改實際家庭角色或權限。",
     "headline": "給家人的回憶，多一點空間。",
+    "heroSharing": "一人訂閱，全家共享。",
+    "heroMembers": "最多 {{limit}} 人",
     "loading": "正在讀取家庭會員狀態…",
     "retry": "重新載入",
     "previewOnly": "目前為開發預覽，尚未開放購買、恢復或管理訂閱。",
-    "ownerOnly": "家庭會員由擁有者管理。你仍可查看家庭方案與儲存用量。",
+    "ownerOnly": "全家共享方案，僅擁有者可管理訂閱。",
     "disabled": "此預覽僅供本機開發環境使用。",
     "linkError": "暫時無法開啟連結，請稍後再試。",
     "compareTitle": "家庭方案比較",
     "choosePlan": "訂閱週期",
-    "referencePrices": "美元參考價，並非結算金額；正式購買以 Apple 回傳的本地幣種及售價為準。",
+    "referencePrices": "美元參考價 · 實際價格以 Apple 商店為準。",
     "storePrices": "價格由 Apple 商店提供。",
     "priceUnavailable": "商店價格尚未提供",
     "previewPurchase": "繼續 · 開發預覽",
     "restore": "恢復購買 · 預覽",
     "manage": "管理 Apple 訂閱 · 預覽",
-    "yearlySaving": "按美元參考價，較連續 12 個月月付約省 37%。",
-    "videoLimits": "每段影片最長 15 秒，仍受現有單檔大小與家庭空間限制。",
+    "yearlySaving": "約省 {{percent}}%",
+    "monthlyAverage": "平均每月約 {{price}}",
+    "videoLimits": "相片、影片及縮圖共用空間。影片最長 15 秒，受單檔大小及剩餘空間限制。",
     "coreFree": "照顧、提醒、排班、家庭聊天及通知等基本協作功能繼續免費。",
-    "renewal": "月付及年付皆自動續訂。年付每年一次性扣款，非按月分期。可在 Apple 訂閱設定取消續訂。",
-    "payer": "家庭擁有權轉讓不會轉移 Apple 付款關係。現有訂閱請由原付款人管理，避免重複購買。",
+    "renewal": "月付及年付均自動續訂，年付一次扣收全年費用。可在 Apple 訂閱設定取消。",
+    "payer": "轉讓家庭不會轉移 Apple 付款關係。請由原付款人管理訂閱，避免重複扣款。",
     "scenes": {
       "free": "Free",
       "active": "Plus 有效",
@@ -1487,30 +1490,30 @@
     "statusBody": {
       "free": "基本家庭協作完整保留，媒體額度由全家共用。",
       "active": "家庭所有成員共享 Plus 媒體空間。",
-      "grace": "示例：商店仍授權有效存取，付款狀態有待處理。實際有效期以服務端確認為準。",
-      "cancelled": "不再自動續訂；已確認有效期內仍保留 Plus 權益。",
-      "expired": "歷史資料不會自動刪除，基本家庭照顧功能不受影響。",
-      "unavailable": "未能取得可信狀態；不會將未知狀態視為已開通或已到期。",
-      "transition": "符合資格的超額 Free 家庭，由容量政策啟用起享有一次性 15 天、約 1.1 GB 過渡期。到期後保留歷史媒體，超額時只暫停新增媒體。",
-      "revoked": "會員存取已撤銷，歷史媒體與基本照顧功能仍保留。"
+      "grace": "Plus 權益仍然有效，請付款人檢查 Apple 付款方式。",
+      "cancelled": "有效期內仍可使用 Plus 權益。",
+      "expired": "保留歷史媒體和基本照顧功能。",
+      "unavailable": "請稍後再查看，確認前請勿重複訂閱。",
+      "transition": "Free 家庭享一次性 15 天 {{capacity}} 過渡額度。到期後保留原有媒體，超額只暫停新增媒體。",
+      "revoked": "歷史媒體和基本照顧功能仍可使用。"
     },
     "transitionDeadline_one": "尚餘 {{count}} 天 · 截止 {{date}}",
     "transitionDeadline_other": "尚餘 {{count}} 天 · 截止 {{date}}",
     "transitionEnded": "過渡期已結束。正在重新確認家庭方案；歷史媒體仍保留。",
     "dataState": {
-      "empty": "加入或建立家庭後，可在這裡查看家庭會員。這裡沒有真實用量可供顯示。",
+      "empty": "加入或建立家庭後即可查看方案。",
       "error": "暫時無法載入家庭資料，請重新載入。",
-      "offline": "目前無法連線，會員狀態及用量暫不可用。連線後請重新載入。"
+      "offline": "連線後請重新載入方案和用量。"
     },
     "storage": {
       "title": "家庭儲存空間",
       "used": "已使用",
       "remaining": "剩餘 {{amount}}",
       "over": "超出方案空間 {{amount}}",
-      "retained": "歷史媒體仍可查看、下載和刪除。正式啟用配額後，超額只限制新增媒體。",
+      "retained": "原有媒體仍可查看、下載及刪除。限額生效後，超額只暫停新增媒體。",
       "noData": "暫時未能取得家庭儲存用量。",
       "unlimited": "每月影片不限段數，仍受空間與單檔限制。",
-      "enforcementOff": "配額限制尚未啟用。",
+      "enforcementOff": "暫未限制用量",
       "videosUsed_one": "本月已發布 {{count}} 段影片",
       "videosUsed_other": "本月已發布 {{count}} 段影片",
       "videosRemaining_one": "本月尚餘 {{count}} 段免費影片",
@@ -1524,16 +1527,16 @@
       "members": "家庭總人數"
     },
     "free": {
-      "space": "300 MB",
+      "space": "{{capacity}}",
       "video": "受家庭空間限制",
       "care": "完整保留",
-      "members": "最多 2 人（包含擁有者）"
+      "members": "最多 {{limit}} 人（包含擁有者）"
     },
     "plus": {
-      "space": "5 GB",
+      "space": "{{capacity}}",
       "video": "受家庭空間限制",
       "care": "完整保留",
-      "members": "最多 10 人（包含擁有者）"
+      "members": "最多 {{limit}} 人（包含擁有者）"
     },
     "period": {
       "monthly": "月付",
@@ -1544,23 +1547,23 @@
       "yearly": "年"
     },
     "charge": {
-      "monthly": "每月扣款，自動續訂。",
-      "yearly": "每年一次性扣款，自動續訂。"
+      "monthly": "按月自動續訂，可在 Apple 訂閱設定取消。",
+      "yearly": "按年自動續訂，可在 Apple 訂閱設定取消。"
     },
     "previewSummary": "開發預覽 · 資料均為示例",
     "benefits": {
       "title": "Family Plus 權益",
-      "upgradeTitle": "升級 Family Plus 可享",
-      "resubscribeTitle": "重新訂閱 Family Plus 可享",
-      "offeredTitle": "Family Plus 提供的權益",
-      "learnTitle": "了解 Family Plus 權益",
-      "space": "5 GB 家庭媒體空間",
-      "video": "相片與短影片共用家庭空間",
-      "sharing": "一位家庭擁有者訂閱，全家庭共享",
-      "members": "最多 10 位家庭成員共同照顧毛孩"
+      "upgradeTitle": "升級 Family Plus",
+      "resubscribeTitle": "重新訂閱 Family Plus",
+      "offeredTitle": "Family Plus 共享方案",
+      "learnTitle": "認識 Family Plus",
+      "space": "{{capacity}} 家庭媒體空間",
+      "video": "相片與短影片",
+      "sharing": "一人訂閱，全家共享",
+      "members": "最多 {{limit}} 位家庭成員共同照顧毛孩"
     },
     "legal": {
-      "video": "影片限制",
+      "video": "空間與成員",
       "subscription": "訂閱與取消",
       "payer": "家庭付款關係",
       "links": "條款與私隱"
@@ -1585,7 +1588,7 @@
     "readLocal": "讀取本機資料（唯讀）",
     "localReadInfo": "讀取本機服務端確認的方案及用量，不會寫入權益或啟用配額。點選情境可返回開發預覽。",
     "localNotReady": "本機會員資料暫未就緒，或暫時無法讀取。請確認本機資料庫版本及連線後重試。",
-    "meteringPending": "媒體計量尚未完成確認，暫不顯示已使用空間。",
+    "meteringPending": "用量統計中，暫未能顯示。",
     "videoPolicyPending": "本月影片統計尚未就緒，暫不顯示使用次數。",
     "videoPolicyCandidate": "影片月份與計數方式目前為本機測試設定，尚未鎖定正式規則。",
     "usage": {
@@ -1604,7 +1607,7 @@
     "entrySandbox": "Family Plus · Sandbox",
     "entryServer": "全家共享會員方案",
     "purchase": {
-      "sandboxNotice": "Apple Sandbox 測試 · 會員及用量為測試資料，不代表 Production 權益。儲存限額的啟用狀態顯示於下方。",
+      "sandboxNotice": "Apple Sandbox 測試 · 方案與用量僅供測試，不代表正式權益。",
       "restore": "恢復購買",
       "manage": "管理 Apple 訂閱",
       "restoring": "正在向 Apple 恢復購買，並核對家庭會員狀態…",
@@ -1622,17 +1625,17 @@
       "openingStore": "正在開啟 Apple 購買確認，請完成 Apple 的提示…",
       "verifying": "正在核對 Apple 交易及家庭會員狀態…",
       "loadingPrices": "正在載入 Apple 商店價格…",
-      "pricesNotLoaded": "Apple 商店價格尚未載入。可重新載入價格。",
-      "productsUnavailable": "暫時無法載入所選方案的 Apple 價格。請檢查網絡並重新載入 Apple 價格。",
+      "pricesNotLoaded": "尚未載入 Apple 價格。",
+      "productsUnavailable": "未能取得 Apple 價格，請檢查網絡並重載價格。",
       "timedOut": "讀取 Apple 商店資料逾時，尚未開始付款。請檢查網絡並重新載入 Apple 價格。",
       "preflightFailed": "購買前核對未完成，尚未開始新的 Apple 付款。請先更新會員狀態後再試。",
       "operationInProgress": "另一項 Apple 操作仍在處理中，請稍候再試。",
       "accessDenied": "目前登入或測試授權已變更。請返回並重新登入後再試。",
-      "notReady": "訂閱操作暫未開放，暫時無法購買、恢復購買或管理訂閱。",
-      "blocked": "家庭已有有效訂閱或待確認的購買。請先恢復購買或更新狀態，避免重複付款。",
-      "pendingPurchase": "家庭有一筆尚待確認的購買。請更新會員狀態或恢復購買，確認前請勿重複付款。",
-      "storeNotice": "以上價格由你的 Apple 商店提供。購買前，Apple 會確認最終價格及續訂週期。",
-      "reload": "重新載入 Apple 價格",
+      "notReady": "暫時無法購買、恢復或管理訂閱。",
+      "blocked": "已有訂閱或交易待確認。請先恢復購買或更新狀態，避免重複付款。",
+      "pendingPurchase": "交易待確認，請勿重複付款。請更新狀態或恢復購買。",
+      "storeNotice": "付款前，Apple 會確認最終價格及續訂週期。",
+      "reload": "重載價格",
       "refresh": "更新會員狀態",
       "confirmed": "服務端已確認家庭會員權益。",
       "pending": "Apple 交易或會員驗證仍待確認。請勿重複購買，稍後再更新狀態。",
@@ -1644,7 +1647,7 @@
       "identityReview": "此購買身份需要核查。請使用原付款人的 HomeyPaw 帳戶恢復購買，勿透過再次購買轉移訂閱。",
       "summaryUnavailable": "暫時無法讀取家庭方案，未能確認會員狀態或儲存用量。"
     },
-    "membersIncludeOwner": "10 人為整個家庭的總人數，包含擁有者；月付及年付相同。到期後保留所有現有成員，只限制新增邀請。"
+    "membersIncludeOwner": "月付及年付人數上限相同，包含擁有者。到期後保留現有成員，僅限制新增邀請。"
   },
   "billingTestAccount": {
     "title": "測試帳戶登入",

@@ -1,17 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppText } from '@/components/app-text';
-import { LoadingView } from '@/components/loading-view';
+import { AppButton } from '@/components/app-button';
 import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
 import { usePetMembers } from '@/features/family/family-queries';
-import { spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
-import { PetForm, type PetAvatarChange } from './components/pet-form';
+import type { PetAvatarChange } from './components/pet-form';
+import { PetProfileEditor } from './components/pet-profile-editor';
 import { removePetAvatar, uploadPetAvatar } from './pet-avatar';
 import {
   petKeys,
@@ -89,56 +90,58 @@ export default function EditPetScreen() {
     }
   };
 
-  if (petQuery.isPending || membersQuery.isPending) {
-    return <LoadingView label={t('pets.loading.detail')} />;
-  }
-
-  if (!petQuery.data || !initialValues) {
-    return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('pets.errors.notFound')}</AppText>
-      </Screen>
-    );
-  }
-
+  const goBack = () =>
+    router.canGoBack() ? router.back() : router.navigate('/pets');
   const isOwner = membersQuery.data?.some(
     (member) => member.userId === user?.id && member.role === 'owner',
   );
-
-  if (!isOwner) {
+  const loading = petQuery.isPending || membersQuery.isPending;
+  if (
+    loading ||
+    !petQuery.data ||
+    !initialValues ||
+    !isOwner ||
+    membersQuery.isError
+  ) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('pets.errors.ownerOnly')}</AppText>
+      <Screen style={styles.screen} contentContainerStyle={styles.state} scroll>
+        {loading ? (
+          <ActivityIndicator color={homeColors.secondaryText} />
+        ) : null}
+        <AppText accessibilityLiveRegion="polite" style={styles.message}>
+          {t(
+            loading
+              ? 'pets.loading.detail'
+              : !petQuery.data || membersQuery.isError
+                ? 'pets.errors.notFound'
+                : 'pets.errors.ownerOnly',
+          )}
+        </AppText>
+        <AppButton
+          style={styles.back}
+          label={t('common.back')}
+          onPress={goBack}
+        />
       </Screen>
     );
   }
 
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <AppText accessibilityRole="header" variant="largeTitle">
-        {t('pets.edit.title', { name: petQuery.data.name })}
-      </AppText>
-      <AppText style={styles.subtitle} tone="secondary">
-        {t('pets.edit.subtitle')}
-      </AppText>
-      <PetForm
-        avatarPath={petQuery.data.avatar_path}
-        initialValues={initialValues}
-        onSubmit={handleSubmit}
-        submitError={submitError}
-        submitLabel={t('common.save')}
-      />
-    </Screen>
+    <PetProfileEditor
+      key={id}
+      onBack={goBack}
+      avatarPath={petQuery.data.avatar_path}
+      initialValues={initialValues}
+      onSubmit={handleSubmit}
+      submitError={submitError}
+      submitLabel={t('common.save')}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: spacing.xl,
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.md,
-  },
-  subtitle: {
-    marginTop: -spacing.md,
-  },
+  screen: { backgroundColor: homeColors.background },
+  state: { alignItems: 'center', justifyContent: 'center', gap: 16 },
+  message: { color: homeColors.secondaryText, textAlign: 'center' },
+  back: { backgroundColor: homeColors.controlText },
 });

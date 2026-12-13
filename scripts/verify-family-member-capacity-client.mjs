@@ -175,14 +175,7 @@ function page(
     isPending: false,
   };
   const components = Object.fromEntries(
-    [
-      'app-button',
-      'app-text',
-      'avatar',
-      'icon-button',
-      'loading-view',
-      'screen',
-    ].map((p) => [
+    ['app-button', 'app-text', 'avatar', 'settings-row'].map((p) => [
       `@/components/${p}`,
       {
         [p
@@ -240,7 +233,11 @@ function page(
           isError: false,
         }),
       },
-      '@/theme': { lightColors: {}, radius: {}, spacing: {} },
+      '@/theme/home-and-tabs': load('src/theme/home-and-tabs.ts', {}),
+      './family-management-layout': {
+        FamilyManagementPage: 'FamilyManagementPage',
+        FamilyNotice: 'FamilyNotice',
+      },
       './family-member-limit': model,
       './use-family-member-capacity': {
         useFamilyMemberCapacity: () => ({
@@ -311,6 +308,26 @@ assert.ok(
   'Legacy invitations remain manageable',
 );
 assert.ok(copies(old).some((c) => c.key === 'family.invite.legacy'));
+
+const removable = (tree) =>
+  tree.filter(
+    (node) =>
+      node.props?.label &&
+      JSON.parse(node.props.label).key === 'family.members.remove',
+  );
+assert.equal(
+  removable(old).length,
+  2,
+  'Owner may remove the Member and Viewer, never self',
+);
+assert.equal(button(old, 'family.invite.copy'), undefined);
+assert.equal(button(old, 'family.invite.share'), undefined);
+const readOnly = page(3, false, false, false, true);
+assert.equal(removable(readOnly).length, 0);
+for (const key of ['regenerate', 'revoke', 'copy', 'share', 'upgrade']) {
+  assert.equal(button(readOnly, 'family.invite.' + key), undefined);
+}
+assert.ok(button(page(1, false, true, true), 'familyPlus.retry'));
 
 // Exercise the actual read hook with controlled query results; only one RPC exists.
 let identity = userId,
@@ -384,14 +401,29 @@ assert.equal(
 );
 for (const locale of ['en', 'zh-HK']) {
   const copy = JSON.parse(read(`src/i18n/locales/${locale}.json`));
-  assert.match(copy.familyPlus.free.members, /2/);
-  assert.match(copy.familyPlus.plus.members, /10/);
+  assert.match(
+    copy.familyPlus.free.members.replace(
+      '{{limit}}',
+      model.freeFamilyMemberLimit,
+    ),
+    /2/,
+  );
+  assert.match(
+    copy.familyPlus.plus.members.replace(
+      '{{limit}}',
+      model.plusFamilyMemberLimit,
+    ),
+    /10/,
+  );
   assert.match(
     copy.familyPlus.membersIncludeOwner,
     locale === 'en' ? /includes the Owner/ : /包含擁有者/,
   );
   assert.equal(
-    copy.familyPlus.benefits.members,
+    copy.familyPlus.benefits.members.replace(
+      '{{limit}}',
+      model.plusFamilyMemberLimit,
+    ),
     locale === 'en'
       ? 'Care for your pets with up to 10 family members'
       : '最多 10 位家庭成員共同照顧毛孩',
@@ -403,7 +435,7 @@ assert.match(
 );
 assert.match(
   read('src/features/billing/family-plus-screen.tsx'),
-  /\['space', 'members', 'video', 'sharing'\]/,
+  /familyPlus\.benefits\.space[\s\S]*familyPlus\.benefits\.members[\s\S]*familyPlus\.benefits\.sharing[\s\S]*familyPlus\.benefits\.video/,
 );
 console.log(
   'PASS: capacity parsing/expiry/identity isolation, Free and Plus counts, historical lists, Owner-only invite controls, legacy display, offline/read-only query, bilingual paywall and Owner-inclusive totals. Mocks only.',

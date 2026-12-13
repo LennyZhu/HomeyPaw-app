@@ -15,6 +15,9 @@ export type FamilyPlusAction = 'purchase' | 'restore' | 'manage';
 export type FamilyPlusPrice = {
   period: FamilyPlusPeriod;
   priceString: string;
+  amount?: number;
+  currencyCode?: string;
+  pricePerMonthString?: string | null;
   source: 'apple' | 'development-reference';
 };
 export type FamilyPlusSnapshot = {
@@ -105,13 +108,63 @@ export function storagePresentation(usedBytes: number, limitBytes: number) {
   };
 }
 
+// Catalogue and preview only. Current usage always uses the server's limitBytes.
+// Mirrors the byte tiers in family_media_capacity_enforcement.
+const mebibyte = 1024 ** 2;
+const gibibyte = 1024 ** 3;
+export const familyPlanStorageBytes = {
+  free: 300 * mebibyte,
+  transition: gibibyte,
+  plus: 5 * gibibyte,
+} as const;
+
 export function formatStorageBytes(bytes: number, locale: string) {
-  // Display only: server quotas stay in bytes; nominal plan labels are separate.
-  const gigabyte = 1_000_000_000;
-  const megabyte = 1_000_000;
-  const unit = bytes >= gigabyte ? 'GB' : 'MB';
-  const amount = bytes / (unit === 'GB' ? gigabyte : megabyte);
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(amount)} ${unit}`;
+  const large = bytes >= gibibyte;
+  const amount = bytes / (large ? gibibyte : mebibyte);
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(amount)} ${large ? 'GiB' : 'MiB'}`;
+}
+
+// Never parse localized price strings or alter the Store's checkout amount.
+export function yearlyPriceDetail(
+  prices: readonly FamilyPlusPrice[],
+  locale: string,
+) {
+  const monthly = familyPlusPrice(prices, 'monthly');
+  const yearly = familyPlusPrice(prices, 'yearly');
+  if (
+    prices.length !== 2 ||
+    !monthly ||
+    !yearly ||
+    monthly.source !== 'apple' ||
+    yearly.source !== 'apple' ||
+    !monthly.priceString.trim() ||
+    !yearly.priceString.trim() ||
+    !yearly.currencyCode ||
+    !/^[A-Z]{3}$/.test(yearly.currencyCode) ||
+    monthly.currencyCode !== yearly.currencyCode ||
+    !monthly.amount ||
+    !yearly.amount ||
+    monthly.amount <= 0 ||
+    yearly.amount <= 0 ||
+    !Number.isFinite(monthly.amount * 12) ||
+    !Number.isFinite(yearly.amount)
+  )
+    return null;
+
+  const saving = Math.round((1 - yearly.amount / (monthly.amount * 12)) * 100);
+  if (saving <= 0 || saving >= 100) return null;
+  try {
+    const average =
+      yearly.pricePerMonthString?.trim() ||
+      new Intl.NumberFormat(locale, {
+        style: 'currency',
+        currency: yearly.currencyCode,
+        currencyDisplay: 'code',
+      }).format(yearly.amount / 12);
+    return { saving, average };
+  } catch {
+    return null;
+  }
 }
 
 export function canSelectFamilyPlusPlan(

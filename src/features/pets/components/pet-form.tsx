@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as Linking from 'expo-linking';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import {
   Pressable,
@@ -30,7 +30,7 @@ export type PetAvatarChange =
   | { type: 'remove' }
   | { avatar: PreparedPetAvatar; type: 'replace' };
 
-type PetFormProps = {
+export type PetFormProps = {
   onSubmit: (
     values: PetFormValues,
     avatarChange: PetAvatarChange,
@@ -41,16 +41,13 @@ type PetFormProps = {
   submitError?: string | null;
 };
 
-const speciesOptions: PetSpecies[] = ['dog', 'cat', 'other'];
-const genderOptions: PetGender[] = ['male', 'female', 'unknown'];
+export const speciesOptions: PetSpecies[] = ['dog', 'cat', 'other'];
+export const genderOptions: PetGender[] = ['male', 'female', 'unknown'];
 
-export function PetForm({
+export function usePetFormState({
   onSubmit,
-  submitLabel,
-  avatarPath = null,
   initialValues = defaultPetFormValues,
-  submitError,
-}: PetFormProps) {
+}: Pick<PetFormProps, 'onSubmit' | 'initialValues'>) {
   const { t } = useTranslation();
   const schema = useMemo(() => createPetFormSchema(t), [t]);
   const [selectedAvatar, setSelectedAvatar] =
@@ -70,9 +67,14 @@ export function PetForm({
   });
   const petName = useWatch({ control, name: 'name' });
 
+  // The profile cache may refresh while the avatar is still uploading.
+  // A reset at that point would clear the form's submitting state.
+  const syncValues = useEffectEvent((values: PetFormValues) => {
+    if (!isSubmitting) reset(values);
+  });
   useEffect(() => {
-    reset(initialValues);
-  }, [initialValues, reset]);
+    syncValues(initialValues);
+  }, [initialValues]);
 
   const selectAvatar = async () => {
     setAvatarError(null);
@@ -110,6 +112,46 @@ export function PetForm({
     await onSubmit(values, avatarChange);
   });
 
+  const removeAvatar = () => {
+    setSelectedAvatar(null);
+    setAvatarRemoved(true);
+  };
+  return {
+    control,
+    petName,
+    submit,
+    isSubmitting,
+    selectedAvatar,
+    avatarRemoved,
+    selectAvatar,
+    removeAvatar,
+    isPickingAvatar,
+    avatarError,
+    showPhotoSettings,
+  };
+}
+
+export function PetForm({
+  onSubmit,
+  submitLabel,
+  avatarPath = null,
+  initialValues = defaultPetFormValues,
+  submitError,
+}: PetFormProps) {
+  const { t } = useTranslation();
+  const {
+    control,
+    petName,
+    submit,
+    isSubmitting,
+    selectedAvatar,
+    avatarRemoved,
+    selectAvatar,
+    removeAvatar,
+    isPickingAvatar,
+    avatarError,
+    showPhotoSettings,
+  } = usePetFormState({ onSubmit, initialValues });
   return (
     <View style={styles.form}>
       {submitError ? <AppText tone="error">{submitError}</AppText> : null}
@@ -134,10 +176,7 @@ export function PetForm({
           {selectedAvatar || (avatarPath && !avatarRemoved) ? (
             <AppButton
               label={t('pets.avatar.remove')}
-              onPress={() => {
-                setSelectedAvatar(null);
-                setAvatarRemoved(true);
-              }}
+              onPress={removeAvatar}
               variant="ghost"
             />
           ) : null}

@@ -519,7 +519,7 @@
       "removeTitle": "Remove {{name}}?",
       "removeConfirm": "{{name}} will immediately lose access to this pet and its journal. Their existing journal entries will remain.",
       "removed": "The family member has been removed.",
-      "capacity": "Family members {{count}} / {{maximum}}, including the Owner"
+      "capacity": "{{count}} / {{maximum}}, including the Owner"
     },
     "invite": {
       "title": "Invite family to care for {{name}}",
@@ -1441,25 +1441,28 @@
     "hideScenes": "Hide scenarios",
     "rolePreview": "Preview roles only change this example. Your actual Family role and permissions stay the same.",
     "headline": "More room for family memories.",
+    "heroSharing": "One subscription for the whole family.",
+    "heroMembers": "Up to {{limit}} people",
     "loading": "Loading Family membership…",
     "retry": "Reload",
     "previewOnly": "This is a development preview. Purchases, restores and subscription management are not available yet.",
-    "ownerOnly": "Your Family Owner manages membership. You can still view the Family plan and storage usage.",
+    "ownerOnly": "Everyone shares the plan. Only the family owner can manage it.",
     "disabled": "This preview is only available in local development.",
     "linkError": "Unable to open this link right now. Please try again later.",
     "compareTitle": "Compare Family plans",
     "choosePlan": "Billing period",
-    "referencePrices": "USD reference prices, not checkout amounts. Purchasing will use Apple’s localized currency and price.",
+    "referencePrices": "Sample prices in USD. Apple confirms your local price.",
     "storePrices": "Prices are provided by the Apple storefront.",
     "priceUnavailable": "Store price not available",
     "previewPurchase": "Continue · development preview",
     "restore": "Restore purchases · preview",
     "manage": "Manage Apple subscription · preview",
-    "yearlySaving": "About 37% less than 12 monthly payments at these USD reference prices.",
-    "videoLimits": "Videos remain limited to 15 seconds, existing per-file sizes and available Family storage.",
+    "yearlySaving": "Save ~{{percent}}%",
+    "monthlyAverage": "About {{price}} per month",
+    "videoLimits": "Photos, videos and thumbnails share storage. Videos are limited to 15 seconds, the file size limit and available space.",
     "coreFree": "Care, Reminders, Schedule, Family Chat and notifications remain free.",
-    "renewal": "Plans renew automatically. Yearly billing is one annual charge, not monthly installments. Cancel renewal in Apple subscription settings.",
-    "payer": "Family ownership transfers do not transfer Apple billing. The original payer should manage an existing subscription to avoid duplicate purchases.",
+    "renewal": "Monthly and yearly plans renew automatically. Annual fees are charged in full. Cancel in Apple subscriptions.",
+    "payer": "Transferring ownership does not transfer Apple billing. The original payer should manage the plan to avoid duplicate charges.",
     "scenes": {
       "free": "Free",
       "active": "Plus active",
@@ -1487,34 +1490,34 @@
     "statusBody": {
       "free": "Core Family features stay available. Media allowances are shared by everyone.",
       "active": "Everyone in your Family shares Plus media storage.",
-      "grace": "Example: the store still grants access while payment is being resolved. Verified server status determines actual access.",
-      "cancelled": "Renewal is cancelled. Plus remains available until the verified access period ends.",
-      "expired": "Existing content is retained and core Family care features remain available.",
-      "unavailable": "A verified status is unavailable. Unknown does not mean subscribed or expired.",
-      "transition": "Eligible Free Families over the allowance receive a one-time 15-day, about 1.1 GB transition from policy activation. Existing media is retained after expiry; only new media uploads are paused when over the allowance.",
-      "revoked": "Membership access was revoked. Existing media and core care features are retained."
+      "grace": "Plus is still active. The payer should check their Apple payment method.",
+      "cancelled": "Plus benefits continue until the subscription ends.",
+      "expired": "Your media and basic care tools remain available.",
+      "unavailable": "Check back later. Do not subscribe again until confirmed.",
+      "transition": "One-time Free allowance of {{capacity}} for 15 days. Existing media stays. Only new uploads pause if over the limit afterwards.",
+      "revoked": "Past media and basic care tools are still available."
     },
     "transitionDeadline_one": "{{count}} day remaining · Ends {{date}}",
     "transitionDeadline_other": "{{count}} days remaining · Ends {{date}}",
     "transitionEnded": "The transition has ended. Refreshing your Family plan; existing media is retained.",
     "dataState": {
-      "empty": "Join or create a Family to view membership here. There is no real usage to display.",
+      "empty": "Join or create a family to see its plan.",
       "error": "Unable to load Family information right now. Please reload.",
-      "offline": "You are offline. Membership status and usage are unavailable. Reconnect and reload."
+      "offline": "Reconnect to reload your plan and usage."
     },
     "storage": {
       "title": "Family storage",
       "used": "Used",
       "remaining": "{{amount}} remaining",
       "over": "{{amount}} over the plan allowance",
-      "retained": "Existing media remains available to view, download and delete. Once quotas are enabled, being over the allowance only restricts new media.",
+      "retained": "You can still view, download and delete media. Once limits apply, only new uploads pause when over quota.",
       "noData": "Family storage usage is not available right now.",
       "videosUsed_one": "{{count}} video published this month",
       "videosUsed_other": "{{count}} videos published this month",
       "videosRemaining_one": "{{count}} free video remaining this month",
       "videosRemaining_other": "{{count}} free videos remaining this month",
       "unlimited": "Unlimited monthly videos, within storage and per-file limits.",
-      "enforcementOff": "Quota enforcement is not enabled.",
+      "enforcementOff": "Limits not enforced yet",
       "videoCounting": "Photos, videos and thumbnails share your Family media storage. Existing per-file and video-duration limits still apply."
     },
     "features": {
@@ -1524,16 +1527,16 @@
       "members": "Total family members"
     },
     "free": {
-      "space": "300 MB",
+      "space": "{{capacity}}",
       "video": "Within Family storage",
       "care": "All core features",
-      "members": "Up to 2, including the Owner"
+      "members": "Up to {{limit}}, including the Owner"
     },
     "plus": {
-      "space": "5 GB",
+      "space": "{{capacity}}",
       "video": "Within Family storage",
       "care": "All core features",
-      "members": "Up to 10, including the Owner"
+      "members": "Up to {{limit}}, including the Owner"
     },
     "period": {
       "monthly": "Monthly",
@@ -1544,23 +1547,23 @@
       "yearly": "year"
     },
     "charge": {
-      "monthly": "Charged monthly. Renews automatically.",
-      "yearly": "Charged in full each year. Renews automatically."
+      "monthly": "Auto-renews monthly. Cancel in Apple subscriptions.",
+      "yearly": "Auto-renews yearly. Cancel in Apple subscriptions."
     },
     "previewSummary": "Development preview · Sample data",
     "benefits": {
       "title": "With Family Plus",
-      "upgradeTitle": "Upgrade to Family Plus for",
-      "resubscribeTitle": "Resubscribe to Family Plus for",
-      "offeredTitle": "What Family Plus offers",
-      "learnTitle": "Explore Family Plus benefits",
-      "space": "5 GB of Family media storage",
-      "video": "Photos and short videos share Family storage",
-      "sharing": "One Family Owner subscribes. Everyone shares.",
-      "members": "Care for your pets with up to 10 family members"
+      "upgradeTitle": "Upgrade to Family Plus",
+      "resubscribeTitle": "Resubscribe to Family Plus",
+      "offeredTitle": "Family Plus for families",
+      "learnTitle": "About Family Plus",
+      "space": "{{capacity}} of Family media storage",
+      "video": "Photos & short videos",
+      "sharing": "One plan for everyone",
+      "members": "Care for your pets with up to {{limit}} family members"
     },
     "legal": {
-      "video": "Video limits",
+      "video": "Storage and members",
       "subscription": "Subscription and cancellation",
       "payer": "Family billing",
       "links": "Terms and privacy"
@@ -1585,7 +1588,7 @@
     "readLocal": "Read local data (read-only)",
     "localReadInfo": "Reads server-confirmed local plan and usage without changing entitlements or enabling quotas. Select a scenario to return to development preview.",
     "localNotReady": "Local membership data is not ready or cannot be read right now. Check the local database version and connection, then retry.",
-    "meteringPending": "Media measurement is not confirmed yet. Used storage is unavailable.",
+    "meteringPending": "Usage is still being calculated.",
     "videoPolicyPending": "Monthly video statistics are not ready. Usage counts are unavailable.",
     "videoPolicyCandidate": "Video calendar and counting settings are local test candidates, not final release rules.",
     "usage": {
@@ -1604,7 +1607,7 @@
     "entrySandbox": "Family Plus · Sandbox",
     "entryServer": "Shared family membership",
     "purchase": {
-      "sandboxNotice": "Apple Sandbox testing · Membership and usage are test data, not Production access. Storage enforcement status is shown below.",
+      "sandboxNotice": "Apple Sandbox testing · Test plan and usage only. No production benefits.",
       "restore": "Restore purchases",
       "manage": "Manage Apple subscription",
       "restoring": "Restoring purchases with Apple and verifying family membership…",
@@ -1622,18 +1625,18 @@
       "openingStore": "Opening Apple purchase confirmation. Please follow Apple's prompts…",
       "verifying": "Verifying your Apple transaction and family membership…",
       "loadingPrices": "Loading Apple storefront prices…",
-      "pricesNotLoaded": "Apple store prices have not loaded yet. Reload prices to try again.",
-      "productsUnavailable": "Apple prices for the selected plan are unavailable. Check your connection and reload Apple prices.",
+      "pricesNotLoaded": "Apple prices not loaded.",
+      "productsUnavailable": "Apple prices unavailable. Check your connection and reload prices.",
       "timedOut": "Reading Apple store information timed out. Payment has not started. Check your connection and reload Apple prices.",
       "preflightFailed": "The purchase check did not complete. No new Apple payment has started. Refresh membership status before trying again.",
       "operationInProgress": "Another Apple operation is still in progress. Please wait and try again.",
       "accessDenied": "Your sign-in or test access has changed. Go back and sign in again.",
-      "notReady": "Subscription actions are currently unavailable. Purchase, restore and subscription management are disabled.",
-      "blocked": "This family already has an active subscription or a pending purchase. Restore or refresh its status before trying again.",
-      "pendingPurchase": "This family has a purchase awaiting confirmation. Refresh its status or restore purchases. Please do not pay again until it is confirmed.",
-      "storeNotice": "The price above is supplied by your Apple storefront. Apple confirms the final price and subscription period before purchase.",
-      "reload": "Reload Apple prices",
-      "refresh": "Refresh membership status",
+      "notReady": "Purchases, restores and subscription management are unavailable.",
+      "blocked": "An active or pending subscription was found. Restore or refresh before paying again.",
+      "pendingPurchase": "Purchase pending. Do not pay again. Refresh your status or restore purchases.",
+      "storeNotice": "Apple confirms the final price and renewal period before purchase.",
+      "reload": "Reload prices",
+      "refresh": "Refresh status",
       "confirmed": "Your family membership has been verified by the server.",
       "pending": "Apple or membership verification is still pending. Do not purchase again; refresh the status later.",
       "cancelled": "Purchase cancelled.",
@@ -1644,7 +1647,7 @@
       "identityReview": "This purchase identity needs review. Restore using the original HomeyPaw payer account; do not purchase again to move a subscription.",
       "summaryUnavailable": "Family plan data is temporarily unavailable. No subscription status or usage is assumed."
     },
-    "membersIncludeOwner": "The 10-person total includes the Owner and is the same for Monthly and Yearly. After expiry, all existing members keep access; only new invitations are limited."
+    "membersIncludeOwner": "Both periods have the same limit, which includes the Owner. After expiry, existing members stay. Only new invitations are restricted."
   },
   "billingTestAccount": {
     "title": "Test account sign-in",

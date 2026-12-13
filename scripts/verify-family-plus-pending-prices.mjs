@@ -47,6 +47,9 @@ const packages = (label = 'HK$') =>
     packageType: period === 'yearly' ? 'ANNUAL' : 'MONTHLY',
     product: {
       identifier: `homeypaw.familyplus.${period}`,
+      price: period === 'yearly' ? 228 : 32,
+      currencyCode: 'HKD',
+      pricePerMonthString: period === 'yearly' ? 'HK$19.00' : null,
       priceString: label + (period === 'yearly' ? '228.00' : '32.00'),
     },
   }));
@@ -375,7 +378,9 @@ console.log(
 // Render the actual TSX with native primitives replaced, checking user-visible
 // messages and button availability rather than copies of the render conditions.
 const model = load('src/features/billing/family-plus-presentation.ts');
-const preview = load('src/features/billing/family-plus-preview.ts');
+const preview = load('src/features/billing/family-plus-preview.ts', {
+  './family-plus-presentation': model,
+});
 const data = load('src/features/billing/family-plus-data.ts', {
   zod: { z },
   './family-plus-presentation': model,
@@ -398,6 +403,7 @@ const screen = load('src/features/billing/family-plus-screen.tsx', {
   react: { useState: (initial) => [initial, () => {}] },
   'react-native': {
     View: 'View',
+    ScrollView: 'ScrollView',
     Pressable: 'Pressable',
     ActivityIndicator: 'ActivityIndicator',
     StyleSheet: { create: (styles) => styles },
@@ -423,7 +429,15 @@ const screen = load('src/features/billing/family-plus-screen.tsx', {
   '@/components/screen': { Screen: 'Screen' },
   '@/features/auth/auth-context': {},
   '@/features/family/use-current-family': {},
-  '@/theme': { lightColors: {}, radius: {}, spacing: {} },
+  '@/features/family/family-member-limit': load(
+    'src/features/family/family-member-limit.ts',
+    { zod: { z } },
+  ),
+  '@expo/vector-icons/MaterialCommunityIcons': {
+    __esModule: true,
+    default: 'Icon',
+  },
+  '@/theme/home-and-tabs': load('src/theme/home-and-tabs.ts'),
   './components/family-storage-summary': {
     FamilyStorageSummary: 'FamilyStorageSummary',
   },
@@ -505,6 +519,11 @@ for (const lang of ['en', 'zh-HK']) {
         ? t('familyPlus.purchase.subscribe.yearly', { price: 'HK$228.00' })
         : t('familyPlus.purchase.buy');
     assert.equal(byLabel(buyLabel).props.disabled, true);
+    assert.equal(
+      content.includes(t('familyPlus.yearlySaving', { percent: 41 })),
+      status === 'success',
+    );
+    assert.equal(content.includes('HK$19.00'), status === 'success');
     assert.ok(
       byLabel(t('familyPlus.purchase.reload')),
       'Pending must retain price reload',

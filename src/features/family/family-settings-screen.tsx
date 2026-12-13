@@ -1,15 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { IconButton } from '@/components/icon-button';
-import { LoadingView } from '@/components/loading-view';
-import { Screen } from '@/components/screen';
 import { SettingsRow } from '@/components/settings-row';
 import { useAuth } from '@/features/auth/auth-context';
 import {
@@ -21,9 +25,12 @@ import { FamilyPlusBadge } from '@/features/billing/components/family-plus-badge
 import { useFamilyPlus } from '@/features/billing/use-family-plus';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
+import { PetAvatar } from '@/features/pets/components/pet-avatar';
+import { getPetSummaryLabel } from '@/features/pets/pet-display';
 
 import { clearRevokedFamilyAccess } from './family-access-cleanup';
+import { FamilyManagementPage, FamilyNotice } from './family-management-layout';
 import { familyLabel } from './family-label';
 import { useFamilyMemberCapacity } from './use-family-member-capacity';
 import {
@@ -223,78 +230,92 @@ export default function FamilySettingsScreen() {
     );
   };
 
+  if (context.capabilityQuery.isError) {
+    return (
+      <FamilyNotice
+        icon="cloud-offline-outline"
+        body={t('family.lifecycle.loadError')}
+        primary={{
+          label: t('common.retry'),
+          onPress: () => void context.capabilityQuery.refetch(),
+        }}
+      />
+    );
+  }
   if (
     context.capabilityQuery.isPending ||
     context.petsQuery.isPending ||
     (context.backendCapability === 'FAMILY_MULTI_PET' &&
       context.familiesQuery.isPending)
   ) {
-    return <LoadingView label={t('family.lifecycle.loading')} />;
+    return <FamilyNotice body={t('family.lifecycle.loading')} />;
   }
   if (context.backendCapability === 'LEGACY_PET') {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('profile.manageFamilies')}
-        </AppText>
-        <AppText tone="secondary">{t('family.bridge.legacyNotice')}</AppText>
-        <AppButton
-          label={t('profile.myPets')}
-          onPress={() => router.replace('/pets')}
-          variant="secondary"
-        />
-      </Screen>
+      <FamilyNotice
+        icon="people-outline"
+        body={t('family.bridge.legacyNotice')}
+        primary={{
+          label: t('profile.myPets'),
+          onPress: () => router.replace('/pets'),
+        }}
+      />
     );
   }
 
   if (!familyAccess || context.familiesQuery.isError) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('family.lifecycle.unavailable')}</AppText>
-        <AppButton
-          label={t('common.back')}
-          onPress={() => router.replace('/families')}
-          variant="secondary"
-        />
-      </Screen>
+      <FamilyNotice
+        icon="lock-closed-outline"
+        body={t('family.lifecycle.unavailable')}
+        primary={{
+          label: t('common.back'),
+          onPress: () => router.replace('/families'),
+        }}
+      />
     );
   }
 
-  return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <View style={styles.heading}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('family.lifecycle.manage')}
-        </AppText>
-      </View>
+  const memberCount =
+    capacityQuery.capacity?.count ??
+    (membersQuery.data ? members.length : undefined);
+  const familyPetCount =
+    familyPetsQuery.data?.length ??
+    (context.petsQuery.isError
+      ? undefined
+      : context.pets.filter((pet) => pet.family_id === id).length);
 
-      <View style={styles.section}>
-        <AppText variant="title3">{t('family.lifecycle.infoTitle')}</AppText>
-        <View style={[styles.card, styles.infoCard]}>
-          <View style={styles.familyIdentity}>
-            <AppText variant="headline" style={styles.familyName}>
-              {name}
-            </AppText>
-            <FamilyPlusBadge snapshot={familyPlan.snapshot} />
-          </View>
-          {familyPlan.enabled ? (
-            <AppText tone="secondary" variant="footnote">
-              {familyPlan.label}
-            </AppText>
-          ) : null}
-          <AppText tone="secondary" variant="footnote">
-            {t(`family.roles.${role}`)} ·{' '}
-            {t('family.lifecycle.petCount', {
-              count: context.pets.filter((pet) => pet.family_id === id).length,
-            })}
+  return (
+    <FamilyManagementPage>
+      <View style={styles.identity}>
+        <View style={styles.familyIdentity}>
+          <AppText accessibilityRole="header" style={styles.familyName}>
+            {name}
           </AppText>
+          <FamilyPlusBadge
+            snapshot={familyPlan.snapshot}
+            colors={{
+              background: homeColors.controlText,
+              text: homeColors.surface,
+            }}
+          />
         </View>
+        <AppText style={styles.identityDetail}>
+          {t(`family.roles.${role}`)}
+          {familyPetCount !== undefined
+            ? ' · ' + t('family.lifecycle.petCount', { count: familyPetCount })
+            : null}
+        </AppText>
+        {familyPlan.enabled ? (
+          <AppText style={styles.identityDetail}>{familyPlan.label}</AppText>
+        ) : null}
       </View>
 
       {isFamilyPlusAvailable() ? (
         <View style={styles.card}>
           <SettingsRow
-            icon="heart-outline"
+            neutral
+            icon="diamond-outline"
             label={t('familyPlus.entry')}
             subtitle={t(
               isFamilyPlusRelease()
@@ -310,25 +331,34 @@ export default function FamilySettingsScreen() {
       ) : null}
 
       <View style={styles.section}>
-        <AppText variant="title3">{t('family.members.title')}</AppText>
-        <AppText tone="secondary" variant="subheadline">
-          {t('family.members.capacity', {
-            count: capacityQuery.capacity?.count ?? members.length,
-            maximum: capacityQuery.capacity?.limit ?? '—',
-          })}
-        </AppText>
+        <View style={styles.memberHeader}>
+          <AppText accessibilityRole="header" style={styles.memberHeading}>
+            {t('family.members.title')}
+          </AppText>
+          {memberCount !== undefined ? (
+            <AppText style={styles.capacity}>
+              {t('family.members.capacity', {
+                count: memberCount,
+                maximum: capacityQuery.capacity?.limit ?? '—',
+              })}
+            </AppText>
+          ) : null}
+        </View>
         <View style={styles.card}>
           {membersQuery.isPending ? (
-            <LoadingView label={t('family.members.loading')} />
+            <ListLoading label={t('family.members.loading')} />
           ) : null}
           {membersQuery.isError ? (
-            <AppText tone="error">{t('family.errors.loadMembers')}</AppText>
+            <AppText accessibilityRole="alert" style={styles.error}>
+              {t('family.errors.loadMembers')}
+            </AppText>
           ) : null}
-          {members.map((member) => (
+          {members.map((member, index) => (
             <View key={member.userId}>
-              <View style={styles.memberRow}>
+              <View style={[styles.memberRow, index > 0 && styles.divider]}>
                 <Avatar
                   name={member.displayName}
+                  fallbackColors={journalAvatarColors}
                   size={44}
                   accessibilityLabel={t('family.members.avatar', {
                     name: member.displayName,
@@ -340,8 +370,10 @@ export default function FamilySettingsScreen() {
                   )}
                 />
                 <View style={styles.memberCopy}>
-                  <AppText variant="headline">{member.displayName}</AppText>
-                  <AppText tone="secondary" variant="subheadline">
+                  <AppText style={styles.memberName}>
+                    {member.displayName}
+                  </AppText>
+                  <AppText style={styles.role}>
                     {t(`family.roles.${member.role}`)}
                   </AppText>
                 </View>
@@ -352,6 +384,7 @@ export default function FamilySettingsScreen() {
                     accessibilityLabel={t('family.lifecycle.memberActions', {
                       name: member.displayName,
                     })}
+                    color={homeColors.controlText}
                     icon="ellipsis-horizontal"
                     onPress={() =>
                       setActiveMemberMenu(
@@ -371,6 +404,7 @@ export default function FamilySettingsScreen() {
                 <View style={styles.memberActionMenu}>
                   {member.role === 'member' ? (
                     <SettingsRow
+                      neutral
                       disabled={busy}
                       icon="swap-horizontal-outline"
                       label={t('family.lifecycle.transferAction')}
@@ -390,6 +424,7 @@ export default function FamilySettingsScreen() {
                     />
                   ) : null}
                   <SettingsRow
+                    neutral
                     danger
                     disabled={busy}
                     icon="person-remove-outline"
@@ -416,16 +451,19 @@ export default function FamilySettingsScreen() {
           ))}
           {isOwner ? (
             pets[0] ? (
-              <SettingsRow
-                icon="mail-outline"
-                label={t('family.lifecycle.manageInvites')}
-                last
-                onPress={() => router.push(`/pets/${pets[0]?.id}/members`)}
-                subtitle={t('family.invite.fixedRules', {
-                  maximum: capacityQuery.capacity?.limit ?? '—',
-                })}
-              />
-            ) : (
+              <View style={members.length > 0 && styles.divider}>
+                <SettingsRow
+                  neutral
+                  icon="mail-outline"
+                  label={t('family.lifecycle.manageInvites')}
+                  last
+                  onPress={() => router.push(`/pets/${pets[0]?.id}/members`)}
+                  subtitle={t('family.invite.fixedRules', {
+                    maximum: capacityQuery.capacity?.limit ?? '—',
+                  })}
+                />
+              </View>
+            ) : familyPetsQuery.isSuccess ? (
               <AppText
                 style={styles.cardNote}
                 tone="secondary"
@@ -433,19 +471,23 @@ export default function FamilySettingsScreen() {
               >
                 {t('family.lifecycle.invitesNeedPet')}
               </AppText>
-            )
+            ) : null
           ) : null}
         </View>
       </View>
 
       <View style={styles.section}>
-        <AppText variant="title3">{t('family.lifecycle.petsTitle')}</AppText>
+        <AppText accessibilityRole="header" style={styles.sectionTitle}>
+          {t('family.lifecycle.petsTitle')}
+        </AppText>
         <View style={styles.card}>
           {familyPetsQuery.isPending ? (
-            <LoadingView label={t('pets.loading.list')} />
+            <ListLoading label={t('pets.loading.list')} />
           ) : null}
           {familyPetsQuery.isError ? (
-            <AppText tone="error">{t('pets.errors.load')}</AppText>
+            <AppText accessibilityRole="alert" style={styles.error}>
+              {t('pets.errors.load')}
+            </AppText>
           ) : null}
           {pets.length === 0 && familyPetsQuery.isSuccess ? (
             <AppText
@@ -456,17 +498,31 @@ export default function FamilySettingsScreen() {
               {t('family.lifecycle.zeroPets')}
             </AppText>
           ) : null}
-          {pets.map((pet) => (
+          {pets.map((pet, index) => (
             <SettingsRow
+              neutral
               key={pet.id}
-              icon="paw-outline"
+              last={!isOwner && index === pets.length - 1}
+              leading={
+                <PetAvatar
+                  name={pet.name}
+                  avatarPath={pet.avatar_path}
+                  accessibilityLabel={t('pets.avatar.accessibility', {
+                    name: pet.name,
+                  })}
+                  size={48}
+                  fallbackColors={journalAvatarColors}
+                />
+              }
+              subtitle={getPetSummaryLabel(pet, t)}
               label={pet.name}
               onPress={() => router.push(`/pets/${pet.id}`)}
             />
           ))}
           {isOwner ? (
             <SettingsRow
-              icon="add-circle-outline"
+              neutral
+              icon="add-outline"
               label={t('pets.list.addPet')}
               last
               onPress={() => {
@@ -479,7 +535,7 @@ export default function FamilySettingsScreen() {
       </View>
 
       <View style={styles.section}>
-        <AppText variant="title3">
+        <AppText accessibilityRole="header" style={styles.sectionTitle}>
           {t('family.lifecycle.managementTitle')}
         </AppText>
         <View style={styles.card}>
@@ -493,6 +549,7 @@ export default function FamilySettingsScreen() {
             </AppText>
           ) : (
             <SettingsRow
+              neutral
               busy={leave.isPending}
               danger
               disabled={busy}
@@ -514,113 +571,181 @@ export default function FamilySettingsScreen() {
 
       {isOwner ? (
         <View style={styles.dangerZone}>
-          <AppText tone="error" variant="footnote">
+          <AppText accessibilityRole="header" style={styles.sectionTitle}>
             {t('accountSecurity.dangerZone')}
           </AppText>
-          {webDeleteStep > 0 ? (
-            <View style={styles.confirmation}>
-              <AppText variant="headline">
-                {webDeleteStep === 1
-                  ? t('family.lifecycle.deleteTitle', { name })
-                  : t('family.lifecycle.finalDeleteTitle')}
-              </AppText>
-              <AppText tone="secondary">
-                {webDeleteStep === 1
-                  ? t('family.lifecycle.deleteBody', { name })
-                  : t('family.lifecycle.finalDeleteBody', { name })}
-              </AppText>
-              <View style={styles.confirmationActions}>
-                <AppButton
-                  disabled={busy}
-                  label={t('common.cancel')}
-                  onPress={() => setWebDeleteStep(0)}
-                  variant="ghost"
-                />
-                <SettingsRow
-                  danger={webDeleteStep === 2}
-                  disabled={busy}
-                  busy={deleting}
-                  label={
-                    webDeleteStep === 1
-                      ? t('common.continue')
-                      : t('family.lifecycle.deleteAction')
-                  }
-                  last
-                  onPress={() =>
-                    webDeleteStep === 1 ? setWebDeleteStep(2) : void doDelete()
-                  }
-                />
+          <View style={styles.card}>
+            {webDeleteStep > 0 ? (
+              <View style={styles.confirmation}>
+                <AppText style={styles.memberName}>
+                  {webDeleteStep === 1
+                    ? t('family.lifecycle.deleteTitle', { name })
+                    : t('family.lifecycle.finalDeleteTitle')}
+                </AppText>
+                <AppText style={styles.role}>
+                  {webDeleteStep === 1
+                    ? t('family.lifecycle.deleteBody', { name })
+                    : t('family.lifecycle.finalDeleteBody', { name })}
+                </AppText>
+                <View style={styles.confirmationActions}>
+                  <AppButton
+                    disabled={busy}
+                    label={t('common.cancel')}
+                    onPress={() => setWebDeleteStep(0)}
+                    style={styles.cancel}
+                    variant="secondary"
+                  />
+                  <SettingsRow
+                    neutral
+                    danger={webDeleteStep === 2}
+                    disabled={busy}
+                    busy={deleting}
+                    label={
+                      webDeleteStep === 1
+                        ? t('common.continue')
+                        : t('family.lifecycle.deleteAction')
+                    }
+                    last
+                    onPress={() =>
+                      webDeleteStep === 1
+                        ? setWebDeleteStep(2)
+                        : void doDelete()
+                    }
+                  />
+                </View>
               </View>
-            </View>
-          ) : (
-            <SettingsRow
-              danger
-              disabled={busy}
-              icon="trash-outline"
-              label={t('family.lifecycle.deleteAction')}
-              last
-              onPress={confirmDelete}
-            />
-          )}
+            ) : (
+              <SettingsRow
+                neutral
+                danger
+                disabled={busy}
+                icon="trash-outline"
+                label={t('family.lifecycle.deleteAction')}
+                last
+                onPress={confirmDelete}
+              />
+            )}
+          </View>
         </View>
       ) : null}
-      {actionError ? <AppText tone="error">{actionError}</AppText> : null}
-    </Screen>
+      {actionError ? (
+        <AppText accessibilityRole="alert" style={styles.error}>
+          {actionError}
+        </AppText>
+      ) : null}
+    </FamilyManagementPage>
+  );
+}
+
+function ListLoading({ label }: { label: string }) {
+  return (
+    <View style={styles.loading} accessibilityLiveRegion="polite">
+      <ActivityIndicator color={homeColors.secondaryText} />
+      <AppText style={styles.role}>{label}</AppText>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  identity: { gap: 4, paddingHorizontal: 4 },
   familyIdentity: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 8,
   },
-  familyName: { flexShrink: 1, maxWidth: '100%' },
-  content: {
-    gap: spacing.xl,
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.md,
+  familyName: {
+    fontSize: 24,
+    lineHeight: 31,
+    fontWeight: '600',
+    color: homeColors.text,
+    flexShrink: 1,
+    maxWidth: '100%',
   },
-  heading: { gap: spacing.xs, paddingBottom: spacing.sm },
-  section: { gap: spacing.sm },
-  card: {
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+  identityDetail: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: homeColors.secondaryText,
   },
-  infoCard: { paddingVertical: spacing.xs },
-  cardNote: { paddingVertical: spacing.md },
-  memberRow: {
-    alignItems: 'center',
+  section: { gap: 7 },
+  sectionTitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: homeColors.secondaryText,
+    marginLeft: 16,
+  },
+  memberHeader: {
     flexDirection: 'row',
-    gap: spacing.md,
-    minHeight: 72,
-    paddingVertical: spacing.md,
-    borderBottomColor: lightColors.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 4,
+    paddingHorizontal: 16,
   },
-  memberCopy: { flex: 1, minWidth: 0, gap: spacing.xxs },
-  memberActionButton: { backgroundColor: lightColors.surface },
+  memberHeading: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: homeColors.secondaryText,
+  },
+  capacity: { fontSize: 12, lineHeight: 18, color: homeColors.secondaryText },
+  card: {
+    backgroundColor: homeColors.surface,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+  },
+  memberRow: {
+    minHeight: 68,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 12,
+  },
+  memberCopy: { flex: 1, minWidth: 0, gap: 2 },
+  memberName: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '500',
+    color: homeColors.text,
+  },
+  role: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: homeColors.secondaryText,
+    flexShrink: 1,
+  },
+  memberActionButton: { backgroundColor: 'transparent', marginRight: -8 },
   memberActionMenu: {
-    backgroundColor: lightColors.surfaceSecondary,
-    borderRadius: radius.md,
-    marginBottom: spacing.md,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    backgroundColor: '#F4F4F5',
+    marginBottom: 12,
   },
-  dangerZone: {
-    gap: spacing.sm,
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginTop: spacing.xxxl,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
+  divider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: homeColors.border,
   },
-  confirmation: { gap: spacing.md, paddingBottom: spacing.md },
-  confirmationActions: { gap: spacing.xs },
+  cardNote: {
+    paddingVertical: 14,
+    fontSize: 14,
+    lineHeight: 21,
+    color: homeColors.secondaryText,
+  },
+  dangerZone: { gap: 7, marginTop: 4 },
+  confirmation: { gap: 12, paddingVertical: 14 },
+  confirmationActions: { gap: 4 },
+  cancel: { backgroundColor: homeColors.controlSurface },
+  error: {
+    paddingVertical: 14,
+    fontSize: 14,
+    lineHeight: 20,
+    color: homeColors.danger,
+  },
+  loading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 18,
+  },
 });

@@ -1,14 +1,8 @@
 import { useEffect } from 'react';
 import { useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
-import { AppText } from '@/components/app-text';
-import { LoadingView } from '@/components/loading-view';
-import { Screen } from '@/components/screen';
-import { spacing } from '@/theme';
-
+import { FamilyNotice } from './family-management-layout';
 import { useCurrentFamily } from './use-current-family';
 
 export default function FamiliesScreen() {
@@ -40,103 +34,78 @@ export default function FamiliesScreen() {
     soleFamilyId,
   ]);
 
-  if (capabilityQuery.isPending || petsQuery.isPending) {
-    return <LoadingView label={t('family.lifecycle.loading')} />;
-  }
-
   if (capabilityQuery.isError || petsQuery.isError) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('family.lifecycle.loadError')}</AppText>
-        <AppButton
-          label={t('common.retry')}
-          onPress={() => {
+      <FamilyNotice
+        icon="cloud-offline-outline"
+        body={t('family.lifecycle.loadError')}
+        primary={{
+          label: t('common.retry'),
+          onPress: () => {
             void capabilityQuery.refetch();
-            void petsQuery.refetch();
-          }}
-          variant="secondary"
-        />
-      </Screen>
+            if (!capabilityQuery.isError) void petsQuery.refetch();
+          },
+        }}
+      />
     );
+  }
+  if (capabilityQuery.isPending || petsQuery.isPending) {
+    return <FamilyNotice body={t('family.lifecycle.loading')} />;
   }
 
   if (backendCapability === 'LEGACY_PET') {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <View style={styles.heading}>
-          <AppText accessibilityRole="header" variant="largeTitle">
-            {t('profile.manageFamilies')}
-          </AppText>
-          <AppText tone="secondary">{t('family.bridge.legacyNotice')}</AppText>
-        </View>
-        <AppButton
-          label={t('profile.myPets')}
-          onPress={() => router.push('/pets')}
-        />
-        <AppButton
-          label={t('family.join.action')}
-          onPress={() => router.push('/join-family')}
-          variant="secondary"
-        />
-      </Screen>
+      <FamilyNotice
+        icon="people-outline"
+        body={t('family.bridge.legacyNotice')}
+        primary={{
+          label: t('profile.myPets'),
+          onPress: () => router.push('/pets'),
+        }}
+        secondary={{
+          label: t('family.join.action'),
+          onPress: () => router.push('/join-family'),
+        }}
+      />
     );
   }
 
   if (
     familiesQuery.isPending ||
-    petsQuery.isPending ||
     (soleFamilyId && familiesQuery.isSuccess && petsQuery.isSuccess)
   ) {
-    return <LoadingView label={t('family.lifecycle.loading')} />;
+    return <FamilyNotice body={t('family.lifecycle.loading')} />;
   }
 
-  if (
-    capabilityQuery.isError ||
-    familiesQuery.isError ||
-    petsQuery.isError ||
-    (familiesQuery.data?.length ?? 0) > 1
-  ) {
+  if (familiesQuery.isError || (familiesQuery.data?.length ?? 0) > 1) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('family.lifecycle.loadError')}</AppText>
-        <AppButton
-          label={t('common.retry')}
-          onPress={() => {
+      <FamilyNotice
+        icon="alert-circle-outline"
+        body={t('family.lifecycle.loadError')}
+        primary={{
+          label: t('common.retry'),
+          onPress: () => {
             void familiesQuery.refetch();
             void petsQuery.refetch();
-          }}
-          variant="secondary"
-        />
-      </Screen>
+          },
+        }}
+      />
     );
   }
 
   return (
-    <Screen contentContainerStyle={styles.content}>
-      <View style={styles.heading}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('family.lifecycle.noFamilies')}
-        </AppText>
-        <AppText tone="secondary">{t('family.single.noFamilyBody')}</AppText>
-      </View>
-      <AppButton
-        label={t('family.create.action')}
-        onPress={() => router.push('/families/new')}
-      />
-      <AppButton
-        label={t('family.join.action')}
-        onPress={() => router.push('/join-family')}
-        variant="secondary"
-      />
-    </Screen>
+    <FamilyNotice
+      icon="people-outline"
+      title={t('family.lifecycle.noFamilies')}
+      body={t('family.single.noFamilyBody')}
+      primary={{
+        label: t('family.create.action'),
+        onPress: () => router.push('/families/new'),
+      }}
+      secondary={{
+        label: t('family.join.action'),
+        onPress: () => router.push('/join-family'),
+      }}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    gap: spacing.lg,
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.xl,
-  },
-  heading: { gap: spacing.sm },
-});

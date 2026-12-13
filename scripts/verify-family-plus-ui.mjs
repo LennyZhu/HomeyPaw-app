@@ -49,7 +49,9 @@ const load = (path, dependencies = {}, globals = {}) => {
   return module.exports;
 };
 const model = load('src/features/billing/family-plus-presentation.ts');
-const preview = load('src/features/billing/family-plus-preview.ts');
+const preview = load('src/features/billing/family-plus-preview.ts', {
+  './family-plus-presentation': model,
+});
 const serverData = load('src/features/billing/family-plus-data.ts', {
   zod: { z },
   './family-plus-presentation': model,
@@ -105,21 +107,82 @@ assert.equal(over.remainingBytes, 0);
 assert.equal(over.overBytes, 180 * 1024 ** 2);
 const freeLimitBytes = 314_572_800;
 const plusLimitBytes = 5_368_709_120;
+assert.equal(model.familyPlanStorageBytes.free, freeLimitBytes);
+assert.equal(model.familyPlanStorageBytes.plus, plusLimitBytes);
+assert.equal(model.familyPlanStorageBytes.transition, 1024 ** 3);
+for (const [scene, limit] of [
+  ['free', freeLimitBytes],
+  ['active', plusLimitBytes],
+  ['transition', 1024 ** 3],
+]) {
+  assert.equal(
+    preview.familyPlusPreviewSnapshot(true, scene).storage.limitBytes,
+    limit,
+  );
+}
+const monthlyProduct = {
+  period: 'monthly',
+  source: 'apple',
+  amount: 32,
+  currencyCode: 'HKD',
+  priceString: 'HK$32.00',
+};
+const annualProduct = {
+  period: 'yearly',
+  source: 'apple',
+  amount: 228,
+  currencyCode: 'HKD',
+  priceString: 'HK$228.00',
+  pricePerMonthString: 'HK$19.00',
+};
+for (const invalid of [
+  [],
+  [annualProduct],
+  [monthlyProduct, monthlyProduct, annualProduct],
+  ...[
+    { source: 'development-reference' },
+    { amount: undefined },
+    { amount: NaN },
+    { amount: 0 },
+    { amount: -1 },
+    { amount: Infinity },
+    { amount: 384 },
+    { amount: 390 },
+    { currencyCode: 'USD' },
+    { currencyCode: undefined },
+    { priceString: '' },
+  ].map((p) => [monthlyProduct, { ...annualProduct, ...p }]),
+])
+  assert.equal(model.yearlyPriceDetail(invalid, 'en'), null);
+const savingDisplay = model.yearlyPriceDetail(
+  [monthlyProduct, annualProduct],
+  'zh-HK',
+);
+assert.equal(savingDisplay.saving, 41);
+assert.equal(savingDisplay.average, 'HK$19.00');
+assert.match(
+  model.yearlyPriceDetail(
+    [monthlyProduct, { ...annualProduct, pricePerMonthString: null }],
+    'en',
+  ).average,
+  /HKD.*19.00/,
+);
+
 for (const locale of ['en', 'zh-HK']) {
   for (const [bytes, expected] of [
-    [0, '0 MB'],
-    [1_000_000, '1 MB'],
-    [12.5 * 1024 ** 2, '13.1 MB'],
-    [freeLimitBytes, '314.6 MB'],
-    [plusLimitBytes, '5.4 GB'],
-    [1024 ** 3, '1.1 GB'],
-    [999_999_999, '1,000 MB'],
-    [1_000_000_000, '1 GB'],
-    [Number.MAX_SAFE_INTEGER, '9,007,199.3 GB'],
+    [0, '0 MiB'],
+    [1_000_000, '1 MiB'],
+    [12.5 * 1024 ** 2, '12.5 MiB'],
+    [freeLimitBytes, '300 MiB'],
+    [plusLimitBytes, '5 GiB'],
+    [1024 ** 3, '1 GiB'],
+    [999_999_999, '953.7 MiB'],
+    [1_000_000_000, '953.7 MiB'],
+    [Number.MAX_SAFE_INTEGER, '8,388,608 GiB'],
   ]) {
     assert.equal(model.formatStorageBytes(bytes, locale), expected);
   }
-  assert.equal(model.formatStorageBytes(over.overBytes, locale), '188.7 MB');
+  assert.equal(model.formatStorageBytes(over.overBytes, locale), '180 MiB');
 }
 const nearLimit = model.storagePresentation(freeLimitBytes - 1, freeLimitBytes);
 assert.equal(nearLimit.remainingBytes, 1);
@@ -310,6 +373,7 @@ const theme = {
   radius: { md: 16, lg: 22 },
 };
 const native = {
+  ScrollView: 'ScrollView',
   View: 'View',
   Pressable: 'Pressable',
   ActivityIndicator: 'ActivityIndicator',
@@ -330,6 +394,15 @@ const shared = {
   'react-i18next': { useTranslation: translate },
   '@/components/app-text': { AppText: 'AppText' },
   '@/theme': theme,
+  '@/features/family/family-member-limit': load(
+    'src/features/family/family-member-limit.ts',
+    { zod: { z } },
+  ),
+  '@expo/vector-icons/MaterialCommunityIcons': {
+    __esModule: true,
+    default: 'Icon',
+  },
+  '@/theme/home-and-tabs': load('src/theme/home-and-tabs.ts'),
 };
 const storage = load(
   'src/features/billing/components/family-storage-summary.tsx',
@@ -338,6 +411,7 @@ const storage = load(
 let slots = [],
   cursor = 0,
   wide = false,
+  phoneWidth = 390,
   fontScale = 1,
   familyCalls = 0,
   refetches = 0;
@@ -428,7 +502,11 @@ const screenDeps = {
   '@/components/icon-button': { IconButton: 'IconButton' },
   '@/components/screen': { Screen: 'Screen' },
   '@/components/content-container': {
-    useContentLayout: () => ({ isWide: wide, fontScale }),
+    useContentLayout: () => ({
+      isWide: wide,
+      fontScale,
+      width: wide ? 820 : phoneWidth,
+    }),
   },
   '@/components/feedback-provider': {
     useFeedback: () => ({ showFeedback: (message) => feedback.push(message) }),
@@ -489,14 +567,24 @@ const text = (node) =>
         : String(node);
 const buttons = (tree) =>
   nodes(tree).filter((node) => ['AppButton', 'Pressable'].includes(node.type));
-const label = (node) => node.props.label ?? text(node);
+const label = (node) => node.props.label ?? text(node).trim();
 
-// Actual storage summary JSX: decimal figures, unchanged byte-based progress,
+// Actual storage summary JSX: binary units, unchanged byte-based progress,
 // retained historical media, and wrapping constraints for small screens.
 for (const locale of ['en', 'zh-HK']) {
   await translator.changeLanguage(locale);
-  assert.equal(locales[locale].translation.familyPlus.free.space, '300 MB');
-  assert.equal(locales[locale].translation.familyPlus.plus.space, '5 GB');
+  assert.equal(
+    translator.t('familyPlus.free.space', {
+      capacity: model.formatStorageBytes(freeLimitBytes, locale),
+    }),
+    '300 MiB',
+  );
+  assert.equal(
+    translator.t('familyPlus.plus.space', {
+      capacity: model.formatStorageBytes(plusLimitBytes, locale),
+    }),
+    '5 GiB',
+  );
   assert.doesNotMatch(JSON.stringify(locales[locale]), /\b(?:MiB|GiB)\b/);
   for (const [usedBytes, limitBytes] of [
     [0, freeLimitBytes],
@@ -554,7 +642,7 @@ for (const locale of ['en', 'zh-HK']) {
   }
 }
 console.log(
-  'PASS: decimal MB/GB boundaries and bilingual storage JSX; nominal 300 MB / 5 GB; exact byte quotas/progress retained; historical overage and long-number wrapping constraints. Static render only.',
+  'PASS: binary MiB/GiB boundaries and bilingual storage JSX; 300 MiB / 5 GiB; exact byte quotas/progress retained; historical overage and long-number wrapping constraints. Static render only.',
 );
 
 const mount = (props = {}) => {
@@ -638,7 +726,7 @@ for (const lang of ['zh-HK', 'en']) {
       assert.ok(headings.includes(t(`familyPlus.benefits.${expectedTitle}`)));
       if (expectedTitle !== 'title')
         assert.ok(!headings.includes(t('familyPlus.benefits.title')));
-      for (const benefit of ['space', 'video', 'sharing'])
+      for (const benefit of ['video', 'sharing'])
         assert.ok(text(tree).includes(t(`familyPlus.benefits.${benefit}`)));
       if (['revoked', 'unavailable'].includes(status)) {
         assert.equal(snapshot.plusAccess.validUntil, null);
@@ -740,6 +828,79 @@ for (const lang of ['zh-HK', 'en']) {
       );
     }
   }
+  for (const [width, scale, stacked] of [
+    [320, 1, true],
+    [390, 1.6, true],
+    [390, 1, false],
+  ]) {
+    phoneWidth = width;
+    fontScale = scale;
+    const responsive = mount();
+    const comparison = () =>
+      buttons(responsive.tree).find(
+        (n) => n.props.accessibilityLabel === t('familyPlus.compareTitle'),
+      );
+    assert.equal(comparison().props.accessibilityState.expanded, false);
+    assert.ok(!text(responsive.tree).includes(t('familyPlus.coreFree')));
+    responsive.click(t('familyPlus.compareTitle'));
+    assert.equal(comparison().props.accessibilityState.expanded, true);
+    const { tree } = responsive;
+    assert.equal(tree.props.modal, true);
+    assert.equal(tree.props.style.backgroundColor, '#F6F5F3');
+    const scroll = nodes(tree).find((node) => node.type === 'ScrollView');
+    assert.ok(scroll);
+    assert.ok(!nodes(scroll).some((node) => node.type === 'IconButton'));
+    assert.ok(
+      nodes(tree).some(
+        (node) =>
+          node.type === 'IconButton' && node.props.icon === 'chevron-back',
+      ),
+    );
+    assert.ok(
+      nodes(scroll).some(
+        (n) =>
+          n.props.accessibilityLabel ===
+          t('familyPlus.benefits.space', { capacity: '5 GiB' }),
+      ),
+    );
+    assert.ok(
+      nodes(scroll).some(
+        (n) =>
+          n.props.accessibilityLabel ===
+          t('familyPlus.benefits.members', { limit: 10 }),
+      ),
+    );
+    assert.ok(
+      text(scroll).includes(t('familyPlus.heroMembers', { limit: 10 })),
+    );
+    assert.ok(text(scroll).includes(t('familyPlus.benefits.sharing')));
+    assert.ok(!text(scroll).includes('37%'));
+    assert.ok(text(scroll).includes(t('familyPlus.referencePrices')));
+    const lines = nodes(scroll)
+      .filter((node) => node.type === 'AppText')
+      .map((node) => text(node).replace(/\s+/g, ' ').trim());
+    for (const feature of ['space', 'members', 'video', 'care']) {
+      const index = lines.lastIndexOf(t('familyPlus.features.' + feature));
+      assert.ok(index >= 0);
+      assert.equal(
+        lines[index + 1],
+        (stacked ? 'Free · ' : '') +
+          t('familyPlus.free.' + feature, { capacity: '300 MiB', limit: 2 }),
+      );
+      assert.equal(
+        lines[index + 2],
+        (stacked ? 'Family Plus · ' : '') +
+          t('familyPlus.plus.' + feature, { capacity: '5 GiB', limit: 10 }),
+      );
+    }
+    responsive.click(t('familyPlus.compareTitle'));
+    assert.equal(comparison().props.accessibilityState.expanded, false);
+    assert.ok(!text(responsive.tree).includes(t('familyPlus.coreFree')));
+    assert.ok(
+      text(responsive.tree).includes(t('familyPlus.purchase.storeNotice')),
+    );
+    assert.ok(text(responsive.tree).includes(t('familyPlus.charge.yearly')));
+  }
   const view = mount();
   const ordered = nodes(view.tree);
   const textPosition = (value) =>
@@ -747,8 +908,9 @@ for (const lang of ['zh-HK', 'en']) {
       (node) => node.type === 'AppText' && text(node) === value,
     );
   assert.ok(
-    textPosition(t('familyPlus.headline')) <
-      textPosition(t('familyPlus.previewSummary')),
+    textPosition(t('familyPlus.previewSummary')) >= 0 &&
+      textPosition(t('familyPlus.previewSummary')) <
+        textPosition(t('familyPlus.headline')),
   );
   assert.ok(
     textPosition(t('familyPlus.previewSummary')) <
@@ -758,7 +920,7 @@ for (const lang of ['zh-HK', 'en']) {
   const notice = ordered.find(
     (node) =>
       node.type === 'View' &&
-      node.props.style?.backgroundColor === 'surfaceSecondary' &&
+      node.props.style?.backgroundColor === '#F0F0EE' &&
       text(node).includes(t('familyPlus.previewSummary')),
   );
   assert.equal(notice.props.style.paddingVertical, 4);
@@ -768,14 +930,15 @@ for (const lang of ['zh-HK', 'en']) {
     (node) => label(node) === t('familyPlus.showScenes'),
   );
   assert.equal(scenarioTrigger.props.style.minHeight, 44);
-  const benefits = ['space', 'video', 'sharing'].map((key) =>
+  const benefits = ['video', 'sharing'].map((key) =>
     textPosition(t(`familyPlus.benefits.${key}`)),
   );
   const choosePosition = textPosition(t('familyPlus.choosePlan'));
   assert.ok(
     benefits.every(
       (position) =>
-        position > textPosition(t('familyPlus.storage.title')) &&
+        position > textPosition(t('familyPlus.headline')) &&
+        position < textPosition(t('familyPlus.status.free')) &&
         position < choosePosition,
     ),
   );
@@ -786,9 +949,14 @@ for (const lang of ['zh-HK', 'en']) {
     choosePosition < purchasePosition &&
       purchasePosition < textPosition(t('familyPlus.compareTitle')),
   );
-  const legal = ['video', 'subscription', 'payer', 'links'].map((key) =>
-    textPosition(t(`familyPlus.legal.${key}`)),
-  );
+  const legal = [
+    'legal.video',
+    'videoLimits',
+    'membersIncludeOwner',
+    'legal.subscription',
+    'purchase.storeNotice',
+    'payer',
+  ].map((key) => textPosition(t(`familyPlus.${key}`)));
   assert.ok(
     legal.every(
       (position, index) =>
@@ -1131,10 +1299,31 @@ const settingsContext = {
 };
 const noopMutation = () => ({ isPending: false });
 const longName = 'A very long synthetic Family name 家庭名稱'.repeat(4);
+const managedPets = [];
+const managedMembers = [];
+const managementLayout = load(
+  'src/features/family/family-management-layout.tsx',
+  {
+    ...profileDeps,
+    'react-native': {
+      ...profileDeps['react-native'],
+      ScrollView: 'ScrollView',
+    },
+    'react-native-safe-area-context': {
+      useSafeAreaInsets: () => ({ bottom: 34 }),
+    },
+    '@/components/icon-button': { IconButton: 'IconButton' },
+  },
+  globals,
+);
 const settingsModule = load(
   'src/features/family/family-settings-screen.tsx',
   {
     ...shared,
+    './family-management-layout': managementLayout,
+    '@/theme/home-and-tabs': profileDeps['@/theme/home-and-tabs'],
+    '@/features/pets/components/pet-avatar': { PetAvatar: 'PetAvatar' },
+    '@/features/pets/pet-display': { getPetSummaryLabel: (pet) => pet.species },
     react: {
       ...screenDeps.react,
       useEffect: () => undefined,
@@ -1174,9 +1363,12 @@ const settingsModule = load(
     },
     './family-queries': {
       deleteFamily: async () => undefined,
-      useFamilyMemberSummaries: () => ({ data: [], refetch: () => undefined }),
+      useFamilyMemberSummaries: () => ({
+        data: managedMembers,
+        refetch: () => undefined,
+      }),
       useFamilyPets: () => ({
-        data: [],
+        data: managedPets,
         isSuccess: true,
         refetch: () => undefined,
       }),
@@ -1268,6 +1460,58 @@ for (const lang of ['zh-HK', 'en']) {
     profileDeps,
     globals,
   );
+  const rows = (page) =>
+    nodes(page).filter((node) => node.type === 'SettingsRow');
+  const findRow = (page, key) =>
+    rows(page).find((node) => node.props.label === t(key));
+  const empty = renderPage(settingsModule.default);
+  assert.ok(text(empty).includes(t('family.lifecycle.zeroPets')));
+  assert.ok(!findRow(empty, 'family.lifecycle.manageInvites'));
+  managedPets.push({
+    id: 'pet-1',
+    name: 'Mochi',
+    avatar_path: 'pet.jpg',
+    species: 'dog',
+  });
+  managedMembers.push(
+    { userId: 'other-member', displayName: 'Sam', role: 'member' },
+    { userId: 'other-viewer', displayName: 'Lee', role: 'viewer' },
+  );
+  for (const role of ['owner', 'member', 'viewer']) {
+    settingsContext.families[0].membership.role = role;
+    const page = renderPage(settingsModule.default);
+    const pet = rows(page).find((node) => node.props.label === 'Mochi');
+    assert.equal(pet.props.leading.props.avatarPath, 'pet.jpg');
+    pet.props.onPress();
+    assert.equal(navigated.at(-1), '/pets/pet-1');
+    for (const key of [
+      'family.lifecycle.manageInvites',
+      'pets.list.addPet',
+      'family.lifecycle.deleteAction',
+    ]) {
+      assert.equal(Boolean(findRow(page, key)), role === 'owner');
+    }
+    assert.equal(
+      Boolean(findRow(page, 'family.lifecycle.leaveAction')),
+      role !== 'owner',
+    );
+    const actions = nodes(page).filter(
+      (node) => node.props.icon === 'ellipsis-horizontal',
+    );
+    assert.equal(actions.length, role === 'owner' ? 2 : 0);
+    for (const [index, action] of actions.entries()) {
+      action.props.onPress();
+      cursor = 0;
+      const expanded = render(settingsModule.default());
+      assert.equal(
+        Boolean(findRow(expanded, 'family.lifecycle.transferAction')),
+        index === 0,
+      );
+      assert.ok(findRow(expanded, 'family.members.remove'));
+    }
+  }
+  managedPets.length = managedMembers.length = 0;
+  settingsContext.families[0].membership.role = 'owner';
   for (const scene of [
     'active',
     'free',
@@ -1513,7 +1757,9 @@ assert.equal(
   preview.familyPlusPreviewMemory.getSnapshot().generation,
   beforePetSwitch,
 );
-const restartedPreview = load('src/features/billing/family-plus-preview.ts');
+const restartedPreview = load('src/features/billing/family-plus-preview.ts', {
+  './family-plus-presentation': model,
+});
 const restartedDisplay = load(
   'src/features/billing/use-family-plus-preview.tsx',
   {
@@ -1747,7 +1993,7 @@ for (const path of sourcePaths) {
 }
 assert.match(
   read('src/features/billing/family-plus-screen.tsx'),
-  /<Screen scroll modal/u,
+  /<Screen modal[^>]*>[\s\S]*?<ScrollView contentContainerStyle=\{styles.content\}>/u,
 );
 assert.doesNotMatch(
   read('src/features/billing/family-plus-screen.tsx'),
@@ -1799,10 +2045,8 @@ const connected = {
   busy: false,
   message: null,
   productsLoading: false,
-  prices: [
-    { period: 'monthly', priceString: 'HK$32.00', source: 'apple' },
-    { period: 'yearly', priceString: 'HK$228.00', source: 'apple' },
-  ],
+  productsStatus: 'success',
+  prices: [monthlyProduct, annualProduct],
   action: (action, period) => {
     purchaseActions.push({ action, period });
   },
@@ -1814,6 +2058,80 @@ const freeServer = {
   prices: [],
   quotaEnabled: false,
 };
+// Live limits override only their own tier. The hero advertises Plus even
+// when the current family is Free or its subscription cannot be verified.
+for (const [status, limit, expected] of [
+  ['free', 301 * 1024 ** 2, '301 MiB'],
+  ['active', 6 * 1024 ** 3, '6 GiB'],
+  ['unavailable', null, null],
+]) {
+  const livePage = mount({
+    mode: 'server',
+    serverRole: 'owner',
+    billing: connected,
+    serverSnapshot: {
+      ...freeServer,
+      status,
+      plusAccess:
+        status === 'active'
+          ? {
+              source: 'server-verified',
+              givesAccess: true,
+              validUntil: '2099-01-01T00:00:00Z',
+            }
+          : null,
+      storage: limit ? { usedBytes: 0, limitBytes: limit } : null,
+    },
+  });
+  livePage.click(translator.t('familyPlus.compareTitle'));
+  const { tree } = livePage;
+  if (status === 'active') {
+    assert.ok(text(tree).includes(translator.t('familyPlus.renewal')));
+    assert.ok(
+      !text(tree).includes(translator.t('familyPlus.purchase.blocked')),
+    );
+    assert.ok(
+      text(tree).indexOf(translator.t('familyPlus.purchase.manage')) >= 0,
+    );
+    assert.ok(
+      text(tree).indexOf(translator.t('familyPlus.purchase.manage')) <
+        text(tree).indexOf(translator.t('familyPlus.benefits.title')),
+    );
+  }
+  const all = nodes(tree);
+  const hero = all.find((n) => n.props.style?.backgroundColor === '#353432');
+  assert.ok(text(hero).includes(status === 'active' ? '6 GiB' : '5 GiB'));
+  assert.equal(
+    buttons(tree).filter((n) => n.props.accessibilityRole === 'radio').length,
+    status === 'free' ? 2 : 0,
+  );
+  assert.ok(text(tree).includes(translator.t('familyPlus.status.' + status)));
+  if (expected) {
+    const prefix =
+      fontScale > 1.2
+        ? status === 'active'
+          ? 'Family Plus · '
+          : 'Free · '
+        : '';
+    assert.ok(text(tree).includes('0 MiB / ' + expected));
+    assert.ok(
+      text(tree).includes(
+        translator.t('familyPlus.storage.remaining', { amount: expected }),
+      ),
+    );
+    assert.ok(
+      all.some(
+        (n) =>
+          n.type === 'AppText' &&
+          text(n).replace(/\s+/g, ' ').trim() === prefix + expected &&
+          !nodes(hero).includes(n),
+      ),
+    );
+  } else {
+    assert.ok(text(tree).includes(translator.t('familyPlus.storage.noData')));
+    assert.ok(!all.some((n) => n.props.accessibilityRole === 'progressbar'));
+  }
+}
 let connectedView = mount({
   mode: 'server',
   serverSnapshot: freeServer,
@@ -1821,6 +2139,26 @@ let connectedView = mount({
   billing: connected,
 });
 assert.ok(text(connectedView.tree).includes('Apple Sandbox testing'));
+assert.ok(
+  text(connectedView.tree).includes(
+    translator.t('familyPlus.yearlySaving', { percent: 41 }),
+  ),
+);
+assert.ok(
+  text(connectedView.tree).includes(
+    translator.t('familyPlus.monthlyAverage', { price: 'HK$19.00' }),
+  ),
+);
+const annualCard = buttons(connectedView.tree).find(
+  (n) =>
+    n.props.accessibilityRole === 'radio' && n.props.accessibilityState.checked,
+);
+assert.ok(
+  text(annualCard).includes('HK$228.00') &&
+    text(annualCard).indexOf('HK$228.00') <
+      text(annualCard).indexOf('HK$19.00'),
+);
+
 assert.ok(
   !text(connectedView.tree).includes(translator.t('familyPlus.previewSummary')),
 );
@@ -1901,6 +2239,17 @@ for (const lang of ['zh-HK', 'en']) {
         action: (action) => actions.push(action),
       },
     });
+    assert.ok(
+      !buttons(active.tree).some(
+        (b) => label(b) === t('familyPlus.purchase.reload'),
+      ),
+    );
+    assert.ok(
+      buttons(active.tree).some(
+        (b) => label(b) === t('familyPlus.purchase.refresh'),
+      ),
+    );
+    assert.ok(!text(active.tree).includes(t('familyPlus.purchase.blocked')));
     assert.ok(!text(active.tree).includes(t('familyPlus.restore')));
     assert.ok(!text(active.tree).includes(t('familyPlus.manage')));
     for (const action of ['restore', 'manage']) {
@@ -1936,6 +2285,16 @@ for (const lang of ['en', 'zh-HK']) {
       const actions = [];
       const prices = connected.prices.map((p) => ({
         ...p,
+        currencyCode: dimensions.scale > 1 ? 'CHF' : 'EUR',
+        amount:
+          dimensions.scale > 1
+            ? p.period === 'monthly'
+              ? 1234567.89
+              : 12345678.9
+            : p.period === 'monthly'
+              ? 4.99
+              : 39.99,
+        pricePerMonthString: null,
         priceString:
           dimensions.scale > 1
             ? p.period === 'monthly'
@@ -1961,6 +2320,17 @@ for (const lang of ['en', 'zh-HK']) {
         (n) => n.type === 'Pressable' && n.props.accessibilityRole === 'radio',
       );
       assert.equal(cards.length, 2);
+      const selected = cards.filter(
+        (card) => card.props.accessibilityState.checked,
+      );
+      assert.equal(selected.length, 1);
+      assert.ok(
+        text(selected[0]).includes(translator.t('familyPlus.period.' + period)),
+      );
+      assert.equal(
+        Object.assign({}, ...selected[0].props.style).borderColor,
+        '#222222',
+      );
       const prominent = cards.map((card) =>
         nodes(card).find(
           (n) => n.type === 'AppText' && n.props.variant === 'title3',
@@ -1983,6 +2353,21 @@ for (const lang of ['en', 'zh-HK']) {
           translator.t(`familyPlus.purchase.subscribe.${period}`, { price }),
       );
       assert.ok(buy);
+      const notice = translator.t(`familyPlus.charge.${period}`);
+      assert.equal(text(tree).split(notice).length, 2);
+      assert.ok(
+        nodes(tree).findIndex((n) => text(n) === notice) <
+          nodes(tree).indexOf(buy),
+      );
+      assert.ok(
+        !text(tree).includes(
+          translator.t(
+            period === 'yearly'
+              ? 'familyPlus.charge.monthly'
+              : 'familyPlus.charge.yearly',
+          ),
+        ),
+      );
       assert.equal(buy.props.variant, 'primary');
       buy.props.onPress();
       assert.deepEqual(actions, ['purchase']);

@@ -1,9 +1,11 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 
+import { homeColors } from '@/theme/home-and-tabs';
 import { AppText } from '@/components/app-text';
 import { lightColors, radius, spacing, typography } from '@/theme';
 
 type PetDateFieldProps = {
+  compact?: boolean;
   label: string;
   onChange: (value: string) => void;
   value: string;
@@ -11,22 +13,30 @@ type PetDateFieldProps = {
 };
 
 export function PetDateField({
+  compact = false,
   label,
   onChange,
   value,
   error,
 }: PetDateFieldProps) {
   return (
-    <View style={styles.field}>
-      <AppText variant="subheadline">{label}</AppText>
+    <View style={compact ? styles.compact : styles.field}>
+      <AppText style={compact && styles.label} variant="subheadline">
+        {label}
+      </AppText>
       <TextInput
         accessibilityLabel={label}
         autoCapitalize="none"
         autoCorrect={false}
         onChangeText={onChange}
         placeholder="YYYY-MM-DD"
-        placeholderTextColor={lightColors.textTertiary}
-        style={[styles.input, error && styles.inputError]}
+        placeholderTextColor={
+          compact ? homeColors.secondaryText : lightColors.textTertiary
+        }
+        style={[
+          compact ? styles.compactInput : styles.input,
+          error && styles.inputError,
+        ]}
         value={value}
       />
       {error ? (
@@ -39,6 +49,9 @@ export function PetDateField({
 }
 
 const styles = StyleSheet.create({
+  compact: { paddingVertical: 6 },
+  label: { color: homeColors.controlSecondaryText },
+  compactInput: { minHeight: 44, fontSize: 16, color: homeColors.text },
   field: {
     gap: spacing.sm,
   },

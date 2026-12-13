@@ -50,7 +50,11 @@ const sandbox = 'yhxxsawcaffxonpconaq',
   production = 'tknaobmlwmodsqtpqwkr';
 const vars = { __DEV__: true, process: { env: {} } };
 const config = load('src/lib/supabase/environment.ts', {}, vars);
-const preview = load('src/features/billing/family-plus-preview.ts');
+const preview = load('src/features/billing/family-plus-preview.ts', {
+  './family-plus-presentation': load(
+    'src/features/billing/family-plus-presentation.ts',
+  ),
+});
 const input = {
   development: true,
   target: 'sandbox',

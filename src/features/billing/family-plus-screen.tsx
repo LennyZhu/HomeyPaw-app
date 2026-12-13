@@ -1,10 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -17,8 +19,12 @@ import { useFeedback } from '@/components/feedback-provider';
 import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
+import {
+  freeFamilyMemberLimit,
+  plusFamilyMemberLimit,
+} from '@/features/family/family-member-limit';
 import { useCurrentFamily } from '@/features/family/use-current-family';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 import { FamilyStorageSummary } from './components/family-storage-summary';
 import { FamilyPlusBadge } from './components/family-plus-badge';
 import { useFamilyPlus } from './use-family-plus';
@@ -35,6 +41,9 @@ import {
 import {
   canSelectFamilyPlusPlan,
   familyPlusPrice,
+  familyPlanStorageBytes,
+  formatStorageBytes,
+  yearlyPriceDetail,
   familyPlusIdentity,
   familyPlusTransition,
   familyPlusBenefitsTitle,
@@ -128,7 +137,7 @@ export function FamilyPlusPreview({
   billingContext?: { userId: string | null; familyId: string | null };
   isolatedTest?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const { showFeedback } = useFeedback();
   // This component is keyed by real user/Family/canonical role by its parent.
@@ -148,7 +157,9 @@ export function FamilyPlusPreview({
   const [role, setRole] = useState(initialRole);
   const [period, setPeriod] = useState<FamilyPlusPeriod>('yearly');
   const [toolsOpen, setToolsOpen] = useState(false);
-  const { fontScale } = useContentLayout();
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const { fontScale, width } = useContentLayout();
+  const stackedComparison = fontScale > 1.2 || width < 375;
   const familyReady =
     hasFamily && initialRole !== null && !familyLoading && !familyError;
   const previewRole = initialRole === 'owner' ? role : initialRole;
@@ -168,6 +179,42 @@ export function FamilyPlusPreview({
           prices: billing?.prices ?? [],
         }
       : familyPlusPreviewSnapshot(__DEV__, effectiveScene);
+  const locale = i18n.resolvedLanguage ?? 'zh-HK';
+  // Only use a live limit for the corresponding tier. A transition quota
+  // or unknown membership must not redefine either advertised plan.
+  const current = familyPlusIdentity(snapshot, mode === 'preview' && __DEV__);
+  const detailsRole = familyReady
+    ? mode === 'server'
+      ? (serverRole ?? null)
+      : previewRole
+    : null;
+  const showsCharge =
+    !['loading', 'empty', 'error', 'offline'].includes(effectiveScene) &&
+    (mode === 'preview' || Boolean(billing)) &&
+    canSelectFamilyPlusPlan(detailsRole, current.status) &&
+    Boolean(familyPlusPrice(snapshot.prices, period));
+  const liveLimit =
+    snapshot.source === 'server' ? snapshot.storage?.limitBytes : undefined;
+  const planInfo = {
+    free: {
+      limit: freeFamilyMemberLimit,
+      capacity: formatStorageBytes(
+        current.status === 'free' && liveLimit
+          ? liveLimit
+          : familyPlanStorageBytes.free,
+        locale,
+      ),
+    },
+    plus: {
+      limit: plusFamilyMemberLimit,
+      capacity: formatStorageBytes(
+        current.showBadge && liveLimit
+          ? liveLimit
+          : familyPlanStorageBytes.plus,
+        locale,
+      ),
+    },
+  };
   const onAction = (action: FamilyPlusAction) => {
     if (mode === 'server' && billing) {
       void billing.action(action, period);
@@ -188,253 +235,286 @@ export function FamilyPlusPreview({
   };
 
   return (
-    <Screen scroll modal contentContainerStyle={styles.content}>
-      <View style={styles.intro}>
-        <View style={styles.header}>
-          <IconButton
-            icon="chevron-back"
-            accessibilityLabel={t('common.back')}
-            onPress={() => router.back()}
-          />
-          <AppText
-            accessibilityRole="header"
-            variant="title1"
-            style={styles.grow}
-          >
-            Family Plus
-          </AppText>
-        </View>
-        <AppText tone="secondary">{t('familyPlus.headline')}</AppText>
+    <Screen modal style={styles.screen} contentContainerStyle={styles.frame}>
+      <View style={styles.header}>
+        <IconButton
+          icon="chevron-back"
+          size={26}
+          color={homeColors.text}
+          style={styles.back}
+          accessibilityLabel={t('common.back')}
+          onPress={() => router.back()}
+        />
+        <AppText accessibilityRole="header" style={styles.title}>
+          Family Plus
+        </AppText>
+        <View style={styles.spacer} />
       </View>
-
-      {isolatedTest || isFamilyPlusSandbox() ? (
-        <View style={styles.previewNotice}>
-          <AppText tone="secondary" variant="footnote">
-            {t('familyPlus.purchase.sandboxNotice')}
-          </AppText>
-        </View>
-      ) : isFamilyPlusRelease() ? null : (
-        <View style={styles.previewNotice}>
-          <View
-            style={[
-              styles.previewSummary,
-              fontScale > 1.3 && styles.stackedSummary,
-            ]}
-          >
-            <AppText
-              tone="secondary"
-              variant="footnote"
-              style={fontScale > 1.3 ? undefined : styles.grow}
-            >
-              {t(
-                mode === 'preview'
-                  ? 'familyPlus.previewSummary'
-                  : 'familyPlus.localReadOnly',
-              )}
+      <ScrollView contentContainerStyle={styles.content}>
+        {isolatedTest || isFamilyPlusSandbox() ? (
+          <View style={styles.previewNotice}>
+            <AppText style={styles.caption} variant="footnote">
+              {t('familyPlus.purchase.sandboxNotice')}
             </AppText>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: toolsOpen }}
-              onPress={() => setToolsOpen(!toolsOpen)}
-              style={styles.textAction}
-            >
-              <AppText tone="primary" variant="footnote" style={styles.link}>
-                {t(
-                  toolsOpen ? 'familyPlus.hideScenes' : 'familyPlus.showScenes',
-                )}
-              </AppText>
-            </Pressable>
           </View>
-          {toolsOpen ? (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                onPress={onServerMode}
-                style={styles.textAction}
+        ) : isFamilyPlusRelease() ? null : (
+          <View style={styles.previewNotice}>
+            <View
+              style={[
+                styles.previewSummary,
+                fontScale > 1.3 && styles.stackedSummary,
+              ]}
+            >
+              <AppText
+                tone="secondary"
+                variant="footnote"
+                style={[styles.caption, fontScale <= 1.3 && styles.grow]}
               >
-                <AppText
-                  tone="secondary"
-                  variant="footnote"
-                  style={styles.link}
-                >
-                  {t('familyPlus.readLocal')}
-                </AppText>
-              </Pressable>
-              <AppText tone="secondary" variant="footnote">
                 {t(
                   mode === 'preview'
-                    ? 'familyPlus.previewNotice'
-                    : 'familyPlus.localReadInfo',
+                    ? 'familyPlus.previewSummary'
+                    : 'familyPlus.localReadOnly',
                 )}
               </AppText>
-              <View style={styles.options}>
-                {familyPlusPreviewScenes.map((item) => (
-                  <PreviewOption
-                    key={item}
-                    selected={scene === item}
-                    label={t(`familyPlus.scenes.${item}`)}
-                    onPress={() => onSceneChange(item)}
-                  />
-                ))}
-              </View>
-              {mode === 'preview' && initialRole === 'owner' && familyReady ? (
-                <>
-                  <AppText tone="secondary" variant="footnote">
-                    {t('familyPlus.rolePreview')}
-                  </AppText>
-                  <View style={styles.options}>
-                    {(['owner', 'member', 'viewer'] as const).map((item) => (
-                      <PreviewOption
-                        key={item}
-                        selected={role === item}
-                        label={t(`family.roles.${item}`)}
-                        onPress={() => setRole(item)}
-                      />
-                    ))}
-                  </View>
-                </>
-              ) : null}
-            </>
-          ) : null}
-        </View>
-      )}
-
-      {effectiveScene === 'loading' ? (
-        <View accessibilityRole="progressbar" style={styles.stateNotice}>
-          <ActivityIndicator color={lightColors.primary} />
-          <AppText tone="secondary">{t('familyPlus.loading')}</AppText>
-        </View>
-      ) : ['empty', 'error', 'offline'].includes(effectiveScene) ? (
-        <View accessibilityLiveRegion="polite" style={styles.stateNotice}>
-          <AppText variant="headline">
-            {t(`familyPlus.scenes.${effectiveScene}`)}
-          </AppText>
-          <AppText tone="secondary">
-            {t(
-              mode === 'server' && effectiveScene === 'error'
-                ? billing
-                  ? 'familyPlus.purchase.summaryUnavailable'
-                  : 'familyPlus.localNotReady'
-                : `familyPlus.dataState.${effectiveScene}`,
-            )}
-          </AppText>
-          {effectiveScene !== 'empty' ? (
-            <AppButton
-              variant="secondary"
-              label={t('familyPlus.retry')}
-              onPress={() => {
-                if (familyError) retryFamily();
-                else if (mode === 'server') onServerRetry?.();
-                else onSceneChange('unavailable');
-              }}
-            />
-          ) : null}
-        </View>
-      ) : (
-        <FamilyPlusDetails
-          snapshot={snapshot}
-          role={
-            familyReady
-              ? mode === 'server'
-                ? (serverRole ?? null)
-                : previewRole
-              : null
-          }
-          previewActions={mode === 'preview'}
-          period={period}
-          onSelectPeriod={setPeriod}
-          onAction={onAction}
-          billing={billing}
-        />
-      )}
-
-      <View style={styles.section}>
-        <AppText accessibilityRole="header" variant="title3">
-          {t('familyPlus.compareTitle')}
-        </AppText>
-        <View style={styles.comparisonRow}>
-          <View style={styles.featureColumn} />
-          <AppText style={styles.planColumn} variant="headline">
-            Free
-          </AppText>
-          <AppText style={styles.planColumn} variant="headline">
-            Family Plus
-          </AppText>
-        </View>
-        {(['space', 'members', 'video', 'care'] as const).map((feature) => (
-          <View key={feature} style={styles.comparisonRow}>
-            <AppText variant="subheadline" style={styles.featureColumn}>
-              {t(`familyPlus.features.${feature}`)}
-            </AppText>
-            <AppText
-              tone="secondary"
-              variant="subheadline"
-              style={styles.planColumn}
-            >
-              {t(`familyPlus.free.${feature}`)}
-            </AppText>
-            <AppText variant="subheadline" style={styles.planColumn}>
-              {t(`familyPlus.plus.${feature}`)}
-            </AppText>
-          </View>
-        ))}
-        <AppText tone="secondary" variant="footnote">
-          {t('familyPlus.coreFree')}
-        </AppText>
-      </View>
-
-      <View style={styles.legal}>
-        <View style={styles.legalGroup}>
-          <AppText accessibilityRole="header" variant="subheadline">
-            {t('familyPlus.legal.video')}
-          </AppText>
-          <AppText tone="secondary" variant="footnote">
-            {t('familyPlus.videoLimits')}
-          </AppText>
-          <AppText tone="secondary" variant="footnote">
-            {t('familyPlus.storage.videoCounting')}
-          </AppText>
-        </View>
-        <View style={styles.legalGroup}>
-          <AppText accessibilityRole="header" variant="subheadline">
-            {t('familyPlus.legal.subscription')}
-          </AppText>
-          <AppText tone="secondary" variant="footnote">
-            {t('familyPlus.renewal')}
-          </AppText>
-        </View>
-        <View style={styles.legalGroup}>
-          <AppText accessibilityRole="header" variant="subheadline">
-            {t('familyPlus.legal.payer')}
-          </AppText>
-          <AppText tone="secondary" variant="footnote">
-            {t('familyPlus.payer')}
-          </AppText>
-        </View>
-        <View style={styles.legalGroup}>
-          <AppText accessibilityRole="header" variant="subheadline">
-            {t('familyPlus.legal.links')}
-          </AppText>
-          <View style={styles.options}>
-            {(['terms', 'privacy'] as const).map((kind) => (
               <Pressable
-                key={kind}
-                accessibilityRole="link"
-                onPress={() => openLegal(kind)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: toolsOpen }}
+                onPress={() => setToolsOpen(!toolsOpen)}
                 style={styles.textAction}
               >
-                <AppText
-                  tone="secondary"
-                  variant="footnote"
-                  style={styles.link}
-                >
-                  {t(`about.${kind}`)}
+                <AppText tone="primary" variant="footnote" style={styles.link}>
+                  {t(
+                    toolsOpen
+                      ? 'familyPlus.hideScenes'
+                      : 'familyPlus.showScenes',
+                  )}
                 </AppText>
               </Pressable>
-            ))}
+            </View>
+            {toolsOpen ? (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onServerMode}
+                  style={styles.textAction}
+                >
+                  <AppText
+                    tone="secondary"
+                    variant="footnote"
+                    style={styles.link}
+                  >
+                    {t('familyPlus.readLocal')}
+                  </AppText>
+                </Pressable>
+                <AppText style={styles.caption} variant="footnote">
+                  {t(
+                    mode === 'preview'
+                      ? 'familyPlus.previewNotice'
+                      : 'familyPlus.localReadInfo',
+                  )}
+                </AppText>
+                <View style={styles.options}>
+                  {familyPlusPreviewScenes.map((item) => (
+                    <PreviewOption
+                      key={item}
+                      selected={scene === item}
+                      label={t(`familyPlus.scenes.${item}`)}
+                      onPress={() => onSceneChange(item)}
+                    />
+                  ))}
+                </View>
+                {mode === 'preview' &&
+                initialRole === 'owner' &&
+                familyReady ? (
+                  <>
+                    <AppText style={styles.caption} variant="footnote">
+                      {t('familyPlus.rolePreview')}
+                    </AppText>
+                    <View style={styles.options}>
+                      {(['owner', 'member', 'viewer'] as const).map((item) => (
+                        <PreviewOption
+                          key={item}
+                          selected={role === item}
+                          label={t(`family.roles.${item}`)}
+                          onPress={() => setRole(item)}
+                        />
+                      ))}
+                    </View>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+          </View>
+        )}
+
+        {effectiveScene === 'loading' ? (
+          <View accessibilityRole="progressbar" style={styles.stateNotice}>
+            <ActivityIndicator color={homeColors.controlText} />
+            <AppText style={styles.detail}>{t('familyPlus.loading')}</AppText>
+          </View>
+        ) : ['empty', 'error', 'offline'].includes(effectiveScene) ? (
+          <View accessibilityLiveRegion="polite" style={styles.stateNotice}>
+            <AppText variant="headline" style={styles.label}>
+              {t(`familyPlus.scenes.${effectiveScene}`)}
+            </AppText>
+            <AppText style={styles.detail}>
+              {t(
+                mode === 'server' && effectiveScene === 'error'
+                  ? billing
+                    ? 'familyPlus.purchase.summaryUnavailable'
+                    : 'familyPlus.localNotReady'
+                  : `familyPlus.dataState.${effectiveScene}`,
+              )}
+            </AppText>
+            {effectiveScene !== 'empty' ? (
+              <AppButton
+                variant="secondary"
+                style={styles.secondaryButton}
+                label={t('familyPlus.retry')}
+                onPress={() => {
+                  if (familyError) retryFamily();
+                  else if (mode === 'server') onServerRetry?.();
+                  else onSceneChange('unavailable');
+                }}
+              />
+            ) : null}
+          </View>
+        ) : (
+          <FamilyPlusDetails
+            plusPlan={planInfo.plus}
+            snapshot={snapshot}
+            role={detailsRole}
+            previewActions={mode === 'preview'}
+            period={period}
+            onSelectPeriod={setPeriod}
+            onAction={onAction}
+            billing={billing}
+          />
+        )}
+
+        <View style={styles.table}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('familyPlus.compareTitle')}
+            accessibilityState={{ expanded: comparisonOpen }}
+            onPress={() => setComparisonOpen(!comparisonOpen)}
+            style={styles.disclosure}
+          >
+            <Ionicons
+              name="git-compare-outline"
+              color={homeColors.controlText}
+              size={20}
+              accessible={false}
+            />
+            <AppText style={[styles.label, styles.grow]}>
+              {t('familyPlus.compareTitle')}
+            </AppText>
+            <Ionicons
+              name={comparisonOpen ? 'chevron-up' : 'chevron-down'}
+              size={18}
+              color={homeColors.secondaryText}
+              accessible={false}
+            />
+          </Pressable>
+          {comparisonOpen ? (
+            <View style={styles.divider}>
+              {!stackedComparison ? (
+                <View style={styles.comparisonRow}>
+                  <View style={styles.featureColumn} />
+                  <AppText style={styles.freeHeading}>Free</AppText>
+                  <AppText style={styles.plusHeading}>Family Plus</AppText>
+                </View>
+              ) : null}
+              {(['space', 'members', 'video', 'care'] as const).map(
+                (feature, index) => (
+                  <View
+                    key={feature}
+                    style={[
+                      styles.comparisonRow,
+                      (index > 0 || !stackedComparison) && styles.divider,
+                      stackedComparison && styles.stacked,
+                    ]}
+                  >
+                    <AppText
+                      style={
+                        stackedComparison ? styles.label : styles.featureColumn
+                      }
+                    >
+                      {t(`familyPlus.features.${feature}`)}
+                    </AppText>
+                    <AppText
+                      style={
+                        stackedComparison ? styles.detail : styles.freeColumn
+                      }
+                    >
+                      {stackedComparison ? 'Free · ' : null}
+                      {t(`familyPlus.free.${feature}`, planInfo.free)}
+                    </AppText>
+                    <AppText
+                      style={
+                        stackedComparison ? styles.label : styles.plusColumn
+                      }
+                    >
+                      {stackedComparison ? 'Family Plus · ' : null}
+                      {t(`familyPlus.plus.${feature}`, planInfo.plus)}
+                    </AppText>
+                  </View>
+                ),
+              )}
+              <AppText style={styles.note}>{t('familyPlus.coreFree')}</AppText>
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.legal}>
+          <View style={styles.legalGroup}>
+            <AppText accessibilityRole="header" style={styles.legalTitle}>
+              {t('familyPlus.legal.video')}
+            </AppText>
+            <AppText style={styles.detail}>
+              {t('familyPlus.videoLimits')}
+            </AppText>
+            <AppText style={styles.detail}>
+              {t('familyPlus.membersIncludeOwner')}
+            </AppText>
+          </View>
+          <View style={styles.legalGroup}>
+            <AppText accessibilityRole="header" style={styles.legalTitle}>
+              {t('familyPlus.legal.subscription')}
+            </AppText>
+            <AppText style={styles.detail}>
+              {t(
+                showsCharge
+                  ? 'familyPlus.purchase.storeNotice'
+                  : 'familyPlus.renewal',
+              )}
+            </AppText>
+            <AppText style={styles.detail}>{t('familyPlus.payer')}</AppText>
+          </View>
+          <View style={styles.legalGroup}>
+            <View
+              style={styles.options}
+              accessibilityLabel={t('familyPlus.legal.links')}
+            >
+              {(['terms', 'privacy'] as const).map((kind) => (
+                <Pressable
+                  key={kind}
+                  accessibilityRole="link"
+                  onPress={() => openLegal(kind)}
+                  style={styles.textAction}
+                >
+                  <AppText
+                    tone="secondary"
+                    variant="footnote"
+                    style={styles.link}
+                  >
+                    {t(`about.${kind}`)}
+                  </AppText>
+                </Pressable>
+              ))}
+            </View>
           </View>
         </View>
-      </View>
+      </ScrollView>
     </Screen>
   );
 }
@@ -458,12 +538,18 @@ function PreviewOption({
       onPress={onPress}
       style={[styles.previewOption, selected && styles.previewSelected]}
     >
-      <AppText variant="footnote">{label}</AppText>
+      <AppText
+        variant="footnote"
+        style={selected ? styles.selectedText : styles.detail}
+      >
+        {label}
+      </AppText>
     </Pressable>
   );
 }
 
 export function FamilyPlusDetails({
+  plusPlan,
   snapshot,
   role,
   period,
@@ -472,6 +558,7 @@ export function FamilyPlusDetails({
   previewActions = true,
   billing,
 }: {
+  plusPlan?: { capacity: string; limit: number };
   snapshot: FamilyPlusSnapshot;
   role: FamilyPlusRole;
   period: FamilyPlusPeriod;
@@ -494,6 +581,13 @@ export function FamilyPlusDetails({
     (price) => price.source === 'development-reference',
   );
   const transition = familyPlusTransition(snapshot);
+  const annual =
+    !previewActions &&
+    canSelect &&
+    billing?.productsStatus === 'success' &&
+    !billing.productsError
+      ? yearlyPriceDetail(snapshot.prices, i18n.resolvedLanguage ?? 'zh-HK')
+      : null;
   const selectedPrice = familyPlusPrice(snapshot.prices, period);
   const purchaseLabel = previewActions
     ? t('familyPlus.previewPurchase')
@@ -502,51 +596,128 @@ export function FamilyPlusDetails({
           price: selectedPrice.priceString,
         })
       : t('familyPlus.purchase.buy');
+  const priceNote = billing?.productsLoading
+    ? 'loadingPrices'
+    : billing?.productsStatus === 'error' ||
+        (billing?.productsStatus === 'success' && !selectedPrice)
+      ? 'productsUnavailable'
+      : billing?.productsStatus === 'idle' && billing.ready
+        ? 'pricesNotLoaded'
+        : null;
+  const simpleStatus =
+    identity.status === 'free' || identity.status === 'active';
+  const offerFirst =
+    canSelect && identity.status === 'free' && !billing?.pendingIntent;
+  const benefits = (
+    <FamilyPlusBenefits
+      title={
+        billing?.pendingIntent
+          ? 'learnTitle'
+          : familyPlusBenefitsTitle(role, identity)
+      }
+      plan={
+        plusPlan ?? {
+          limit: plusFamilyMemberLimit,
+          capacity: formatStorageBytes(
+            familyPlanStorageBytes.plus,
+            i18n.resolvedLanguage ?? 'zh-HK',
+          ),
+        }
+      }
+      showHeadline={offerFirst}
+    />
+  );
+  const billingNotice =
+    !billing || role !== 'owner'
+      ? null
+      : !billing.ready
+        ? 'notReady'
+        : billing.pendingIntent
+          ? 'pendingPurchase'
+          : billing.blocked && !identity.showBadge
+            ? 'blocked'
+            : null;
+  const showMessage =
+    billing?.message &&
+    billing.message !== billingNotice &&
+    !(billingNotice === 'pendingPurchase' && billing.message === 'pending');
   return (
     <>
-      <View style={styles.status}>
-        <View style={styles.identityHeading}>
-          <AppText
-            accessibilityRole="header"
-            variant="headline"
-            style={styles.identityTitle}
-          >
-            {t(`familyPlus.status.${identity.status}`)}
-          </AppText>
-          <FamilyPlusBadge snapshot={snapshot} />
+      {offerFirst ? benefits : null}
+      <View style={styles.group}>
+        <View style={styles.status}>
+          <View style={styles.identityHeading}>
+            <AppText
+              accessibilityRole="header"
+              variant="headline"
+              style={styles.identityTitle}
+            >
+              {t(`familyPlus.status.${identity.status}`)}
+            </AppText>
+            <FamilyPlusBadge
+              snapshot={snapshot}
+              colors={{
+                background: homeColors.controlText,
+                text: homeColors.surface,
+              }}
+            />
+          </View>
+          {!simpleStatus ? (
+            <AppText style={styles.detail} variant="subheadline">
+              {t(`familyPlus.statusBody.${identity.status}`, {
+                capacity: formatStorageBytes(
+                  snapshot.storage?.limitBytes ??
+                    familyPlanStorageBytes.transition,
+                  i18n.resolvedLanguage ?? 'zh-HK',
+                ),
+              })}
+            </AppText>
+          ) : null}
+          {transition ? (
+            <AppText style={styles.caption} variant="footnote">
+              {transition.expired
+                ? t('familyPlus.transitionEnded')
+                : t('familyPlus.transitionDeadline', {
+                    count: transition.remainingDays,
+                    date: new Intl.DateTimeFormat(
+                      i18n.resolvedLanguage ?? 'zh-HK',
+                      { dateStyle: 'medium', timeStyle: 'short' },
+                    ).format(new Date(transition.endsAt)),
+                  })}
+            </AppText>
+          ) : null}
         </View>
-        <AppText tone="secondary" variant="subheadline">
-          {t(`familyPlus.statusBody.${identity.status}`)}
-        </AppText>
-        {transition ? (
-          <AppText tone="secondary" variant="footnote">
-            {transition.expired
-              ? t('familyPlus.transitionEnded')
-              : t('familyPlus.transitionDeadline', {
-                  count: transition.remainingDays,
-                  date: new Intl.DateTimeFormat(
-                    i18n.resolvedLanguage ?? 'zh-HK',
-                    { dateStyle: 'medium', timeStyle: 'short' },
-                  ).format(new Date(transition.endsAt)),
-                })}
-          </AppText>
-        ) : null}
+        <FamilyStorageSummary snapshot={snapshot} />
       </View>
-      <FamilyStorageSummary snapshot={snapshot} />
-      <FamilyPlusBenefits title={familyPlusBenefitsTitle(role, identity)} />
+      {role && role !== 'owner' ? (
+        <AppText style={styles.detail}>{t('familyPlus.ownerOnly')}</AppText>
+      ) : null}
+      {billingNotice ? (
+        <AppText accessibilityLiveRegion="polite" style={styles.notice}>
+          {t(`familyPlus.purchase.${billingNotice}`)}
+        </AppText>
+      ) : null}
+      {showMessage ? (
+        <AppText accessibilityLiveRegion="polite" style={styles.detail}>
+          {t(`familyPlus.purchase.${billing?.message}`)}
+        </AppText>
+      ) : null}
+      {!offerFirst && canSelect ? benefits : null}
       {canSelect ? (
         <View style={styles.section}>
-          <AppText accessibilityRole="header" variant="title3">
+          <AppText accessibilityRole="header" style={styles.sectionTitle}>
             {t('familyPlus.choosePlan')}
           </AppText>
-          <AppText tone="secondary" variant="footnote">
-            {t(
-              referencePrices
-                ? 'familyPlus.referencePrices'
-                : 'familyPlus.storePrices',
-            )}
-          </AppText>
-          <View style={[styles.plans, wide && styles.widePlans]}>
+          {referencePrices ? (
+            <AppText style={styles.detail}>
+              {t('familyPlus.referencePrices')}
+            </AppText>
+          ) : null}
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={t('familyPlus.choosePlan')}
+            style={[styles.plans, wide && styles.widePlans]}
+          >
             {(['monthly', 'yearly'] as const).map((item) => {
               const price = familyPlusPrice(snapshot.prices, item);
               const selected = period === item;
@@ -566,51 +737,76 @@ export function FamilyPlusDetails({
                     selected && styles.selectedPlan,
                   ]}
                 >
-                  <View style={styles.planHeading}>
-                    <AppText variant="headline" style={styles.grow}>
-                      {t(`familyPlus.period.${item}`)}
-                    </AppText>
+                  <View style={styles.planRow}>
                     <Ionicons
                       accessible={false}
                       name={selected ? 'radio-button-on' : 'radio-button-off'}
                       color={
                         selected
-                          ? lightColors.primary
-                          : lightColors.textSecondary
+                          ? homeColors.controlText
+                          : homeColors.secondaryText
                       }
                       size={22}
                     />
+                    <View style={styles.planCopy}>
+                      <View style={styles.planHeading}>
+                        <AppText variant="headline" style={styles.period}>
+                          {t(`familyPlus.period.${item}`)}
+                        </AppText>
+                        {item === 'yearly' && annual ? (
+                          <View style={styles.saving}>
+                            <AppText style={styles.savingText}>
+                              {t('familyPlus.yearlySaving', {
+                                percent: annual.saving,
+                              })}
+                            </AppText>
+                          </View>
+                        ) : null}
+                      </View>
+                      <View style={styles.priceBlock}>
+                        <AppText variant="title3" style={styles.planPrice}>
+                          {price
+                            ? price.priceString
+                            : t('familyPlus.priceUnavailable')}
+                          {price ? ` / ${t(`familyPlus.unit.${item}`)}` : ''}
+                        </AppText>
+                        {item === 'yearly' && annual ? (
+                          <AppText style={styles.caption} variant="footnote">
+                            {t('familyPlus.monthlyAverage', {
+                              price: annual.average,
+                            })}
+                          </AppText>
+                        ) : null}
+                      </View>
+                    </View>
                   </View>
-                  <AppText variant="title3" style={styles.planPrice}>
-                    {price
-                      ? price.priceString
-                      : t('familyPlus.priceUnavailable')}
-                    {price ? ` / ${t(`familyPlus.unit.${item}`)}` : ''}
-                  </AppText>
-                  <AppText tone="secondary" variant="footnote">
-                    {t(`familyPlus.charge.${item}`)}
-                  </AppText>
-                  {item === 'yearly' &&
-                  price?.source === 'development-reference' ? (
-                    <AppText tone="secondary" variant="footnote">
-                      {t('familyPlus.yearlySaving')}
-                    </AppText>
-                  ) : null}
                 </Pressable>
               );
             })}
           </View>
           {selectedPrice ? (
-            <View style={styles.chargeSummary}>
-              <AppText variant="title2">
+            <View accessibilityLiveRegion="polite" style={styles.chargeSummary}>
+              <AppText style={styles.total}>
                 {t(`familyPlus.purchase.total.${period}`, {
                   price: selectedPrice.priceString,
                 })}
               </AppText>
-              <AppText tone="secondary" variant="subheadline">
+              <AppText style={styles.charge}>
                 {t(`familyPlus.charge.${period}`)}
               </AppText>
             </View>
+          ) : null}
+          {priceNote ? (
+            <AppText
+              accessibilityLiveRegion="polite"
+              style={
+                priceNote === 'productsUnavailable'
+                  ? styles.error
+                  : styles.detail
+              }
+            >
+              {t(`familyPlus.purchase.${priceNote}`)}
+            </AppText>
           ) : null}
           <AppButton
             variant="primary"
@@ -626,102 +822,60 @@ export function FamilyPlusDetails({
             }
             onPress={() => onAction('purchase')}
           />
-          {billing ? (
-            <View accessibilityLiveRegion="polite" style={styles.legalGroup}>
-              {billing.productsLoading ? (
-                <AppText tone="secondary">
-                  {t('familyPlus.purchase.loadingPrices')}
-                </AppText>
-              ) : billing.productsStatus === 'error' ||
-                (billing.productsStatus === 'success' && !selectedPrice) ? (
-                <AppText tone="error">
-                  {t('familyPlus.purchase.productsUnavailable')}
-                </AppText>
-              ) : billing.productsStatus === 'idle' && billing.ready ? (
-                <AppText tone="secondary">
-                  {t('familyPlus.purchase.pricesNotLoaded')}
-                </AppText>
-              ) : null}
-              {billing.message ? (
-                <AppText tone="secondary">
-                  {t(`familyPlus.purchase.${billing.message}`)}
-                </AppText>
-              ) : null}
-            </View>
-          ) : null}
         </View>
       ) : null}
-      {billing ? (
-        <View style={styles.section}>
-          <AppText tone="secondary" variant="footnote">
-            {t(
-              !billing.ready
-                ? 'familyPlus.purchase.notReady'
-                : billing.pendingIntent
-                  ? 'familyPlus.purchase.pendingPurchase'
-                  : billing.blocked
-                    ? 'familyPlus.purchase.blocked'
-                    : 'familyPlus.purchase.storeNotice',
-            )}
-          </AppText>
-          {role === 'owner' ? (
+      {role === 'owner' && (previewActions || billing) ? (
+        <View style={styles.management}>
+          {(['restore', 'manage'] as const).map((action) => {
+            const disabled = billing
+              ? billing.busy || !billing.managementReady
+              : false;
+            const primary = action === 'manage' && identity.showBadge;
+            return (
+              <Pressable
+                key={action}
+                accessibilityRole="button"
+                disabled={disabled}
+                accessibilityState={{ disabled }}
+                onPress={() => onAction(action)}
+                style={[
+                  styles.textAction,
+                  primary && styles.managePrimary,
+                  disabled && styles.disabled,
+                ]}
+              >
+                <AppText style={primary ? styles.manageLabel : styles.link}>
+                  {t(
+                    previewActions
+                      ? `familyPlus.${action}`
+                      : `familyPlus.purchase.${action}`,
+                  )}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {!canSelect ? benefits : null}
+      {billing && role === 'owner' ? (
+        <View style={styles.utilities}>
+          {canSelect ? (
             <AppButton
-              variant="ghost"
+              variant="secondary"
+              style={styles.utilityButton}
               disabled={billing.busy || billing.productsLoading}
               label={t('familyPlus.purchase.reload')}
               onPress={() => void billing.reload()}
             />
           ) : null}
-          {!canSelect && billing.message ? (
-            <AppText accessibilityLiveRegion="polite" tone="secondary">
-              {t(`familyPlus.purchase.${billing.message}`)}
-            </AppText>
-          ) : null}
-          {role === 'owner' ? (
-            <AppButton
-              variant="ghost"
-              disabled={billing.busy || !billing.managementReady}
-              label={t('familyPlus.purchase.refresh')}
-              onPress={() => void billing.action('refresh', period)}
-            />
-          ) : null}
+          <AppButton
+            variant="secondary"
+            style={styles.utilityButton}
+            disabled={billing.busy || !billing.managementReady}
+            label={t('familyPlus.purchase.refresh')}
+            onPress={() => void billing.action('refresh', period)}
+          />
         </View>
-      ) : null}
-      {role === 'owner' && (previewActions || billing) ? (
-        <View style={styles.management}>
-          {(['restore', 'manage'] as const).map((action) => (
-            <Pressable
-              key={action}
-              accessibilityRole="button"
-              disabled={
-                billing ? billing.busy || !billing.managementReady : false
-              }
-              accessibilityState={{
-                disabled: billing
-                  ? billing.busy || !billing.managementReady
-                  : false,
-              }}
-              onPress={() => onAction(action)}
-              style={styles.textAction}
-            >
-              <AppText
-                tone="secondary"
-                variant="subheadline"
-                style={styles.link}
-              >
-                {t(
-                  previewActions
-                    ? `familyPlus.${action}`
-                    : `familyPlus.purchase.${action}`,
-                )}
-              </AppText>
-            </Pressable>
-          ))}
-        </View>
-      ) : role && role !== 'owner' ? (
-        <AppText tone="secondary" variant="subheadline">
-          {t('familyPlus.ownerOnly')}
-        </AppText>
       ) : null}
     </>
   );
@@ -729,126 +883,396 @@ export function FamilyPlusDetails({
 
 function FamilyPlusBenefits({
   title,
+  plan,
+  showHeadline,
 }: {
   title: ReturnType<typeof familyPlusBenefitsTitle>;
+  plan: { capacity: string; limit: number };
+  showHeadline: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <View style={styles.section}>
-      <AppText accessibilityRole="header" variant="title3">
-        {t(`familyPlus.benefits.${title}`)}
-      </AppText>
-      {(['space', 'members', 'video', 'sharing'] as const).map((benefit) => (
-        <View key={benefit} style={styles.benefitRow}>
-          <Ionicons
-            accessible={false}
-            name="checkmark"
-            color={lightColors.secondary}
-            size={20}
-          />
-          <AppText style={styles.grow} variant="callout">
-            {t(`familyPlus.benefits.${benefit}`)}
+    <View style={styles.hero}>
+      <View style={styles.brand}>
+        <MaterialCommunityIcons
+          name="crown-outline"
+          size={23}
+          color={homeColors.surface}
+          accessible={false}
+        />
+        <AppText accessibilityRole="header" style={styles.brandName}>
+          {t(`familyPlus.benefits.${title}`)}
+        </AppText>
+      </View>
+      {showHeadline ? (
+        <AppText style={styles.heroDetail}>{t('familyPlus.headline')}</AppText>
+      ) : null}
+      <View style={styles.metrics}>
+        <View
+          style={styles.metric}
+          accessible
+          accessibilityLabel={t('familyPlus.benefits.space', plan)}
+        >
+          <AppText style={styles.metricValue}>{plan.capacity}</AppText>
+          <AppText style={styles.heroDetail}>
+            {t('familyPlus.features.space')}
           </AppText>
         </View>
-      ))}
-      <AppText tone="secondary" variant="footnote">
-        {t('familyPlus.membersIncludeOwner')}
-      </AppText>
+        <View
+          style={styles.metric}
+          accessible
+          accessibilityLabel={t('familyPlus.benefits.members', plan)}
+        >
+          <AppText style={styles.metricValue}>
+            {t('familyPlus.heroMembers', plan)}
+          </AppText>
+          <AppText style={styles.heroDetail}>
+            {t('familyPlus.features.members')}
+          </AppText>
+        </View>
+      </View>
+      <View style={styles.perks}>
+        <View style={styles.perk}>
+          <Ionicons
+            name="people-outline"
+            accessible={false}
+            color={homeColors.surface}
+            size={17}
+          />
+          <AppText style={styles.heroDetail}>
+            {t('familyPlus.benefits.sharing')}
+          </AppText>
+        </View>
+        <View style={styles.perk}>
+          <Ionicons
+            name="videocam-outline"
+            accessible={false}
+            color={homeColors.surface}
+            size={17}
+          />
+          <AppText style={styles.heroDetail}>
+            {t('familyPlus.benefits.video')}
+          </AppText>
+        </View>
+      </View>
     </View>
   );
 }
 
+const group = {
+  backgroundColor: homeColors.surface,
+  borderRadius: 18,
+  padding: 16,
+};
+const detail = {
+  fontSize: 14,
+  lineHeight: 21,
+  color: homeColors.secondaryText,
+};
+const caption = {
+  fontSize: 13,
+  lineHeight: 19,
+  color: homeColors.secondaryText,
+};
+const column = {
+  flex: 1,
+  minWidth: 0,
+  fontSize: 14,
+  lineHeight: 20,
+  color: homeColors.text,
+};
 const styles = StyleSheet.create({
-  content: { gap: spacing.xxl, paddingTop: spacing.md },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  grow: { flex: 1, minWidth: 0 },
-  intro: { gap: spacing.sm },
-  section: { gap: spacing.md },
-  previewNotice: {
-    backgroundColor: lightColors.surfaceSecondary,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    // Keep the other screen sections at 24pt; this notice leads into status at 16pt.
-    marginBottom: -spacing.sm,
-    gap: spacing.sm,
-  },
-  previewSummary: {
+  screen: { backgroundColor: homeColors.background },
+  frame: { paddingHorizontal: 0 },
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    minHeight: 56,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
+  back: { backgroundColor: 'transparent' },
+  spacer: { width: 44 },
+  title: {
+    flex: 1,
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    textAlign: 'center',
+    color: homeColors.text,
+  },
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 32,
+    gap: 16,
+  },
+  hero: {
+    backgroundColor: '#353432',
+    borderRadius: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    gap: 3,
+  },
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 3,
+  },
+  brandName: {
+    color: homeColors.surface,
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  heroDetail: { ...caption, color: '#E6E5E3', flexShrink: 1 },
+  perks: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 18,
+    rowGap: 6,
+    marginTop: 9,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#FFFFFF40',
+  },
+  perk: {
+    flexDirection: 'row',
+    gap: 6,
+    alignItems: 'center',
+    maxWidth: '100%',
+  },
+  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 8 },
+  metric: { flexGrow: 1, flexBasis: 116, maxWidth: '100%' },
+  metricValue: {
+    color: homeColors.surface,
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  disclosure: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 50,
+    gap: 12,
+    paddingVertical: 8,
+  },
+  notice: {
+    ...detail,
+    color: homeColors.text,
+    fontWeight: '500',
+    paddingHorizontal: 4,
+  },
+  saving: {
+    backgroundColor: homeColors.controlSurface,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: '100%',
+  },
+  savingText: {
+    color: homeColors.controlText,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
+  },
+  grow: { flex: 1, minWidth: 0 },
+  section: { gap: 10 },
+  sectionTitle: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+    color: homeColors.text,
+    marginHorizontal: 4,
+  },
+  label: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '500',
+    color: homeColors.text,
+  },
+  detail,
+  caption,
+  note: { ...detail, paddingBottom: 12 },
+  error: { ...detail, color: homeColors.danger },
+  previewNotice: {
+    backgroundColor: homeColors.controlSurface,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    marginBottom: -8,
+    gap: 8,
+  },
+  previewSummary: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   stackedSummary: { flexDirection: 'column', alignItems: 'flex-start' },
   textAction: {
     minHeight: 44,
     justifyContent: 'center',
-    paddingHorizontal: spacing.xs,
+    paddingHorizontal: 4,
+    maxWidth: '100%',
   },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   previewOption: {
     minHeight: 44,
+    maxWidth: '100%',
     justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+    backgroundColor: homeColors.surface,
   },
-  previewSelected: {
-    borderColor: lightColors.secondary,
-    backgroundColor: lightColors.secondarySoft,
-  },
+  previewSelected: { backgroundColor: homeColors.controlText },
+  selectedText: { color: homeColors.surface },
+  group,
   status: {
-    gap: spacing.xs,
+    gap: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: lightColors.border,
-    paddingBottom: spacing.lg,
+    borderBottomColor: homeColors.border,
+    paddingBottom: 10,
+    marginBottom: 10,
   },
   identityHeading: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 8,
   },
-  identityTitle: { flexShrink: 1, maxWidth: '100%' },
-  stateNotice: { gap: spacing.md, paddingVertical: spacing.lg },
-  plans: { gap: spacing.md },
+  identityTitle: {
+    flexShrink: 1,
+    maxWidth: '100%',
+    color: homeColors.text,
+    fontSize: 18,
+    lineHeight: 24,
+  },
+  stateNotice: { ...group, gap: 12 },
+  plans: { gap: 10 },
   widePlans: { flexDirection: 'row', alignItems: 'stretch' },
   plan: {
     minWidth: 0,
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: lightColors.border,
-    backgroundColor: lightColors.surface,
+    gap: 5,
+    padding: 15,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: homeColors.surface,
+    backgroundColor: homeColors.surface,
   },
-  selectedPlan: {
-    borderColor: lightColors.primary,
-    backgroundColor: lightColors.primarySoft,
-  },
-  planHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  planPrice: { minWidth: 0, maxWidth: '100%', flexShrink: 1 },
-  chargeSummary: { gap: spacing.xs },
-  purchaseButton: { paddingVertical: spacing.md },
-  management: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  benefitRow: {
+  selectedPlan: { borderColor: homeColors.controlText },
+  planRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  planCopy: {
+    flex: 1,
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  priceBlock: { flexGrow: 1, maxWidth: '100%', alignItems: 'flex-end', gap: 2 },
+  period: {
+    color: homeColors.text,
+    fontSize: 16,
+    lineHeight: 22,
+    flexShrink: 1,
+  },
+  planHeading: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    maxWidth: '100%',
+    alignItems: 'center',
+    gap: 6,
+  },
+  planPrice: {
+    minWidth: 0,
+    maxWidth: '100%',
+    flexShrink: 1,
+    color: homeColors.text,
+    fontSize: 21,
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
+  },
+  chargeSummary: { alignItems: 'center', gap: 3, paddingVertical: 2 },
+  total: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+    textAlign: 'center',
+    color: homeColors.text,
+  },
+  charge: { ...detail, textAlign: 'center' },
+  purchaseButton: {
+    paddingVertical: 12,
+    backgroundColor: homeColors.controlText,
+  },
+  secondaryButton: { backgroundColor: homeColors.controlSurface },
+  utilities: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: -8 },
+  utilityButton: {
+    flexBasis: 130,
+    flexGrow: 1,
+    maxWidth: '100%',
+    paddingHorizontal: 8,
+    backgroundColor: homeColors.controlSurface,
+  },
+  managePrimary: {
+    backgroundColor: homeColors.controlText,
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  manageLabel: {
+    color: homeColors.surface,
+    textAlign: 'center',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  management: {
+    flexDirection: 'row',
+    justifyContent: 'space-evenly',
+    flexWrap: 'wrap',
+    columnGap: 12,
+    marginTop: -4,
+  },
+  disabled: { opacity: 0.5 },
+  table: { ...group, paddingVertical: 3 },
+  divider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: homeColors.border,
   },
   comparisonRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-    paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: lightColors.border,
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
   },
-  featureColumn: { flex: 1.2, minWidth: 0 },
-  planColumn: { flex: 1, minWidth: 0 },
-  legal: { gap: spacing.lg },
-  legalGroup: { gap: spacing.xs },
-  link: { textDecorationLine: 'underline' },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  featureColumn: { ...column, flex: 1.1 },
+  freeHeading: {
+    ...column,
+    textAlign: 'center',
+    fontWeight: '600',
+    color: homeColors.secondaryText,
+  },
+  plusHeading: { ...column, textAlign: 'center', fontWeight: '600' },
+  freeColumn: {
+    ...column,
+    textAlign: 'center',
+    color: homeColors.secondaryText,
+  },
+  plusColumn: { ...column, textAlign: 'center', fontWeight: '500' },
+  legal: { gap: 12, paddingHorizontal: 4 },
+  legalTitle: {
+    color: homeColors.controlText,
+    fontWeight: '600',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  legalGroup: { gap: 4 },
+  link: {
+    color: homeColors.controlText,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '500',
+    textDecorationLine: 'underline',
+  },
 });
