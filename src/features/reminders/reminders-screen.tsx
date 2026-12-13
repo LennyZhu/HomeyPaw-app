@@ -1,14 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { type Href, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
-import {
+  ActivityIndicator,
   Alert,
+  SectionList,
+  useWindowDimensions,
   AppState,
   Linking,
   Pressable,
@@ -18,17 +17,22 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
+import { contentStyles } from '@/components/content-container';
+import { Avatar } from '@/components/avatar';
 import { AppText } from '@/components/app-text';
-import { EmptyState } from '@/components/empty-state';
 import { useFeedback } from '@/components/feedback-provider';
 import { IconButton } from '@/components/icon-button';
-import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
-import { careTypeIcons } from '@/features/care/care-types';
+import { checkInAppearance } from '@/features/care/check-in-appearance';
 import { PetAvatar } from '@/features/pets/components/pet-avatar';
 import { PetSwitcherModal } from '@/features/pets/components/pet-switcher-modal';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
+import {
+  usePetMembers,
+  type PetMemberSummary,
+} from '@/features/family/family-queries';
+import { createStorageImageSource } from '@/features/media/storage-signed-url';
+import { profileAvatarBucket } from '@/features/profile/profile-avatar';
 import { resolveHistoricalActorDisplayName } from '@/features/family/historical-actor';
 import {
   getCareTaskNotificationPermission,
@@ -36,7 +40,10 @@ import {
   syncCareTaskNotifications,
   type CareTaskNotificationPermission,
 } from '@/services/care-task-notifications';
-import { lightColors, radius, spacing } from '@/theme';
+import {
+  homeColors as colors,
+  journalAvatarColors,
+} from '@/theme/home-and-tabs';
 
 import {
   formatTaskDayLabel,
@@ -52,6 +59,10 @@ import {
   useUndoCareTaskCompletion,
 } from './care-task-queries';
 import type { CareTaskOccurrence } from './care-task-types';
+import {
+  upcomingReminderRows,
+  type ReminderListItem,
+} from './upcoming-reminders';
 import { TaskCompletionModal } from './components/task-completion-modal';
 
 function createOccurrenceWindow() {
@@ -71,6 +82,21 @@ export default function RemindersScreen() {
   const { user } = useAuth();
   const petsState = useCurrentPet();
   const pet = petsState.currentPet;
+  const membersQuery = usePetMembers(pet?.id ?? null);
+  const members = useMemo(
+    () => new Map(membersQuery.data?.map((member) => [member.userId, member])),
+    [membersQuery.data],
+  );
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const toggleSeries = (key: string) =>
+    setExpandedKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const [window, setWindow] = useState(createOccurrenceWindow);
   const occurrencesQuery = useCareTaskOccurrences(
     pet?.id ?? null,
@@ -221,178 +247,208 @@ export default function RemindersScreen() {
     }
   };
 
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 360 || fontScale > 1.2;
+  const noPet = !pet && petsState.isSuccess;
+  const failed =
+    (!pet && petsState.isError) ||
+    occurrencesQuery.isError ||
+    activeTasksQuery.isError;
+  const loading =
+    !pet || occurrencesQuery.isPending || activeTasksQuery.isPending;
+  const empty = activeTasksQuery.data === 0;
+  const futureRows = useMemo(
+    () => upcomingReminderRows(upcoming, expandedKeys),
+    [upcoming, expandedKeys],
+  );
+  const sections: {
+    key: string;
+    title: string;
+    data: ReminderListItem[];
+    emptyLabel: string;
+  }[] =
+    noPet || failed || loading || empty
+      ? []
+      : [
+          {
+            key: 'today',
+            title: t('reminders.today'),
+            data: today,
+            emptyLabel: t('reminders.todayEmpty'),
+          },
+          {
+            key: 'upcoming',
+            title: t('reminders.upcoming'),
+            data: futureRows,
+            emptyLabel: t('reminders.upcomingEmpty'),
+          },
+        ];
+
   return (
-    <Screen
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          onRefresh={() => void refresh()}
-          refreshing={
-            occurrencesQuery.isRefetching || activeTasksQuery.isRefetching
-          }
-          tintColor={lightColors.primary}
-        />
-      }
-      scroll
-    >
+    <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
         <IconButton
           accessibilityLabel={t('common.back')}
           icon="chevron-back"
+          color={colors.text}
+          size={24}
+          style={styles.clear}
           onPress={() => router.back()}
         />
-        <View style={styles.headerCopy}>
-          <AppText accessibilityRole="header" variant="largeTitle">
-            {t('reminders.title')}
-          </AppText>
-          <AppText tone="secondary">{t('reminders.subtitle')}</AppText>
-        </View>
+        <AppText accessibilityRole="header" style={styles.title}>
+          {t('reminders.title')}
+        </AppText>
         <IconButton
           accessibilityLabel={t('reminders.add')}
           icon="add"
+          color={colors.text}
+          size={27}
+          style={styles.clear}
           onPress={() => router.push('/reminders/new')}
         />
       </View>
-
-      {permission === 'denied' || permission === 'undetermined' ? (
-        <View style={styles.permissionBanner}>
-          <Ionicons
-            color={lightColors.warning}
-            name="notifications-off-outline"
-            size={22}
-          />
-          <View style={styles.bannerCopy}>
-            <AppText variant="headline">
-              {t('reminders.permission.deniedTitle')}
-            </AppText>
-            <AppText tone="secondary" variant="footnote">
-              {t('reminders.permission.deniedBody')}
-            </AppText>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void enableNotifications()}
-          >
-            <AppText tone="brand" variant="footnote">
-              {permission === 'denied'
-                ? t('reminders.permission.settings')
-                : t('reminders.permission.allow')}
-            </AppText>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {pet ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setIsSwitcherOpen(true)}
-          style={({ pressed }) => [
-            styles.petSelector,
-            pressed && styles.pressed,
-          ]}
-        >
-          <PetAvatar
-            accessibilityLabel={pet.name}
-            avatarPath={pet.avatar_path}
-            name={pet.name}
-            size={46}
-          />
-          <View style={styles.petCopy}>
-            <AppText variant="headline">{pet.name}</AppText>
-            <AppText tone="secondary" variant="footnote">
-              {t('reminders.petFamily')}
-            </AppText>
-          </View>
-          <Ionicons
-            color={lightColors.textSecondary}
-            name="chevron-down"
-            size={20}
-          />
-        </Pressable>
-      ) : null}
-
-      {!pet && petsState.isSuccess ? (
-        <EmptyState
-          actionLabel={t('pets.empty.action')}
-          body={t('care.empty.noPetBody')}
-          icon="paw-outline"
-          onActionPress={() => router.push('/pets/new')}
-          title={t('care.empty.noPetTitle')}
-        />
-      ) : occurrencesQuery.isPending || activeTasksQuery.isPending ? (
-        <View style={styles.loadingCard}>
-          <AppText tone="secondary">{t('common.loading')}</AppText>
-        </View>
-      ) : occurrencesQuery.isError || activeTasksQuery.isError ? (
-        <View style={styles.loadingCard}>
-          <AppText tone="error">{t('reminders.errors.load')}</AppText>
-          <AppButton
-            label={t('common.retry')}
-            onPress={() =>
-              void Promise.all([
-                activeTasksQuery.refetch(),
-                occurrencesQuery.refetch(),
-              ])
+      <SectionList
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        stickySectionHeadersEnabled={false}
+        sections={sections}
+        keyExtractor={(item) => item.task_id + '-' + item.scheduled_for}
+        refreshControl={
+          <RefreshControl
+            onRefresh={() => void refresh()}
+            refreshing={
+              occurrencesQuery.isRefetching || activeTasksQuery.isRefetching
             }
-            variant="secondary"
+            tintColor={colors.controlText}
           />
-        </View>
-      ) : activeTasksQuery.data === 0 ? (
-        <View style={styles.fullEmpty}>
-          <EmptyState
-            actionLabel={t('reminders.add')}
-            body={t('reminders.emptyBody')}
-            icon="notifications-outline"
-            onActionPress={() => router.push('/reminders/new')}
-            title={t('reminders.emptyTitle')}
-          />
-        </View>
-      ) : (
-        <>
-          <TaskSection title={t('reminders.today')}>
-            {today.length > 0 ? (
-              today.map((occurrence) => (
-                <OccurrenceCard
-                  key={`${occurrence.task_id}-${occurrence.scheduled_for}`}
-                  currentTime={currentTime}
-                  locale={i18n.language}
-                  occurrence={occurrence}
-                  onComplete={() => beginCompletion(occurrence)}
-                  onPress={() =>
-                    router.push(`/reminders/${occurrence.task_id}` as Href)
-                  }
-                  onUndo={() => undo(occurrence)}
+        }
+        ListHeaderComponent={
+          <>
+            {pet ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={[t('reminders.petFamily'), pet.name].join(
+                  ', ',
+                )}
+                onPress={() => setIsSwitcherOpen(true)}
+                style={({ pressed }) => [styles.pet, pressed && styles.pressed]}
+              >
+                <PetAvatar
+                  accessibilityLabel={pet.name}
+                  avatarPath={pet.avatar_path}
+                  name={pet.name}
+                  size={44}
+                  fallbackColors={journalAvatarColors}
                 />
-              ))
-            ) : (
-              <AppText tone="secondary">{t('reminders.todayEmpty')}</AppText>
-            )}
-          </TaskSection>
-
-          <TaskSection title={t('reminders.upcoming')}>
-            {upcoming.length > 0 ? (
-              upcoming.map((occurrence) => (
-                <OccurrenceCard
-                  key={`${occurrence.task_id}-${occurrence.scheduled_for}`}
-                  currentTime={currentTime}
-                  locale={i18n.language}
-                  occurrence={occurrence}
-                  onComplete={() => undefined}
-                  onPress={() =>
-                    router.push(`/reminders/${occurrence.task_id}` as Href)
-                  }
-                  onUndo={() => undefined}
+                <AppText style={styles.petName}>{pet.name}</AppText>
+                <Ionicons name="chevron-down" color={colors.text} size={18} />
+              </Pressable>
+            ) : null}
+            {permission === 'denied' || permission === 'undetermined' ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void enableNotifications()}
+                style={({ pressed }) => [
+                  styles.notice,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name="notifications-off-outline"
+                  size={20}
+                  color={checkInAppearance.feeding.ink}
                 />
-              ))
-            ) : (
-              <AppText tone="secondary" variant="footnote">
-                {t('reminders.upcomingEmpty')}
+                <View style={styles.copy}>
+                  <View style={styles.line}>
+                    <AppText style={styles.noticeTitle}>
+                      {t('reminders.permission.deniedTitle')}
+                    </AppText>
+                    <AppText style={styles.noticeAction}>
+                      {permission === 'denied'
+                        ? t('reminders.permission.settings')
+                        : t('reminders.permission.allow')}
+                    </AppText>
+                  </View>
+                  <AppText style={styles.meta}>
+                    {t('reminders.permission.deniedBody')}
+                  </AppText>
+                </View>
+              </Pressable>
+            ) : null}
+          </>
+        }
+        ListEmptyComponent={
+          noPet ? (
+            <ReminderState
+              petMissing
+              title={t('care.empty.noPetTitle')}
+              body={t('care.empty.noPetBody')}
+              action={t('pets.empty.action')}
+              onPress={() => router.push('/pets/new')}
+            />
+          ) : failed ? (
+            <View style={styles.state}>
+              <AppText accessibilityRole="alert" style={styles.error}>
+                {t('reminders.errors.load')}
               </AppText>
-            )}
-          </TaskSection>
-        </>
-      )}
-
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  void (pet
+                    ? Promise.all([
+                        activeTasksQuery.refetch(),
+                        occurrencesQuery.refetch(),
+                      ])
+                    : petsState.refetch())
+                }
+                style={styles.primary}
+              >
+                <AppText style={styles.primaryLabel}>
+                  {t('common.retry')}
+                </AppText>
+              </Pressable>
+            </View>
+          ) : loading ? (
+            <View style={styles.state}>
+              <ActivityIndicator color={colors.secondaryText} />
+              <AppText style={styles.meta}>{t('common.loading')}</AppText>
+            </View>
+          ) : (
+            <ReminderState
+              title={t('reminders.emptyTitle')}
+              body={t('reminders.emptyBody')}
+              action={t('reminders.add')}
+              onPress={() => router.push('/reminders/new')}
+            />
+          )
+        }
+        renderSectionHeader={({ section }) => (
+          <AppText accessibilityRole="header" style={styles.sectionTitle}>
+            {section.title}
+          </AppText>
+        )}
+        renderSectionFooter={({ section }) =>
+          section.data.length ? null : (
+            <AppText style={styles.quiet}>{section.emptyLabel}</AppText>
+          )
+        }
+        renderItem={({ item, index, section }) => (
+          <OccurrenceRow
+            members={members}
+            onToggle={toggleSeries}
+            first={index === 0}
+            last={index === section.data.length - 1}
+            compact={compact}
+            today={section.key === 'today'}
+            currentTime={currentTime}
+            locale={i18n.language}
+            occurrence={item}
+            onPress={() => router.push(`/reminders/${item.task_id}` as Href)}
+            onComplete={() => beginCompletion(item)}
+            onUndo={() => undo(item)}
+          />
+        )}
+      />
       <PetSwitcherModal
         currentPetId={pet?.id ?? null}
         onAddPet={() => {
@@ -418,26 +474,54 @@ export default function RemindersScreen() {
           visible
         />
       ) : null}
-    </Screen>
+    </SafeAreaView>
   );
 }
 
-function TaskSection({
-  children,
+function ReminderState({
+  petMissing = false,
   title,
+  body,
+  action,
+  onPress,
 }: {
-  children: ReactNode;
+  petMissing?: boolean;
   title: string;
+  body: string;
+  action: string;
+  onPress: () => void;
 }) {
   return (
-    <View style={styles.section}>
-      <AppText variant="title2">{title}</AppText>
-      {children}
+    <View style={styles.state}>
+      <View style={styles.emptyIcon}>
+        <Ionicons
+          name={petMissing ? 'paw-outline' : 'notifications-outline'}
+          size={28}
+          color={checkInAppearance.feeding.ink}
+        />
+      </View>
+      <AppText accessibilityRole="header" style={styles.title}>
+        {title}
+      </AppText>
+      <AppText style={styles.stateBody}>{body}</AppText>
+      <Pressable
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+        onPress={onPress}
+      >
+        <AppText style={styles.primaryLabel}>{action}</AppText>
+      </Pressable>
     </View>
   );
 }
 
-function OccurrenceCard({
+function OccurrenceRow({
+  members,
+  onToggle,
+  first,
+  last,
+  compact,
+  today,
   currentTime,
   locale,
   occurrence,
@@ -445,133 +529,230 @@ function OccurrenceCard({
   onPress,
   onUndo,
 }: {
+  members: ReadonlyMap<string, PetMemberSummary>;
+  onToggle: (key: string) => void;
+  first: boolean;
+  last: boolean;
+  compact: boolean;
+  today: boolean;
   currentTime: Date;
   locale: string;
-  occurrence: CareTaskOccurrence;
+  occurrence: ReminderListItem;
   onComplete: () => void;
   onPress: () => void;
   onUndo: () => void;
 }) {
   const { t } = useTranslation();
   const status = getCareTaskStatus(occurrence, currentTime);
-  const canComplete = status === 'due' || status === 'overdue';
-  const dayLabel = formatTaskDayLabel(
+  const canComplete = today && (status === 'due' || status === 'overdue');
+  const canUndo = today && occurrence.completion_id && occurrence.can_undo;
+  const dayLabel = today
+    ? formatTaskDayLabel(
+        occurrence.scheduled_for,
+        occurrence.time_zone,
+        locale,
+        t,
+      )
+    : null;
+  const time = formatTaskTime(
     occurrence.scheduled_for,
     occurrence.time_zone,
     locale,
-    t,
   );
-  return (
-    <View style={styles.taskCard}>
+  const dateLabel =
+    dayLabel ??
+    new Intl.DateTimeFormat(locale, {
+      month: 'short',
+      day: 'numeric',
+      weekday: 'short',
+      timeZone: occurrence.time_zone,
+    }).format(new Date(occurrence.scheduled_for));
+  if (occurrence.continuation) {
+    return (
       <Pressable
-        accessibilityLabel={t('reminders.rowAccessibility', {
-          petName: occurrence.pet_name,
-          status: t(`reminders.status.${status}`),
-          time: `${dayLabel} ${formatTaskTime(
-            occurrence.scheduled_for,
-            occurrence.time_zone,
-            locale,
-          )}`,
-          title: occurrence.title,
-        })}
         accessibilityRole="button"
+        accessibilityLabel={[occurrence.title, dateLabel, time].join(', ')}
         onPress={onPress}
-        style={({ pressed }) => [styles.taskMain, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.row,
+          last && styles.last,
+          pressed && styles.pressed,
+        ]}
       >
-        <View style={styles.taskIcon}>
-          <Ionicons
-            color={lightColors.secondary}
-            name={
-              occurrence.task_category === 'birthday'
-                ? 'gift-outline'
-                : careTypeIcons[occurrence.care_type ?? 'other']
-            }
-            size={22}
-          />
-        </View>
-        <View style={styles.taskCopy}>
-          <View style={styles.taskTitleRow}>
-            <AppText style={styles.taskTitle} variant="headline">
-              {occurrence.title}
-            </AppText>
-            <View style={[styles.status, styles[`status_${status}`]]}>
-              <AppText variant="caption">
-                {t(`reminders.status.${status}`)}
-              </AppText>
-            </View>
-          </View>
-          {occurrence.task_category === 'birthday' ? (
-            <View
-              accessibilityLabel={t('reminders.categories.birthday')}
-              style={styles.categoryBadge}
-            >
-              <Ionicons
-                color={lightColors.primary}
-                name="gift-outline"
-                size={14}
-              />
-              <AppText tone="brand" variant="caption">
-                {t('reminders.categories.birthday')}
-              </AppText>
-            </View>
-          ) : null}
-          <AppText tone="secondary" variant="footnote">
-            {dayLabel} ·{' '}
-            {formatTaskTime(
-              occurrence.scheduled_for,
-              occurrence.time_zone,
-              locale,
-            )}{' '}
-            ·{' '}
-            {occurrence.task_category === 'birthday'
-              ? scheduleTypeLabel(occurrence.schedule_type, t)
-              : `${taskKindLabel(occurrence.care_type, t)} · ${scheduleTypeLabel(
-                  occurrence.schedule_type,
-                  t,
-                )}`}
-          </AppText>
-          <AppText tone="tertiary" variant="caption">
-            {occurrence.completion_id
-              ? t('reminders.completedBy', {
-                  name: resolveHistoricalActorDisplayName({
-                    actorId: occurrence.completed_by,
-                    displayName: occurrence.completer_display_name,
-                    t,
-                  }),
-                  time: occurrence.completed_at
-                    ? formatTaskTime(
-                        occurrence.completed_at,
-                        occurrence.time_zone,
-                        locale,
-                      )
-                    : '',
-                })
-              : t('reminders.createdBy', {
-                  name: resolveHistoricalActorDisplayName({
-                    actorId: occurrence.created_by,
-                    displayName: occurrence.creator_display_name,
-                    t,
-                  }),
-                })}
-          </AppText>
+        <View style={[styles.line, styles.following]}>
+          <AppText style={styles.followingDate}>{dateLabel}</AppText>
+          <AppText style={styles.time}>{time}</AppText>
         </View>
       </Pressable>
-      <View style={styles.taskActions}>
-        {canComplete ? (
-          <AppButton
-            label={t('reminders.complete.action')}
-            onPress={onComplete}
-            style={styles.inlineButton}
-            variant="secondary"
+    );
+  }
+  const { series } = occurrence;
+  const toggleLabel = series
+    ? series.expanded
+      ? t('reminders.collapseDates')
+      : t('reminders.moreDates', { count: series.remaining })
+    : '';
+  const birthday = occurrence.task_category === 'birthday';
+  const kind = occurrence.care_type;
+  const appearance = birthday
+    ? { ...checkInAppearance.medicine, icon: 'gift-outline' as const }
+    : kind === 'health'
+      ? { ...checkInAppearance.energy, icon: 'heart-outline' as const }
+      : checkInAppearance[kind ?? 'other'];
+  const category = birthday
+    ? t('reminders.categories.birthday')
+    : taskKindLabel(kind, t);
+  const detail = [
+    category === occurrence.title ? null : category,
+    scheduleTypeLabel(occurrence.schedule_type, t),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const actorId = occurrence.completion_id
+    ? occurrence.completed_by
+    : occurrence.created_by;
+  const member = actorId ? members.get(actorId) : undefined;
+  const name = resolveHistoricalActorDisplayName(
+    occurrence.completion_id
+      ? {
+          actorId: occurrence.completed_by,
+          displayName: occurrence.completer_display_name ?? member?.displayName,
+          t,
+        }
+      : {
+          actorId: occurrence.created_by,
+          displayName: occurrence.creator_display_name ?? member?.displayName,
+          t,
+        },
+  );
+  const actor = occurrence.completion_id
+    ? t('reminders.completedBy', {
+        name,
+        time: occurrence.completed_at
+          ? formatTaskTime(
+              occurrence.completed_at,
+              occurrence.time_zone,
+              locale,
+            )
+          : '',
+      })
+    : t('reminders.createdBy', { name });
+  const action = canComplete
+    ? t('reminders.complete.action')
+    : t('reminders.undo.action');
+  return (
+    <View
+      style={[
+        styles.row,
+        first ? styles.first : styles.divider,
+        last && styles.last,
+      ]}
+    >
+      <Pressable
+        accessibilityLabel={[
+          t('reminders.rowAccessibility', {
+            petName: occurrence.pet_name,
+            status: t(`reminders.status.${status}`),
+            time: dateLabel + ' ' + time,
+            title: occurrence.title,
+          }),
+          detail,
+          actor,
+        ].join(', ')}
+        accessibilityRole="button"
+        onPress={onPress}
+        style={({ pressed }) => [styles.main, pressed && styles.pressed]}
+      >
+        <View style={[styles.icon, { backgroundColor: appearance.tint }]}>
+          <MaterialCommunityIcons
+            accessible={false}
+            name={appearance.icon}
+            size={22}
+            color={appearance.ink}
           />
+        </View>
+        <View style={styles.copy}>
+          <View style={[styles.line, compact && styles.stack]}>
+            <AppText style={styles.taskTitle}>{occurrence.title}</AppText>
+            <AppText style={styles.time}>
+              {today && dayLabel === t('reminders.dayLabel.today')
+                ? time
+                : dateLabel + ' · ' + time}
+            </AppText>
+          </View>
+          <View style={styles.line}>
+            <AppText style={styles.meta}>{detail}</AppText>
+            {today ? (
+              <AppText style={[styles.status, styles[status]]}>
+                {t(`reminders.status.${status}`)}
+              </AppText>
+            ) : null}
+          </View>
+        </View>
+      </Pressable>
+      <View style={[styles.footer, compact && styles.stack]}>
+        <Pressable
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          onPress={onPress}
+          style={styles.byline}
+        >
+          <Avatar
+            accessibilityLabel={name}
+            name={name}
+            size={20}
+            fallbackColors={journalAvatarColors}
+            source={
+              member?.avatarPath
+                ? createStorageImageSource(
+                    profileAvatarBucket,
+                    member.avatarPath,
+                    member.avatarUrl,
+                  )
+                : null
+            }
+          />
+          <AppText
+            accessible={false}
+            numberOfLines={compact || occurrence.completion_id ? undefined : 1}
+            style={styles.actor}
+          >
+            {occurrence.completion_id ? actor : name}
+          </AppText>
+        </Pressable>
+        {series ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: series.expanded }}
+            accessibilityLabel={[occurrence.title, toggleLabel].join(', ')}
+            onPress={() => onToggle(series.key)}
+            style={({ pressed }) => [
+              styles.action,
+              styles.toggle,
+              pressed && styles.pressed,
+            ]}
+          >
+            <AppText style={styles.toggleText}>{toggleLabel}</AppText>
+            <Ionicons
+              name={series.expanded ? 'chevron-up' : 'chevron-down'}
+              size={14}
+              color={colors.controlSecondaryText}
+            />
+          </Pressable>
         ) : null}
-        {occurrence.completion_id && occurrence.can_undo ? (
-          <AppButton
-            label={t('reminders.undo.action')}
-            onPress={onUndo}
-            style={styles.inlineButton}
-            variant="ghost"
-          />
+        {canComplete || canUndo ? (
+          <Pressable
+            accessibilityLabel={[action, occurrence.title, time].join(', ')}
+            accessibilityRole="button"
+            onPress={canComplete ? onComplete : onUndo}
+            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          >
+            <View style={canComplete ? styles.complete : styles.undo}>
+              <AppText style={canComplete ? styles.completeLabel : styles.meta}>
+                {action}
+              </AppText>
+            </View>
+          </Pressable>
         ) : null}
       </View>
     </View>
@@ -579,73 +760,224 @@ function OccurrenceCard({
 }
 
 const styles = StyleSheet.create({
-  content: { gap: spacing.xl, paddingTop: spacing.md },
-  categoryBadge: {
-    minHeight: 24,
+  screen: { flex: 1, backgroundColor: colors.background },
+  header: {
+    ...contentStyles.readable,
+    minHeight: 56,
     alignItems: 'center',
+    flexDirection: 'row',
+    paddingHorizontal: 8,
+  },
+  clear: { backgroundColor: 'transparent' },
+  title: {
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    color: colors.text,
+    textAlign: 'center',
+    flexShrink: 1,
+    width: '100%',
+  },
+  list: { ...contentStyles.readable, flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: 18, paddingBottom: 32 },
+  pet: {
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     flexDirection: 'row',
-    gap: spacing.xs,
-    backgroundColor: lightColors.primarySoft,
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.sm,
-  },
-  header: { alignItems: 'flex-start', flexDirection: 'row', gap: spacing.md },
-  headerCopy: { flex: 1, gap: spacing.xs },
-  permissionBanner: {
     alignItems: 'center',
+    gap: 10,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  petName: {
+    fontSize: 21,
+    lineHeight: 27,
+    fontWeight: '600',
+    flexShrink: 1,
+    color: colors.text,
+  },
+  notice: {
+    marginTop: 14,
+    borderRadius: 16,
+    backgroundColor: checkInAppearance.feeding.tint,
+    padding: 14,
     flexDirection: 'row',
-    gap: spacing.md,
-    backgroundColor: '#FFF4DD',
-    borderRadius: radius.lg,
-    padding: spacing.lg,
+    gap: 10,
   },
-  bannerCopy: { flex: 1, gap: spacing.xxs },
-  petSelector: {
-    minHeight: 70,
-    alignItems: 'center',
+  noticeTitle: {
+    color: colors.text,
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: '600',
+  },
+  noticeAction: {
+    color: checkInAppearance.feeding.ink,
+    fontSize: 14,
+    lineHeight: 21,
+    fontWeight: '600',
+  },
+  sectionTitle: {
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    color: colors.text,
+    paddingHorizontal: 4,
+    marginTop: 20,
+    marginBottom: 10,
+  },
+  quiet: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.secondaryText,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+  },
+  row: { paddingHorizontal: 14, backgroundColor: colors.surface },
+  first: { borderTopLeftRadius: 18, borderTopRightRadius: 18 },
+  last: { borderBottomLeftRadius: 18, borderBottomRightRadius: 18 },
+  divider: {
+    borderTopColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  main: {
     flexDirection: 'row',
-    gap: spacing.md,
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-  },
-  petCopy: { flex: 1 },
-  section: { gap: spacing.md },
-  loadingCard: { gap: spacing.md, paddingVertical: spacing.xl },
-  fullEmpty: { minHeight: 340, justifyContent: 'center' },
-  taskCard: {
-    gap: spacing.sm,
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-  },
-  taskMain: {
     alignItems: 'flex-start',
-    flexDirection: 'row',
-    gap: spacing.md,
+    gap: 11,
+    paddingTop: 14,
+    minHeight: 48,
   },
-  taskIcon: {
-    width: 42,
-    height: 42,
+  icon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
     alignItems: 'center',
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.full,
     justifyContent: 'center',
   },
-  taskCopy: { flex: 1, gap: spacing.xs },
-  taskActions: { alignItems: 'flex-start', marginLeft: 42 + spacing.md },
-  taskTitleRow: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm },
-  taskTitle: { flex: 1 },
-  status: {
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
+  copy: { flex: 1, gap: 4 },
+  line: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    columnGap: 8,
+    rowGap: 3,
   },
-  status_completed: { backgroundColor: lightColors.secondarySoft },
-  status_due: { backgroundColor: lightColors.primarySoft },
-  status_overdue: { backgroundColor: '#F9E7E7' },
-  status_upcoming: { backgroundColor: lightColors.surfaceSecondary },
-  inlineButton: { alignSelf: 'flex-start', marginTop: spacing.xs },
-  pressed: { opacity: 0.68 },
+  stack: { flexDirection: 'column', alignItems: 'flex-start', rowGap: 3 },
+  taskTitle: {
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.text,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  time: {
+    fontVariant: ['tabular-nums'],
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: '500',
+    color: colors.controlText,
+  },
+  meta: { fontSize: 13, lineHeight: 19, color: colors.secondaryText },
+  status: { fontSize: 13, lineHeight: 19, fontWeight: '500' },
+  upcoming: { color: colors.secondaryText },
+  due: { color: checkInAppearance.feeding.ink },
+  overdue: { color: checkInAppearance.medicine.ink },
+  completed: { color: checkInAppearance.walk.ink },
+  footer: {
+    marginLeft: 49,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingBottom: 10,
+    paddingTop: 3,
+  },
+  byline: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  toggleText: {
+    color: colors.controlSecondaryText,
+    fontWeight: '500',
+    fontSize: 13,
+    lineHeight: 19,
+    flexShrink: 1,
+  },
+  following: {
+    marginLeft: 49,
+    minHeight: 44,
+    paddingVertical: 10,
+    borderTopColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  followingDate: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: colors.controlSecondaryText,
+  },
+  actor: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.secondaryText,
+    flexShrink: 1,
+  },
+  action: {
+    minHeight: 44,
+    minWidth: 44,
+    maxWidth: '100%',
+    justifyContent: 'center',
+  },
+  complete: {
+    borderRadius: 18,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    backgroundColor: checkInAppearance.walk.tint,
+  },
+  completeLabel: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
+    color: checkInAppearance.walk.ink,
+    textAlign: 'center',
+  },
+  undo: { paddingVertical: 6 },
+  pressed: { opacity: 0.62 },
+  state: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 36,
+    paddingBottom: 80,
+  },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: checkInAppearance.feeding.tint,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  stateBody: {
+    color: colors.secondaryText,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+  error: { color: colors.danger, textAlign: 'center' },
+  primary: {
+    minHeight: 44,
+    justifyContent: 'center',
+    borderRadius: 24,
+    backgroundColor: colors.controlText,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    marginTop: 10,
+  },
+  primaryLabel: {
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: '600',
+    color: colors.surface,
+    textAlign: 'center',
+  },
 });

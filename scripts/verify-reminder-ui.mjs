@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { upcomingReminderRows } from '../src/features/reminders/upcoming-reminders.ts';
 
 import {
   formatReminderDate,
@@ -243,4 +245,111 @@ await Promise.all(
 );
 console.log(
   `PASS: Reminder timezone presentation removed; RPC/schema/notification timezone wiring retained; ${uiPaths.length} UI source files (including Schedule) have no direct raw timezone presentation.`,
+);
+
+// Exercise the list's action gates independently of the device clock.
+const gates = screen.slice(
+  screen.indexOf('  const canComplete ='),
+  screen.indexOf('  const dayLabel ='),
+);
+for (const today of [true, false]) {
+  for (const status of ['upcoming', 'due', 'overdue', 'completed']) {
+    for (const canUndo of [false, true]) {
+      const occurrence = {
+        completion_id: status === 'completed' ? 'id' : null,
+        can_undo: canUndo,
+      };
+      const result = runInNewContext(gates + '\n({canComplete,canUndo})', {
+        today,
+        status,
+        occurrence,
+      });
+      assert.equal(
+        result.canComplete,
+        today && ['due', 'overdue'].includes(status),
+      );
+      assert.equal(
+        Boolean(result.canUndo),
+        today && status === 'completed' && canUndo,
+      );
+    }
+  }
+}
+assert.match(screen, /today=\{section.key === 'today'\}/u);
+assert.match(screen, /onPress=\{canComplete \? onComplete : onUndo\}/u);
+assert.match(
+  screen,
+  /keyExtractor=\{\(item\) => item.task_id \+ '-' \+ item.scheduled_for\}/u,
+);
+assert.match(screen, /name=\{appearance.icon\}/u);
+assert.match(screen, /occurrence.task_category === 'birthday'/u);
+assert.match(
+  screen,
+  /formatTaskTime\(\s*occurrence.scheduled_for,\s*occurrence.time_zone,/u,
+);
+console.log(
+  'PASS: Reminder time zone, recurring row identity and today-only completion and undo controls.',
+);
+
+const reminder = (
+  task_id,
+  scheduled_for,
+  schedule_type = 'daily',
+  pet_id = 'mochi',
+) =>
+  Object.freeze({
+    task_id,
+    scheduled_for,
+    schedule_type,
+    pet_id,
+    title: 'Dinner',
+    care_type: 'feeding',
+  });
+const fixtures = Object.freeze([
+  reminder('a', '2027-01-02T18:00:00+08:00'),
+  reminder('b', '2027-01-08T17:00:00+08:00', 'weekly'),
+  reminder('single', '2027-01-01T10:30:00Z', 'once'),
+  reminder('a', '2027-01-01T18:00:00+08:00'),
+  reminder('a', '2027-01-01T12:00:00Z', 'daily', 'other-pet'),
+  reminder('b', '2027-01-01T17:00:00+08:00', 'weekly'),
+  reminder('a', '2027-01-04T18:00:00+08:00'),
+]);
+const collapsed = upcomingReminderRows(fixtures, new Set());
+assert.deepEqual(
+  collapsed.map((item) => item.task_id),
+  ['b', 'a', 'single', 'a'],
+);
+assert.deepEqual(
+  collapsed.map((item) => item.series?.remaining),
+  [1, 2, undefined, undefined],
+);
+assert.equal(collapsed[1].scheduled_for, fixtures[3].scheduled_for);
+assert.equal(collapsed[2], fixtures[2]);
+const expandedKeys = new Set([collapsed[1].series.key]);
+const expanded = upcomingReminderRows(fixtures, expandedKeys);
+assert.equal(expanded[1].series.expanded, true);
+assert.deepEqual(
+  expanded
+    .filter((item) => item.continuation)
+    .map((item) => item.scheduled_for),
+  [fixtures[0].scheduled_for, fixtures[6].scheduled_for],
+);
+expandedKeys.add(collapsed[0].series.key);
+const identities = (items) =>
+  items
+    .map((item) => [item.pet_id, item.task_id, item.scheduled_for].join('|'))
+    .sort();
+assert.deepEqual(
+  identities(upcomingReminderRows(fixtures, expandedKeys)),
+  identities(fixtures),
+);
+expandedKeys.clear();
+assert.deepEqual(upcomingReminderRows(fixtures, expandedKeys), collapsed);
+assert.deepEqual(upcomingReminderRows([], expandedKeys), []);
+assert.match(screen, /data: today,/u);
+assert.match(screen, /upcomingReminderRows\(upcoming, expandedKeys\)/u);
+assert.match(screen, /accessibilityState=\{\{ expanded: series.expanded \}\}/u);
+assert.match(screen, /onPress=\{\(\) => onToggle\(series.key\)\}/u);
+console.log(
+  'PASS: separate same-name rules and pets, one-off reminders, chronological order across offsets, expand/collapse and exact occurrence preservation.',
 );
