@@ -4,8 +4,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
-  Platform,
   Pressable,
   Share,
   StyleSheet,
@@ -25,7 +23,11 @@ import { usePet } from '@/features/pets/pet-queries';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
 import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 
-import { FamilyManagementPage, FamilyNotice } from './family-management-layout';
+import {
+  FamilyActionSheet,
+  FamilyManagementPage,
+  FamilyNotice,
+} from './family-management-layout';
 
 import {
   useActivePetInvite,
@@ -67,12 +69,17 @@ export default function PetMembersScreen() {
   const removeMember = useRemovePetMember(id);
   const [openedAt] = useState(() => Date.now());
   const [createdInvite, setCreatedInvite] = useState<{
+    ownerId: string;
+    petId: string;
     id: string;
     code: string;
   } | null>(null);
   const visibleCode =
-    createdInvite?.id === activeInviteQuery.data?.id
-      ? (createdInvite?.code ?? null)
+    isOwner &&
+    createdInvite?.ownerId === user?.id &&
+    createdInvite?.petId === id &&
+    createdInvite.id === activeInviteQuery.data?.id
+      ? createdInvite.code
       : null;
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -118,114 +125,81 @@ export default function PetMembersScreen() {
     return 'active' as const;
   })();
 
-  const handleCreateInvite = async () => {
-    if (!isOwner || !capacityQuery.canCreate) return;
-    const perform = async () => {
-      setActionError(null);
-      try {
-        const invite = await createInvite.mutateAsync();
-        setCreatedInvite({ id: invite.id, code: invite.code });
-      } catch (error) {
-        setActionError(
-          isFreeFamilyMemberLimitError(error)
-            ? t('family.invite.freeLimit')
-            : isFamilyMemberLimitError(error)
-              ? t('family.invite.memberLimit', { maximum: 10 })
-              : isFamilyInvitePermissionError(error)
-                ? t('family.errors.invitePermission')
-                : t('family.errors.createInvite'),
-        );
-        void capacityQuery.refetch();
-      }
-    };
+  const [sheet, setSheet] = useState<{
+    petId: string;
+    ownerId: string;
+    action:
+      | { kind: 'remove'; memberId: string }
+      | { kind: 'replace' | 'revoke' | 'share'; inviteId: string | undefined };
+  } | null>(null);
+  const busy =
+    createInvite.isPending || revokeInvite.isPending || removeMember.isPending;
+  const closeSheet = () => setSheet(null);
+  const openSheet = (action: NonNullable<typeof sheet>['action']) => {
+    if (user && isOwner && !busy)
+      setSheet({ petId: id, ownerId: user.id, action });
+  };
+  const performCreate = async () => {
+    if (!user || !isOwner || !capacityQuery.canCreate || busy) return;
+    closeSheet();
+
+    setActionError(null);
+    try {
+      const invite = await createInvite.mutateAsync();
+      setCreatedInvite({
+        ownerId: user.id,
+        petId: id,
+        id: invite.id,
+        code: invite.code,
+      });
+      openSheet({ kind: 'share', inviteId: invite.id });
+    } catch (error) {
+      setActionError(
+        isFreeFamilyMemberLimitError(error)
+          ? t('family.invite.freeLimit')
+          : isFamilyMemberLimitError(error)
+            ? t('family.invite.memberLimit', { maximum: 10 })
+            : isFamilyInvitePermissionError(error)
+              ? t('family.errors.invitePermission')
+              : t('family.errors.createInvite'),
+      );
+      void capacityQuery.refetch();
+    }
+  };
+  const handleCreateInvite = () => {
+    if (!user || !isOwner || !capacityQuery.canCreate || busy) return;
     if (capacity && capacity.legacyRemaining > 0) {
-      if (Platform.OS === 'web') {
-        if (globalThis.confirm(t('family.invite.replaceLegacyBody')))
-          await perform();
-      } else {
-        Alert.alert(
-          t('family.invite.replaceLegacyTitle'),
-          t('family.invite.replaceLegacyBody'),
-          [
-            { text: t('common.cancel'), style: 'cancel' },
-            { text: t('common.continue'), onPress: () => void perform() },
-          ],
-        );
-      }
+      openSheet({ kind: 'replace', inviteId: activeInviteQuery.data?.id });
       return;
     }
-    await perform();
+    void performCreate();
   };
-
   const handleRevokeInvite = async () => {
-    const perform = async () => {
-      setActionError(null);
-      try {
-        await revokeInvite.mutateAsync();
-        setCreatedInvite(null);
-      } catch (error) {
-        setActionError(
-          isFamilyInvitePermissionError(error)
-            ? t('family.errors.invitePermission')
-            : t('family.errors.revokeInvite'),
-        );
-      }
-    };
+    if (!isOwner || busy) return;
+    closeSheet();
 
-    if (Platform.OS === 'web') {
-      if (globalThis.confirm(t('family.invite.revokeConfirm'))) {
-        await perform();
-      }
-      return;
+    setActionError(null);
+    try {
+      await revokeInvite.mutateAsync();
+      setCreatedInvite(null);
+    } catch (error) {
+      setActionError(
+        isFamilyInvitePermissionError(error)
+          ? t('family.errors.invitePermission')
+          : t('family.errors.revokeInvite'),
+      );
     }
-
-    Alert.alert(
-      t('family.invite.revokeTitle'),
-      t('family.invite.revokeConfirm'),
-      [
-        { style: 'cancel', text: t('common.cancel') },
-        {
-          onPress: () => void perform(),
-          style: 'destructive',
-          text: t('family.invite.revoke'),
-        },
-      ],
-    );
   };
+  const handleRemoveMember = async (memberUserId: string) => {
+    if (!isOwner || busy || memberUserId === user?.id) return;
+    closeSheet();
 
-  const handleRemoveMember = (memberUserId: string, displayName: string) => {
-    const perform = async () => {
-      setActionError(null);
-      try {
-        await removeMember.mutateAsync(memberUserId);
-      } catch {
-        setActionError(t('family.errors.removeMember'));
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      if (
-        globalThis.confirm(
-          t('family.members.removeConfirm', { name: displayName }),
-        )
-      ) {
-        void perform();
-      }
-      return;
+    setActionError(null);
+    try {
+      await removeMember.mutateAsync(memberUserId);
+    } catch {
+      setActionError(t('family.errors.removeMember'));
     }
-
-    Alert.alert(
-      t('family.members.removeTitle', { name: displayName }),
-      t('family.members.removeConfirm', { name: displayName }),
-      [
-        { style: 'cancel', text: t('common.cancel') },
-        {
-          onPress: () => void perform(),
-          style: 'destructive',
-          text: t('family.members.remove'),
-        },
-      ],
-    );
   };
 
   const navigation = {
@@ -269,6 +243,90 @@ export default function PetMembersScreen() {
       }).format(new Date(invite.expires_at))
     : null;
 
+  const action =
+    isOwner && sheet?.petId === id && sheet.ownerId === user?.id
+      ? sheet.action
+      : null;
+  const target =
+    action?.kind === 'remove'
+      ? members.find(
+          (member) =>
+            member.userId === action.memberId &&
+            member.userId !== user?.id &&
+            (member.role === 'member' || member.role === 'viewer'),
+        )
+      : undefined;
+  const invitationAction =
+    action && action.kind !== 'remove' && action.inviteId === invite?.id
+      ? action.kind
+      : null;
+  const shareable =
+    visibleCode && inviteState === 'active' ? visibleCode : null;
+  const details =
+    invite && inviteState
+      ? inviteState === 'active'
+        ? t('family.invite.activeDetails', {
+            expiresAt: formattedExpiration,
+            maxUses: invite.max_uses,
+            usedCount: invite.used_count,
+          })
+        : t(`family.invite.${inviteState}`)
+      : null;
+  const sharing = invitationAction === 'share' && !!shareable;
+  const shareContent = shareable ? (
+    <View style={styles.inviteDetails}>
+      <View style={[styles.codeBlock, sharing && styles.sheetCode]}>
+        <AppText style={styles.secondary}>
+          {t('family.invite.codeLabel')}
+        </AppText>
+        <AppText selectable style={styles.code} variant="largeTitle">
+          {shareable}
+        </AppText>
+      </View>
+      <AppText style={styles.note}>{details}</AppText>
+      <View style={styles.buttonRow}>
+        <AppButton
+          icon={
+            <Ionicons
+              name="copy-outline"
+              size={18}
+              color={homeColors.controlText}
+            />
+          }
+          label={t('family.invite.copy')}
+          onPress={() => {
+            void Clipboard.setStringAsync(shareable).then(() => {
+              if (sharing)
+                setSheet((current) => (current === sheet ? null : current));
+              showFeedback(t('family.invite.copiedBody'));
+            });
+          }}
+          style={styles.rowButton}
+          variant="secondary"
+        />
+        <AppButton
+          icon={
+            <Ionicons
+              name="share-outline"
+              size={18}
+              color={homeColors.surface}
+            />
+          }
+          label={t('family.invite.share')}
+          onPress={() => {
+            void Share.share({
+              message: t('family.invite.shareMessage', {
+                code: shareable,
+                name: pet.name,
+              }),
+            });
+          }}
+          style={[styles.rowButton, styles.primary]}
+        />
+      </View>
+    </View>
+  ) : null;
+
   return (
     <FamilyManagementPage {...navigation}>
       <View style={styles.section}>
@@ -311,10 +369,10 @@ export default function PetMembersScreen() {
               (member.role === 'member' || member.role === 'viewer') ? (
                 <RemoveAction
                   name={member.displayName}
-                  disabled={removeMember.isPending}
+                  disabled={busy}
                   label={t('family.members.remove')}
                   onPress={() =>
-                    handleRemoveMember(member.userId, member.displayName)
+                    openSheet({ kind: 'remove', memberId: member.userId })
                   }
                 />
               ) : null}
@@ -338,85 +396,35 @@ export default function PetMembersScreen() {
                   {t('family.invite.loading')}
                 </AppText>
               </View>
-            ) : null}
-            {invite ? (
-              <View style={styles.inviteDetails}>
-                {visibleCode ? (
-                  <View style={styles.codeBlock}>
-                    <AppText style={styles.secondary}>
-                      {t('family.invite.codeLabel')}
-                    </AppText>
-                    <AppText
-                      selectable
-                      style={styles.code}
-                      variant="largeTitle"
-                    >
-                      {visibleCode}
-                    </AppText>
-                  </View>
-                ) : (
-                  <AppText style={styles.secondary}>
-                    {t('family.invite.codeHidden')}
-                  </AppText>
-                )}
-
-                <AppText style={styles.note}>
-                  {inviteState === 'active'
-                    ? t('family.invite.activeDetails', {
-                        expiresAt: formattedExpiration,
-                        maxUses: invite.max_uses,
-                        usedCount: invite.used_count,
-                      })
-                    : t(`family.invite.${inviteState}`)}
+            ) : activeInviteQuery.isError && !invite ? (
+              <>
+                <AppText accessibilityRole="alert" style={styles.error}>
+                  {t('family.invite.loadError')}
                 </AppText>
-
-                {visibleCode ? (
-                  <View style={styles.buttonRow}>
-                    <AppButton
-                      icon={
-                        <Ionicons
-                          name="copy-outline"
-                          size={18}
-                          color={homeColors.controlText}
-                        />
-                      }
-                      label={t('family.invite.copy')}
-                      onPress={() => {
-                        void Clipboard.setStringAsync(visibleCode).then(() => {
-                          showFeedback(t('family.invite.copiedBody'));
-                        });
-                      }}
-                      style={styles.rowButton}
-                      variant="secondary"
-                    />
-                    <AppButton
-                      icon={
-                        <Ionicons
-                          name="share-outline"
-                          size={18}
-                          color={homeColors.controlText}
-                        />
-                      }
-                      label={t('family.invite.share')}
-                      onPress={() => {
-                        void Share.share({
-                          message: t('family.invite.shareMessage', {
-                            code: visibleCode,
-                            name: pet.name,
-                          }),
-                        });
-                      }}
-                      style={styles.rowButton}
-                      variant="secondary"
-                    />
-                  </View>
-                ) : null}
-
+                <AppButton
+                  label={t('common.retry')}
+                  onPress={() => void refetchInvite()}
+                  variant="secondary"
+                  style={styles.secondaryButton}
+                />
+              </>
+            ) : invite ? (
+              <View style={styles.inviteDetails}>
+                {shareContent ?? (
+                  <>
+                    {inviteState === 'active' ? (
+                      <AppText style={styles.secondary}>
+                        {t('family.invite.codeHidden')}
+                      </AppText>
+                    ) : null}
+                    <AppText style={styles.note}>{details}</AppText>
+                  </>
+                )}
                 <View style={styles.divider}>
                   <SettingsRow
                     neutral
                     icon="refresh-outline"
-                    disabled={!capacityQuery.canCreate || !isOwner}
+                    disabled={!capacityQuery.canCreate || !isOwner || busy}
                     label={t('family.invite.regenerate')}
                     busy={createInvite.isPending}
                     onPress={() => void handleCreateInvite()}
@@ -428,13 +436,16 @@ export default function PetMembersScreen() {
                     icon="close-circle-outline"
                     label={t('family.invite.revoke')}
                     busy={revokeInvite.isPending}
-                    onPress={() => void handleRevokeInvite()}
+                    disabled={busy}
+                    onPress={() =>
+                      openSheet({ kind: 'revoke', inviteId: invite.id })
+                    }
                   />
                 </View>
               </View>
             ) : (
               <AppButton
-                disabled={!capacityQuery.canCreate || !isOwner}
+                disabled={!capacityQuery.canCreate || !isOwner || busy}
                 style={styles.primary}
                 label={t('family.invite.create')}
                 loading={createInvite.isPending}
@@ -485,6 +496,61 @@ export default function PetMembersScreen() {
           ) : null}
         </View>
       ) : null}
+      {target ? (
+        <FamilyActionSheet
+          title={t('family.members.removeTitle', { name: target.displayName })}
+          body={
+            capabilityQuery.data === 'FAMILY_MULTI_PET'
+              ? t('family.lifecycle.removeBody', {
+                  name: target.displayName,
+                  role: t(`family.roles.${target.role}`),
+                })
+              : t('family.members.removeConfirm', { name: target.displayName })
+          }
+          onClose={closeSheet}
+          confirm={{
+            danger: true,
+            disabled: busy,
+            label: t('family.members.remove'),
+            onPress: () => void handleRemoveMember(target.userId),
+          }}
+        />
+      ) : null}
+      {invitationAction === 'replace' ? (
+        <FamilyActionSheet
+          title={t('family.invite.replaceLegacyTitle')}
+          body={t('family.invite.replaceLegacyBody')}
+          onClose={closeSheet}
+          confirm={{
+            disabled: busy || !capacityQuery.canCreate,
+            label: t('common.continue'),
+            onPress: () => void performCreate(),
+          }}
+        />
+      ) : null}
+      {invitationAction === 'revoke' && invite ? (
+        <FamilyActionSheet
+          title={t('family.invite.revokeTitle')}
+          body={t('family.invite.revokeConfirm')}
+          onClose={closeSheet}
+          confirm={{
+            disabled: busy,
+            danger: true,
+            label: t('family.invite.revoke'),
+            onPress: () => void handleRevokeInvite(),
+          }}
+        />
+      ) : null}
+      {sharing ? (
+        <FamilyActionSheet
+          title={t('family.invite.title', { name: pet.name })}
+          body={t('family.invite.fixedRules', { maximum: memberLimit })}
+          onClose={closeSheet}
+          closeLabel={t('common.done')}
+        >
+          {shareContent}
+        </FamilyActionSheet>
+      ) : null}
       {actionError ? (
         <AppText accessibilityRole="alert" style={styles.error}>
           {actionError}
@@ -517,7 +583,12 @@ function RemoveAction({
         (disabled || pressed) && styles.dim,
       ]}
     >
-      <AppText style={styles.error}>{label}</AppText>
+      <Ionicons
+        accessible={false}
+        name="ellipsis-horizontal"
+        size={22}
+        color={homeColors.controlText}
+      />
     </Pressable>
   );
 }
@@ -565,7 +636,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
     maxWidth: '38%',
     justifyContent: 'center',
-    alignItems: 'flex-end',
+    alignItems: 'center',
+    marginRight: -8,
   },
   dim: { opacity: 0.5 },
   error: { fontSize: 14, lineHeight: 20, color: homeColors.danger },
@@ -583,10 +655,11 @@ const styles = StyleSheet.create({
     color: homeColors.secondaryText,
     marginHorizontal: 12,
   },
+  sheetCode: { backgroundColor: homeColors.surface },
   codeBlock: {
     alignItems: 'center',
-    backgroundColor: homeColors.background,
-    borderRadius: 12,
+    backgroundColor: homeColors.controlSurface,
+    borderRadius: 16,
     gap: 4,
     padding: 14,
   },
@@ -594,7 +667,7 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 34,
     fontWeight: '600',
-    letterSpacing: 3,
+    letterSpacing: 2,
     textAlign: 'center',
     color: homeColors.text,
   },

@@ -477,6 +477,7 @@ export default function ScheduleScreen() {
       )}
 
       <PetSwitcherModal
+        canAddPet={petsState.canAddPet}
         currentPetId={petId}
         onAddPet={() => {
           setIsSwitcherOpen(false);

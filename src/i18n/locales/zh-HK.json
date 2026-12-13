@@ -527,6 +527,7 @@
       "title": "邀請家人加入照顧{{name}}",
       "fixedRules": "7 日內有效 · 家庭總人數最多 {{maximum}} 人（包含擁有者）",
       "memberLimit": "家庭成員已達 {{maximum}} 人上限。所有現有成員仍可正常使用，只限制新增邀請。",
+      "loadError": "暫時無法載入目前邀請，請重試。",
       "loading": "正在檢查目前邀請…",
       "create": "建立邀請碼",
       "regenerate": "重新產生邀請碼",

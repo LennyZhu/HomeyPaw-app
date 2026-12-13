@@ -226,6 +226,7 @@ export default function NewCareTaskScreen() {
       )}
 
       <PetSwitcherModal
+        canAddPet={petsState.canAddPet}
         currentPetId={selectedPet?.id ?? null}
         onAddPet={() => {
           setIsSwitcherOpen(false);

@@ -220,6 +220,7 @@ export default function NewCareScreen() {
         />
       </ScrollView>
       <PetSwitcherModal
+        canAddPet={petsState.canAddPet}
         currentPetId={petsState.currentPetId}
         onAddPet={() => {
           setIsSwitcherOpen(false);

@@ -450,6 +450,7 @@ export default function RemindersScreen() {
         )}
       />
       <PetSwitcherModal
+        canAddPet={petsState.canAddPet}
         currentPetId={pet?.id ?? null}
         onAddPet={() => {
           setIsSwitcherOpen(false);

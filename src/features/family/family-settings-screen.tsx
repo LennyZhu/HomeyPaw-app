@@ -30,7 +30,11 @@ import { PetAvatar } from '@/features/pets/components/pet-avatar';
 import { getPetSummaryLabel } from '@/features/pets/pet-display';
 
 import { clearRevokedFamilyAccess } from './family-access-cleanup';
-import { FamilyManagementPage, FamilyNotice } from './family-management-layout';
+import {
+  FamilyActionSheet,
+  FamilyManagementPage,
+  FamilyNotice,
+} from './family-management-layout';
 import { familyLabel } from './family-label';
 import { useFamilyMemberCapacity } from './use-family-member-capacity';
 import {
@@ -59,7 +63,12 @@ export default function FamilySettingsScreen() {
   const [deleting, setDeleting] = useState(false);
   const [webDeleteStep, setWebDeleteStep] = useState<0 | 1 | 2>(0);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [activeMemberMenu, setActiveMemberMenu] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{
+    familyId: string;
+    ownerId: string;
+    memberId: string;
+    step: 'options' | 'transfer' | 'remove';
+  } | null>(null);
   const familyAccess = context.families.find(
     (access) => access.family.id === id,
   );
@@ -285,6 +294,22 @@ export default function FamilySettingsScreen() {
       ? undefined
       : context.pets.filter((pet) => pet.family_id === id).length);
 
+  const target =
+    isOwner &&
+    menu?.familyId === id &&
+    menu.ownerId === user?.id &&
+    !membersQuery.isError
+      ? members.find(
+          (member) =>
+            member.userId === menu.memberId &&
+            member.userId !== user?.id &&
+            (member.role === 'member' || member.role === 'viewer'),
+        )
+      : undefined;
+  const closeMenu = () => setMenu(null);
+  const transferring = menu?.step === 'transfer';
+  const options = menu?.step === 'options';
+
   return (
     <FamilyManagementPage>
       <View style={styles.identity}>
@@ -386,67 +411,19 @@ export default function FamilySettingsScreen() {
                     })}
                     color={homeColors.controlText}
                     icon="ellipsis-horizontal"
-                    onPress={() =>
-                      setActiveMemberMenu(
-                        activeMemberMenu === member.userId
-                          ? null
-                          : member.userId,
-                      )
-                    }
+                    onPress={() => {
+                      if (!busy && user)
+                        setMenu({
+                          familyId: id,
+                          ownerId: user.id,
+                          memberId: member.userId,
+                          step: 'options',
+                        });
+                    }}
                     style={styles.memberActionButton}
                   />
                 ) : null}
               </View>
-              {isOwner &&
-              activeMemberMenu === member.userId &&
-              member.userId !== user?.id &&
-              (member.role === 'member' || member.role === 'viewer') ? (
-                <View style={styles.memberActionMenu}>
-                  {member.role === 'member' ? (
-                    <SettingsRow
-                      neutral
-                      disabled={busy}
-                      icon="swap-horizontal-outline"
-                      label={t('family.lifecycle.transferAction')}
-                      onPress={() => {
-                        setActiveMemberMenu(null);
-                        confirmAction(
-                          t('family.lifecycle.transferTitle', {
-                            name: member.displayName,
-                          }),
-                          t('family.lifecycle.transferBody', {
-                            name: member.displayName,
-                          }),
-                          t('family.lifecycle.transferAction'),
-                          () => doTransfer(member.userId),
-                        );
-                      }}
-                    />
-                  ) : null}
-                  <SettingsRow
-                    neutral
-                    danger
-                    disabled={busy}
-                    icon="person-remove-outline"
-                    label={t('family.members.remove')}
-                    last
-                    onPress={() => {
-                      setActiveMemberMenu(null);
-                      confirmAction(
-                        t('family.lifecycle.removeTitle', {
-                          name: member.displayName,
-                        }),
-                        t('family.lifecycle.removeBody', {
-                          name: member.displayName,
-                          role: t(`family.roles.${member.role}`),
-                        }),
-                        t('family.members.remove'),
-                        () => doRemove(member.userId),
-                      );
-                    }}
-                  />
-                </View>
-              ) : null}
             </View>
           ))}
           {isOwner ? (
@@ -628,6 +605,91 @@ export default function FamilySettingsScreen() {
           </View>
         </View>
       ) : null}
+      {target && menu && (!transferring || target.role === 'member') ? (
+        <FamilyActionSheet
+          onClose={closeMenu}
+          title={
+            options
+              ? target.displayName
+              : t(
+                  transferring
+                    ? 'family.lifecycle.transferTitle'
+                    : 'family.lifecycle.removeTitle',
+                  { name: target.displayName },
+                )
+          }
+          body={
+            options
+              ? t(`family.roles.${target.role}`)
+              : transferring
+                ? t('family.lifecycle.transferBody', {
+                    name: target.displayName,
+                  })
+                : t('family.lifecycle.removeBody', {
+                    name: target.displayName,
+                    role: t(`family.roles.${target.role}`),
+                  })
+          }
+          {...(options
+            ? {
+                leading: (
+                  <Avatar
+                    name={target.displayName}
+                    size={48}
+                    fallbackColors={journalAvatarColors}
+                    accessibilityLabel={t('family.members.avatar', {
+                      name: target.displayName,
+                    })}
+                    source={createStorageImageSource(
+                      profileAvatarBucket,
+                      target.avatarPath ?? '',
+                      target.avatarUrl,
+                    )}
+                  />
+                ),
+              }
+            : {
+                confirm: {
+                  label: t(
+                    transferring
+                      ? 'family.lifecycle.transferAction'
+                      : 'family.members.remove',
+                  ),
+                  disabled: busy,
+                  danger: true,
+                  onPress: () => {
+                    if (busy) return;
+                    closeMenu();
+                    if (transferring) doTransfer(target.userId);
+                    else doRemove(target.userId);
+                  },
+                },
+              })}
+        >
+          {options ? (
+            <View style={styles.card}>
+              {target.role === 'member' ? (
+                <SettingsRow
+                  neutral
+                  disabled={busy}
+                  icon="swap-horizontal-outline"
+                  label={t('family.lifecycle.transferAction')}
+                  onPress={() => setMenu({ ...menu, step: 'transfer' })}
+                />
+              ) : null}
+              <SettingsRow
+                neutral
+                danger
+                last
+                disabled={busy}
+                icon="person-remove-outline"
+                label={t('family.members.remove')}
+                onPress={() => setMenu({ ...menu, step: 'remove' })}
+              />
+            </View>
+          ) : null}
+        </FamilyActionSheet>
+      ) : null}
       {actionError ? (
         <AppText accessibilityRole="alert" style={styles.error}>
           {actionError}
@@ -716,12 +778,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   memberActionButton: { backgroundColor: 'transparent', marginRight: -8 },
-  memberActionMenu: {
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: '#F4F4F5',
-    marginBottom: 12,
-  },
   divider: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: homeColors.border,

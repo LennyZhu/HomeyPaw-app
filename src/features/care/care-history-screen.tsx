@@ -277,6 +277,7 @@ export default function CareHistoryScreen() {
         windowSize={7}
       />
       <PetSwitcherModal
+        canAddPet={petsState.canAddPet}
         currentPetId={petId}
         onAddPet={() => {
           setSwitcherOpen(false);

@@ -527,6 +527,7 @@
       "title": "Invite family to care for {{name}}",
       "fixedRules": "Valid for 7 days · Up to {{maximum}} people in the family, including the Owner",
       "memberLimit": "Your family has reached the {{maximum}}-person limit. All existing members keep access; only new invitations are limited.",
+      "loadError": "Unable to load the current invitation. Please try again.",
       "loading": "Checking the current invitation…",
       "create": "Create invite code",
       "regenerate": "Generate a new code",

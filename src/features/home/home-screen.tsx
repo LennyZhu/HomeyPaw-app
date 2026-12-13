@@ -522,6 +522,7 @@ export default function HomeScreen() {
           ) : null}
 
           <PetSwitcherModal
+            canAddPet={petsState.canAddPet}
             currentPetId={petId}
             onAddPet={() => {
               setIsSwitcherOpen(false);

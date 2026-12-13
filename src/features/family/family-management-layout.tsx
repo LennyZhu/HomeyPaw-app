@@ -1,7 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import type { ComponentProps, PropsWithChildren } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -48,6 +55,101 @@ export function FamilyManagementPage({
         {children}
       </ScrollView>
     </Screen>
+  );
+}
+
+export function FamilyActionSheet({
+  title,
+  body,
+  leading,
+  children,
+  onClose,
+  confirm,
+  closeLabel,
+}: PropsWithChildren<{
+  title: string;
+  body?: string;
+  leading?: ReactNode;
+  onClose: () => void;
+  closeLabel?: string;
+  confirm?: Action & { danger?: boolean; disabled?: boolean };
+}>) {
+  const { t } = useTranslation();
+  const { bottom, top, left, right } = useSafeAreaInsets();
+  return (
+    <Modal
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View
+        style={[
+          styles.overlay,
+          { paddingTop: top + 12, paddingHorizontal: Math.max(left, right) },
+        ]}
+      >
+        <Pressable
+          accessible={false}
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+        />
+        <View
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}
+          style={[styles.sheet, { paddingBottom: Math.max(12, bottom) }]}
+        >
+          <ScrollView
+            contentContainerStyle={styles.sheetContent}
+            bounces={false}
+          >
+            <View style={styles.sheetHeading}>
+              {leading}
+              <View style={styles.sheetCopy}>
+                <AppText
+                  accessibilityRole="header"
+                  accessibilityLiveRegion="polite"
+                  style={styles.sheetTitle}
+                >
+                  {title}
+                </AppText>
+                {body ? (
+                  <AppText style={styles.sheetBody}>{body}</AppText>
+                ) : null}
+              </View>
+            </View>
+            {children}
+            {confirm ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={confirm.disabled}
+                onPress={confirm.onPress}
+                style={({ pressed }) => [
+                  styles.sheetButton,
+                  styles.confirm,
+                  (pressed || confirm.disabled) && styles.dim,
+                ]}
+              >
+                <AppText
+                  style={[styles.actionText, confirm.danger && styles.danger]}
+                >
+                  {confirm.label}
+                </AppText>
+              </Pressable>
+            ) : null}
+          </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onClose}
+            style={({ pressed }) => [styles.sheetButton, pressed && styles.dim]}
+          >
+            <AppText style={styles.actionText}>
+              {closeLabel ?? t('common.cancel')}
+            </AppText>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -102,6 +204,54 @@ export function FamilyNotice({
 }
 
 const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.32)',
+  },
+  sheet: {
+    width: '100%',
+    maxWidth: 520,
+    maxHeight: '100%',
+    backgroundColor: homeColors.background,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+  },
+  sheetContent: { gap: 18, paddingVertical: 12 },
+  sheetHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 4,
+  },
+  sheetCopy: { flex: 1, gap: 5 },
+  sheetTitle: {
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: '600',
+    color: homeColors.text,
+  },
+  sheetBody: { fontSize: 15, lineHeight: 22, color: homeColors.secondaryText },
+  sheetButton: {
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  confirm: { backgroundColor: homeColors.surface, borderRadius: 18 },
+  actionText: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+    textAlign: 'center',
+    color: homeColors.controlText,
+  },
+  danger: { color: homeColors.danger },
+  dim: { opacity: 0.5 },
   screen: { backgroundColor: homeColors.background },
   content: { paddingHorizontal: 0 },
   header: {

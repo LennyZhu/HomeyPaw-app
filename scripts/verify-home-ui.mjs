@@ -1259,3 +1259,109 @@ assert.equal(calendar.buildCalendarMonth('2026-05-01').length, 42);
 console.log(
   'PASS: Five Tab routes, direct S21 action, chat unread, accessibility, keyboard and compact / wide geometry.',
 );
+
+// Exercise the shared pet dialogs themselves, including duplicate display names.
+{
+  const native = {
+    ...mocks['react-native'],
+    Modal: 'Modal',
+    ScrollView: 'ScrollView',
+  };
+  const dependencies = {
+    ...appText,
+    'react-native': native,
+    '@/theme/home-and-tabs': tokens,
+    '@/components/modal-screen': direct('ModalScreen'),
+    '@/components/content-container': {
+      contentStyles: { modal: { maxWidth: 560 } },
+      useContentLayout: () => ({ isWide: windowWidth >= 768 }),
+    },
+    '@/config/orientation': { modalSupportedOrientations: ['portrait'] },
+  };
+  const folder = 'src/features/pets/components';
+  const panel = load(folder + '/pet-choice-panel.tsx', dependencies);
+  const { PetSwitcherModal } = load(folder + '/pet-switcher-modal.tsx', {
+    ...dependencies,
+    '@/components/app-button': direct('AppButton'),
+    './pet-choice-panel': panel,
+    './pet-avatar': direct('PetAvatar'),
+    '../pet-display': load('src/features/pets/pet-display.ts', {
+      './pet-dates': dates,
+    }),
+  });
+  const { PetsCreateActionsModal } = load(
+    folder + '/pets-create-actions-modal.tsx',
+    { ...dependencies, './pet-choice-panel': panel },
+  );
+  const actions = [];
+  const close = () => actions.push('cancel');
+  const add = () => actions.push('add');
+  const context = {
+    backendCapability: 'FAMILY_MULTI_PET',
+    currentFamilyId: 'family',
+    familiesQuery: { isSuccess: true },
+    petsQuery: { data: [petA, { ...petB, name: petA.name }] },
+    capabilityQuery: {},
+  };
+  const { useCurrentPet } = load('src/features/pets/use-current-pet.ts', {
+    '@/features/family/use-current-family': { useCurrentFamily: () => context },
+  });
+  for (const role of ['owner', 'member', 'viewer', undefined]) {
+    context.currentMembership = role ? { role } : null;
+    const { canAddPet, pets } = useCurrentPet();
+    assert.equal(canAddPet, role === 'owner');
+    const modal = PetSwitcherModal({
+      canAddPet,
+      pets,
+      currentPetId: petB.id,
+      visible: true,
+      onClose: close,
+      onAddPet: add,
+      onSelectPet: (id) => actions.push(id),
+    });
+    const view = panel.PetChoicePanel(only(modal, 'PetChoicePanel').props);
+    const rows = named(view, 'Pressable').filter(
+      (n) => n.props.accessibilityRole === 'radio',
+    );
+    assert.deepEqual(
+      rows.map((row) => row.props.accessibilityState.checked),
+      [false, true],
+    );
+    assert.equal(only(view, 'Ionicons').props.name, 'checkmark');
+    assert.equal(only(rows[0], 'PetAvatar').props.avatarPath, petA.avatar_path);
+    assert.equal(
+      only(rows[1], 'PetAvatar').props.fallbackColors,
+      tokens.journalAvatarColors,
+    );
+    assert.equal(named(view, 'AppButton').length, role === 'owner' ? 1 : 0);
+    rows[1].props.onPress();
+    modal.props.onRequestClose();
+    view.props.onAccessibilityEscape();
+    assert.deepEqual(actions.splice(0), [petB.id, 'cancel', 'cancel']);
+  }
+  context.currentMembership = { role: 'owner' };
+  context.familiesQuery.isSuccess = false;
+  assert.equal(useCurrentPet().canAddPet, false);
+  context.familiesQuery.isSuccess = true;
+  context.backendCapability = 'LEGACY_PET';
+  assert.equal(useCurrentPet().canAddPet, false);
+  for (const canAddPet of [true, false]) {
+    const modal = PetsCreateActionsModal({
+      canAddPet,
+      canCreateOrJoinFamily: !canAddPet,
+      visible: true,
+      onCancel: close,
+      onAddPet: add,
+      onCreateFamily: () => actions.push('create'),
+      onJoinFamily: () => actions.push('join'),
+    });
+    for (const row of named(modal, 'ActionRow')) row.props.onPress();
+    assert.deepEqual(
+      actions.splice(0),
+      canAddPet ? ['add'] : ['create', 'join'],
+    );
+  }
+  console.log(
+    'PASS: pet selection by ID, active row, cancel, avatars, owner gate and family actions.',
+  );
+}

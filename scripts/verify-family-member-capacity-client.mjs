@@ -148,6 +148,7 @@ function page(
   owner = true,
   unavailable = false,
   legacy = false,
+  session,
 ) {
   const capacity = model.familyMemberCapacityView(
     {
@@ -188,7 +189,7 @@ function page(
   const { default: Screen } = load(
     'src/features/family/pet-members-screen.tsx',
     {
-      react: hooks,
+      react: session?.hooks ?? hooks,
       'react/jsx-runtime': runtime,
       'react-native': {
         Alert: { alert: noop },
@@ -235,6 +236,7 @@ function page(
       },
       '@/theme/home-and-tabs': load('src/theme/home-and-tabs.ts', {}),
       './family-management-layout': {
+        FamilyActionSheet: 'FamilyActionSheet',
         FamilyManagementPage: 'FamilyManagementPage',
         FamilyNotice: 'FamilyNotice',
       },
@@ -251,16 +253,18 @@ function page(
       './family-queries': {
         usePetMembers: () => ({ data: members, refetch: noop }),
         useActivePetInvite: () => ({
-          data: legacy
-            ? {
-                expires_at: new Date(serverTime + 1000).toISOString(),
-                max_uses: 5,
-                used_count: 3,
-              }
-            : null,
+          data:
+            session?.invite ??
+            (legacy
+              ? {
+                  expires_at: new Date(serverTime + 1000).toISOString(),
+                  max_uses: 5,
+                  used_count: 3,
+                }
+              : null),
           refetch: noop,
         }),
-        useCreatePetInvite: () => mutation,
+        useCreatePetInvite: () => session?.create ?? mutation,
         useRevokePetInvite: () => mutation,
         useRemovePetMember: () => mutation,
       },
@@ -328,6 +332,85 @@ for (const key of ['regenerate', 'revoke', 'copy', 'share', 'upgrade']) {
   assert.equal(button(readOnly, 'family.invite.' + key), undefined);
 }
 assert.ok(button(page(1, false, true, true), 'familyPlus.retry'));
+
+// Render the real invitation/permission handlers across successive screen states.
+{
+  const state = [];
+  let cursor = 0;
+  let created = 0;
+  const session = {
+    hooks: {
+      ...hooks,
+      useState(initial) {
+        const slot = cursor++;
+        if (!(slot in state)) state[slot] = hooks.useState(initial)[0];
+        return [
+          state[slot],
+          (next) => {
+            state[slot] = typeof next === 'function' ? next(state[slot]) : next;
+          },
+        ];
+      },
+    },
+    create: {
+      isPending: false,
+      async mutateAsync() {
+        created++;
+        session.invite = {
+          id: 'current',
+          expires_at: new Date(serverTime + 1000).toISOString(),
+          used_count: 0,
+          max_uses: 1,
+        };
+        return { id: 'current', code: 'ABCD2345' };
+      },
+    },
+  };
+  const draw = (owner = true, legacy = false) => {
+    cursor = 0;
+    return page(3, true, owner, false, legacy, session);
+  };
+  const sheet = (tree) =>
+    tree.find((node) => node.type === 'FamilyActionSheet')?.props;
+  button(draw(), 'family.members.remove').props.onPress();
+  assert.equal(
+    JSON.parse(sheet(draw()).body).key,
+    'family.lifecycle.removeBody',
+  );
+  assert.equal(sheet(draw(false)), undefined);
+  sheet(draw()).onClose();
+  assert.equal(sheet(draw()), undefined);
+  button(draw(true, true), 'family.invite.regenerate').props.onPress();
+  assert.equal(
+    JSON.parse(sheet(draw(true, true)).body).key,
+    'family.invite.replaceLegacyBody',
+  );
+  assert.equal(created, 0);
+  sheet(draw(true, true)).onClose();
+  assert.equal(created, 0);
+  button(draw(), 'family.invite.create').props.onPress();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(created, 1);
+  assert.ok(sheet(draw()));
+  assert.ok(button(draw(), 'family.invite.share'));
+  assert.equal(button(draw(false), 'family.invite.copy'), undefined);
+  sheet(draw()).onClose();
+  assert.ok(button(draw(), 'family.invite.copy'));
+  button(draw(), 'family.invite.revoke').props.onPress();
+  assert.equal(
+    JSON.parse(sheet(draw()).body).key,
+    'family.invite.revokeConfirm',
+  );
+  session.invite.id = 'replacement';
+  assert.equal(sheet(draw()), undefined);
+  assert.equal(button(draw(), 'family.invite.share'), undefined);
+  session.invite.id = 'current';
+  session.invite.used_count = 1;
+  assert.equal(button(draw(), 'family.invite.copy'), undefined);
+  session.invite.used_count = 0;
+  session.invite.expires_at = new Date(serverTime - 1).toISOString();
+  assert.equal(button(draw(), 'family.invite.share'), undefined);
+}
 
 // Exercise the actual read hook with controlled query results; only one RPC exists.
 let identity = userId,
