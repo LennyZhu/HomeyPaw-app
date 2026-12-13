@@ -621,6 +621,9 @@
       "endsOn": "結束日期"
     },
     "form": {
+      "setEndDate": "設定結束日期",
+      "birthdayTitle": "{{name}} 的生日",
+      "birthdayNote": "記下慶祝安排（選填）",
       "titlePlaceholder": "例如：晚上吃藥",
       "notePlaceholder": "劑量、準備事項或家庭備註",
       "monthDayHint": "如果該月沒有這一天，會跳過該月。",

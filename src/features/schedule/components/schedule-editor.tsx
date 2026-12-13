@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import {
   ActivityIndicator,
   useWindowDimensions,
@@ -86,6 +86,8 @@ type EditorProps = {
   pet?: { name: string; avatar_path: string | null } | null;
   children: ReactNode;
   onSave?: () => void;
+  onBack?: () => void;
+  scrollRef?: Ref<ScrollView>;
   disabled?: boolean;
   loading?: boolean;
   error?: string | null;
@@ -97,6 +99,8 @@ export function ScheduleEditor({
   pet,
   children,
   onSave,
+  onBack,
+  scrollRef,
   disabled = false,
   loading = false,
   error,
@@ -115,7 +119,7 @@ export function ScheduleEditor({
             color={colors.text}
             size={24}
             style={styles.back}
-            onPress={() => router.back()}
+            onPress={onBack ?? (() => router.back())}
           />
         </View>
         <AppText
@@ -150,6 +154,7 @@ export function ScheduleEditor({
         </AppText>
       ) : null}
       <ScrollView
+        ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={styles.content}

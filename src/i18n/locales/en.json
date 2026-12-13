@@ -621,6 +621,9 @@
       "endsOn": "End date"
     },
     "form": {
+      "setEndDate": "Set an end date",
+      "birthdayTitle": "{{name}}’s birthday",
+      "birthdayNote": "Add a celebration note (optional)",
       "titlePlaceholder": "For example, evening medicine",
       "notePlaceholder": "Dose, preparation or family note",
       "monthDayHint": "Months without this date are skipped.",
