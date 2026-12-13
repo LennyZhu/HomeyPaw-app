@@ -580,6 +580,9 @@
     }
   },
   "reminders": {
+    "detailTitle": "提醒詳情",
+    "detailNote": "備註",
+    "scheduledFor": "預定時間",
     "title": "提醒",
     "subtitle": "和家人一起安排照顧，不錯過重要時刻。",
     "petFamily": "目前選擇的毛孩家庭",

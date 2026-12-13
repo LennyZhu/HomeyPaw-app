@@ -580,6 +580,9 @@
     }
   },
   "reminders": {
+    "detailTitle": "Reminder details",
+    "detailNote": "Note",
+    "scheduledFor": "Scheduled for",
     "title": "Reminders",
     "subtitle": "Plan care together and stay on top of important moments.",
     "petFamily": "Selected pet family",
