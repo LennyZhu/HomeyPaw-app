@@ -169,7 +169,6 @@ export default function SignInScreen() {
               onBlur={field.onBlur}
               onChangeText={field.onChange}
               onSubmitEditing={() => passwordRef.current?.focus()}
-              placeholder={t('auth.fields.emailPlaceholder')}
               returnKeyType="next"
               textContentType="emailAddress"
               value={field.value}
@@ -188,7 +187,6 @@ export default function SignInScreen() {
               onBlur={field.onBlur}
               onChangeText={field.onChange}
               onSubmitEditing={() => void onSubmit()}
-              placeholder={t('auth.fields.passwordPlaceholder')}
               ref={passwordRef}
               returnKeyType="done"
               secureTextEntry

@@ -1,12 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { spacing } from '@/theme';
+import { homeColors as colors } from '@/theme/home-and-tabs';
 
-import { AuthScreen } from './components/auth-screen';
+import { AuthScreen, AuthSubmit } from './components/auth-screen';
 
 export default function CheckEmailScreen() {
   const { t } = useTranslation();
@@ -15,16 +15,27 @@ export default function CheckEmailScreen() {
 
   return (
     <AuthScreen
+      account="recovery"
       subtitle={t('auth.checkEmail.subtitle')}
       title={t('auth.checkEmail.title')}
     >
       {email ? (
-        <AppText style={styles.email} variant="headline">
-          {email}
-        </AppText>
+        <View style={styles.recipient}>
+          <Ionicons
+            accessible={false}
+            name="mail-outline"
+            size={21}
+            color={colors.controlSecondaryText}
+          />
+          <AppText selectable style={styles.email} variant="callout">
+            {email}
+          </AppText>
+        </View>
       ) : null}
-      <AppText tone="secondary">{t('auth.checkEmail.body')}</AppText>
-      <AppButton
+      <AppText style={styles.body} variant="subheadline">
+        {t('auth.checkEmail.body')}
+      </AppText>
+      <AuthSubmit
         label={t('auth.checkEmail.backToSignIn')}
         onPress={() => router.replace('/sign-in')}
       />
@@ -33,7 +44,16 @@ export default function CheckEmailScreen() {
 }
 
 const styles = StyleSheet.create({
-  email: {
-    marginBottom: spacing.xs,
+  recipient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
   },
+  email: { color: colors.text, flexShrink: 1, fontWeight: '500' },
+  body: { textAlign: 'center', color: colors.secondaryText, lineHeight: 22 },
 });

@@ -18,7 +18,7 @@ import { AppText } from '@/components/app-text';
 import { lightColors, layout, spacing } from '@/theme';
 
 type AuthScreenProps = PropsWithChildren<{
-  account?: 'signIn' | 'signUp';
+  account?: 'signIn' | 'signUp' | 'recovery';
   subtitle?: string;
   title: string;
   footer?: ReactNode;
@@ -104,7 +104,9 @@ export function AuthScreen({
               {footer}
             </View>
           ) : null}
-          {account === 'signIn' ? <View style={styles.loginBalance} /> : null}
+          {account === 'signIn' || account === 'recovery' ? (
+            <View style={styles.loginBalance} />
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -122,6 +124,27 @@ export function AuthSubmit(
   >,
 ) {
   return <AppButton {...props} style={styles.submit} />;
+}
+
+export function AuthBackAction({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+    >
+      <AppText variant="subheadline" style={styles.linkLabel}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
 }
 
 export function AuthLink({
@@ -161,7 +184,7 @@ export function AuthLink({
 const styles = StyleSheet.create({
   canvas: { backgroundColor: colors.background },
   accountContent: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 24 },
-  // Shift the centered sign-in form up by at most 35pt, yielding space to the keyboard.
+  // Short forms yield their extra bottom space to the keyboard.
   loginBalance: { flexBasis: 0, flexGrow: 0.32, maxHeight: 70 },
   intro: { alignItems: 'center', gap: 6 },
   lockup: {
@@ -193,7 +216,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   accountForm: { marginTop: 26, gap: 14 },
-  fields: { gap: 10 },
+  fields: { gap: 12 },
   submit: {
     backgroundColor: colors.controlText,
     minHeight: 52,

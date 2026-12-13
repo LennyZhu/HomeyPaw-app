@@ -125,7 +125,6 @@ export default function SignUpScreen() {
               onBlur={field.onBlur}
               onChangeText={field.onChange}
               onSubmitEditing={() => emailRef.current?.focus()}
-              placeholder={t('auth.fields.displayNamePlaceholder')}
               returnKeyType="next"
               textContentType="name"
               value={field.value}
@@ -145,7 +144,6 @@ export default function SignUpScreen() {
               onBlur={field.onBlur}
               onChangeText={field.onChange}
               onSubmitEditing={() => passwordRef.current?.focus()}
-              placeholder={t('auth.fields.emailPlaceholder')}
               ref={emailRef}
               returnKeyType="next"
               textContentType="emailAddress"
@@ -187,7 +185,6 @@ export default function SignUpScreen() {
               onBlur={field.onBlur}
               onChangeText={field.onChange}
               onSubmitEditing={() => void onSubmit()}
-              placeholder={t('auth.fields.confirmPasswordPlaceholder')}
               ref={confirmPasswordRef}
               returnKeyType="done"
               secureTextEntry

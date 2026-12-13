@@ -25,7 +25,7 @@
       "emailPlaceholder": "name@example.com",
       "password": "Password",
       "passwordPlaceholder": "Enter your password",
-      "passwordCreatePlaceholder": "At least 8 characters",
+      "passwordCreatePlaceholder": "8+ characters",
       "confirmPassword": "Confirm password",
       "confirmPasswordPlaceholder": "Enter your password again",
       "showField": "Show {{field}}",
@@ -69,8 +69,8 @@
     },
     "checkEmail": {
       "title": "Check your email",
-      "subtitle": "Your account is almost ready.",
-      "body": "Open the confirmation email and follow its link. Then return to HomeyPaw and sign in. We will not show you as signed in before confirmation.",
+      "subtitle": "Open the confirmation email and follow the link.",
+      "body": "Once your email is confirmed, return to HomeyPaw to sign in.",
       "backToSignIn": "Back to sign in"
     },
     "forgotPassword": {
@@ -81,10 +81,10 @@
     },
     "resetPassword": {
       "title": "Set a new password",
-      "subtitle": "Use the secure link from your email to choose a new password.",
+      "subtitle": "After the update, sign in again with your new password.",
       "submit": "Update password",
       "preparing": "Verifying your reset link…",
-      "invalidLink": "This reset link is invalid, expired, or already used. Send a new reset email and try again.",
+      "invalidLink": "This link is invalid, expired or already used. Select “Forgot password?” on the sign-in screen to get a new link.",
       "successTitle": "Password updated",
       "successBody": "Sign in to HomeyPaw again using your new password."
     }

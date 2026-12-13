@@ -337,6 +337,8 @@ for (const locale of ['en', 'zh-HK']) {
     const { AuthField } = load('src/features/auth/components/auth-field.tsx', {
       react: {
         forwardRef: (fn) => fn,
+        useCallback: (fn) => fn,
+        useRef: (current) => ({ current }),
         useState: (initial) => {
           const i = index++;
           states[i] ??= initial;
@@ -355,9 +357,11 @@ for (const locale of ['en', 'zh-HK']) {
         Pressable: 'Pressable',
         TextInput: 'TextInput',
         View: 'View',
+        useWindowDimensions: () => ({ fontScale: 1 }),
       },
       'react-i18next': {
         useTranslation: () => ({
+          i18n: { resolvedLanguage: locale },
           t: (key, { field }) =>
             copy[key.split('.').at(-1)].replace('{{field}}', field),
         }),
@@ -383,7 +387,23 @@ for (const locale of ['en', 'zh-HK']) {
         }),
       );
       const input = tree.find((n) => n.type === 'TextInput').props;
-      const toggle = tree.find((n) => n.type === 'Pressable').props;
+      const toggle = tree.find(
+        (n) => n.type === 'Pressable' && n.props.accessibilityRole === 'button',
+      ).props;
+      assert.equal(input.accessibilityLabel, label);
+      const row = tree.find((n) => n.props?.style?.flexDirection === 'row');
+      assert.equal(row.props.style.flexWrap, 'wrap');
+      const [caption, entry] = row.props.children;
+      assert.equal(caption.props.children.props.children, label);
+      assert.ok(nodes(entry).some((n) => n.type === 'TextInput'));
+      let focused = false;
+      input.ref({
+        focus: () => {
+          focused = true;
+        },
+      });
+      caption.props.onPress();
+      assert.equal(focused, true);
       assert.equal(input.secureTextEntry, secure);
       assert.equal(
         toggle.accessibilityLabel,

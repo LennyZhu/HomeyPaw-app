@@ -69,8 +69,8 @@
     },
     "checkEmail": {
       "title": "檢查你的電郵",
-      "subtitle": "帳戶已建立，還差最後一步。",
-      "body": "請開啟確認郵件並按下連結。完成確認後返回 HomeyPaw 登入；在確認前我們不會把你顯示為已登入。",
+      "subtitle": "請打開確認電郵，按一下郵件中的連結。",
+      "body": "確認電郵地址後，即可返回 HomeyPaw 登入。",
       "backToSignIn": "返回登入"
     },
     "forgotPassword": {
@@ -81,10 +81,10 @@
     },
     "resetPassword": {
       "title": "設定新密碼",
-      "subtitle": "使用電郵中的安全連結設定新密碼。",
+      "subtitle": "更新後，請使用新密碼重新登入。",
       "submit": "更新密碼",
       "preparing": "正在驗證重設連結…",
-      "invalidLink": "這個重設連結無效、已過期或已使用。請重新傳送重設電郵。",
+      "invalidLink": "連結無效、已過期或已使用。請返回登入頁，點選「忘記密碼？」取得新連結。",
       "successTitle": "密碼已更新",
       "successBody": "請使用新密碼重新登入 HomeyPaw。"
     }
