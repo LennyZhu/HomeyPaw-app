@@ -1,19 +1,29 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { type ComponentProps, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { useFeedback } from '@/components/feedback-provider';
-import { LoadingView } from '@/components/loading-view';
+import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
-import { SettingsRow } from '@/components/settings-row';
 import { useAuth } from '@/features/auth/auth-context';
 import { usePetMembers } from '@/features/family/family-queries';
 import { useBackendCapability } from '@/features/family/backend-capability';
 import { useCurrentPetStore } from '@/stores/current-pet-store';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 
 import { PetAvatar } from './components/pet-avatar';
 import { formatDateOnly, getCompanionDays } from './pet-dates';
@@ -24,6 +34,9 @@ export default function PetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { i18n, t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 310 || fontScale > 1.4;
   const { showFeedback } = useFeedback();
   const { user } = useAuth();
   const capabilityQuery = useBackendCapability();
@@ -79,33 +92,30 @@ export default function PetDetailScreen() {
     );
   };
 
-  if (capabilityQuery.isPending || petQuery.isPending) {
-    return <LoadingView label={t('pets.loading.detail')} />;
-  }
-
-  if (capabilityQuery.isError || membersQuery.isError) {
-    return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('pets.errors.notFound')}</AppText>
-        <AppButton
-          label={t('common.back')}
-          onPress={() => router.replace('/pets')}
-          variant="secondary"
-        />
-      </Screen>
-    );
-  }
-
+  const goBack = () =>
+    router.canGoBack() ? router.back() : router.navigate('/pets');
   const pet = petQuery.data;
-
-  if (!pet) {
+  const loading = capabilityQuery.isPending || petQuery.isPending;
+  if (loading || capabilityQuery.isError || membersQuery.isError || !pet) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('pets.errors.notFound')}</AppText>
+      <Screen style={styles.screen} contentContainerStyle={styles.state} scroll>
+        {loading ? (
+          <ActivityIndicator color={homeColors.secondaryText} />
+        ) : (
+          <Ionicons
+            accessible={false}
+            name="alert-circle-outline"
+            color={homeColors.secondaryText}
+            size={34}
+          />
+        )}
+        <AppText accessibilityLiveRegion="polite" style={styles.subtitle}>
+          {t(loading ? 'pets.loading.detail' : 'pets.errors.notFound')}
+        </AppText>
         <AppButton
           label={t('common.back')}
-          onPress={() => router.replace('/pets')}
-          variant="secondary"
+          onPress={loading ? goBack : () => router.replace('/pets')}
+          style={styles.backAction}
         />
       </Screen>
     );
@@ -120,237 +130,381 @@ export default function PetDetailScreen() {
     (member) => member.userId === user?.id && member.role === 'owner',
   );
 
+  const details = [
+    [t('pets.fields.species'), t(`pets.codes.${pet.species}`)],
+    [t('pets.fields.breed'), pet.breed],
+    [t('pets.fields.gender'), t(`pets.codes.${pet.gender}`)],
+    [t('pets.fields.birthday'), birthday],
+    [t('pets.fields.adoptionDate'), adoptionDate],
+    [
+      t('pets.detail.weight'),
+      pet.weight === null
+        ? null
+        : t('pets.detail.weightValue', { weight: pet.weight }),
+    ],
+  ].filter((entry): entry is [string, string] => Boolean(entry[1]));
+
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <View style={styles.hero}>
-        <PetAvatar
-          accessibilityLabel={t('pets.avatar.accessibility', {
-            name: pet.name,
-          })}
-          avatarPath={pet.avatar_path}
-          name={pet.name}
-          size={144}
+    <Screen style={styles.screen} contentContainerStyle={styles.content}>
+      <View style={styles.header}>
+        <IconButton
+          accessibilityLabel={t('common.back')}
+          icon="chevron-back"
+          color={homeColors.text}
+          style={styles.backIcon}
+          size={26}
+          onPress={goBack}
         />
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {pet.name}
+        <AppText accessibilityRole="header" style={styles.title}>
+          {t('pets.detail.title')}
         </AppText>
-        <AppText tone="secondary" variant="headline">
-          {getPetBreedSpeciesLabel(pet, t)} · {t(`pets.codes.${pet.gender}`)}
-        </AppText>
-        <View style={styles.metrics}>
-          {age ? (
-            <View style={styles.metric}>
-              <AppText variant="title2">{age}</AppText>
-              <AppText tone="secondary" variant="footnote">
-                {t('pets.fields.age')}
-              </AppText>
-            </View>
-          ) : null}
-          {companionDays !== null ? (
-            <View style={styles.metric}>
-              <AppText variant="title2">
-                {new Intl.NumberFormat(i18n.language).format(companionDays)}
-              </AppText>
-              <AppText tone="secondary" variant="footnote">
-                {t('pets.detail.companionDays')}
-              </AppText>
+        <View style={styles.spacer} />
+      </View>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingBottom: insets.bottom + 24 },
+        ]}
+      >
+        <View style={styles.hero}>
+          <PetAvatar
+            accessibilityLabel={t('pets.avatar.accessibility', {
+              name: pet.name,
+            })}
+            avatarPath={pet.avatar_path}
+            name={pet.name}
+            size={104}
+            fallbackColors={journalAvatarColors}
+          />
+          <AppText style={styles.name} variant="title2">
+            {pet.name}
+          </AppText>
+          <AppText style={styles.subtitle}>
+            {getPetBreedSpeciesLabel(pet, t)} · {t(`pets.codes.${pet.gender}`)}
+          </AppText>
+          {age || companionDays !== null ? (
+            <View style={[styles.metrics, stacked && styles.stacked]}>
+              {age ? (
+                <View style={[styles.metric, !stacked && styles.metricColumn]}>
+                  <AppText style={styles.metricValue}>{age}</AppText>
+                  <AppText style={styles.metricLabel}>
+                    {t('pets.fields.age')}
+                  </AppText>
+                </View>
+              ) : null}
+              {age && companionDays !== null && !stacked ? (
+                <View style={styles.metricDivider} />
+              ) : null}
+              {companionDays !== null ? (
+                <View style={[styles.metric, !stacked && styles.metricColumn]}>
+                  <AppText style={styles.metricValue}>
+                    {new Intl.NumberFormat(i18n.language).format(companionDays)}
+                  </AppText>
+                  <AppText style={styles.metricLabel}>
+                    {t('pets.detail.companionDays')}
+                  </AppText>
+                </View>
+              ) : null}
             </View>
           ) : null}
         </View>
-      </View>
 
-      <View style={styles.details}>
-        <DetailRow
-          label={t('pets.fields.species')}
-          value={t(`pets.codes.${pet.species}`)}
-        />
-        <DetailRow label={t('pets.fields.breed')} value={pet.breed} />
-        <DetailRow
-          label={t('pets.fields.gender')}
-          value={t(`pets.codes.${pet.gender}`)}
-        />
-        <DetailRow label={t('pets.fields.birthday')} value={birthday} />
-        <DetailRow label={t('pets.fields.adoptionDate')} value={adoptionDate} />
-        <DetailRow
-          label={t('pets.fields.weight')}
-          value={
-            pet.weight === null
-              ? null
-              : t('pets.detail.weightValue', { weight: pet.weight })
-          }
-        />
-        <DetailRow
-          label={t('pets.fields.description')}
-          value={pet.description}
-        />
-      </View>
+        <AppText accessibilityRole="header" style={styles.sectionTitle}>
+          {t('pets.detail.info')}
+        </AppText>
+        <View style={styles.settingsCard}>
+          {details.map(([label, value], index) => (
+            <View
+              key={label}
+              style={[
+                styles.detailRow,
+                index > 0 && styles.divider,
+                stacked && styles.stacked,
+              ]}
+            >
+              <AppText style={styles.detailLabel}>{label}</AppText>
+              <AppText
+                style={[styles.detailValue, !stacked && styles.trailing]}
+              >
+                {value}
+              </AppText>
+            </View>
+          ))}
+          {pet.description ? (
+            <View style={[styles.description, styles.divider]}>
+              <AppText style={styles.detailLabel}>
+                {t('pets.fields.description')}
+              </AppText>
+              <AppText style={styles.detailValue}>{pet.description}</AppText>
+            </View>
+          ) : null}
+          {isOwner ? (
+            <View style={styles.editSection}>
+              <ProfileAction
+                icon="create-outline"
+                label={t('pets.edit.action')}
+                onPress={() =>
+                  router.push({
+                    pathname: '/pets/[id]/edit',
+                    params: { id: pet.id },
+                  })
+                }
+              />
+            </View>
+          ) : null}
+        </View>
 
-      {isOwner ? (
-        <View style={styles.editSection}>
+        <View>
+          <AppText accessibilityRole="header" style={styles.sectionTitle}>
+            {t('pets.detail.familySection')}
+          </AppText>
           <View style={styles.settingsCard}>
-            <SettingsRow
-              icon="create-outline"
-              label={t('pets.edit.action')}
-              last
-              onPress={() =>
-                router.push({
-                  pathname: '/pets/[id]/edit',
-                  params: { id: pet.id },
-                })
-              }
+            <ProfileAction
+              icon="people-outline"
+              label={t('family.members.detailAction', {
+                count: membersQuery.isSuccess ? members.length : '…',
+              })}
+              onPress={() => router.push(`/pets/${pet.id}/members` as Href)}
             />
+            {pet.family_id ? (
+              <ProfileAction
+                divider
+                icon="settings-outline"
+                label={t('family.lifecycle.manage')}
+                onPress={() =>
+                  router.push({
+                    pathname: '/families/[id]',
+                    params: { id: pet.family_id! },
+                  })
+                }
+              />
+            ) : null}
           </View>
         </View>
-      ) : null}
 
-      <View style={styles.familySection}>
-        <AppText variant="title3">{t('pets.detail.familySection')}</AppText>
-        <View style={styles.settingsCard}>
-          <SettingsRow
-            icon="people-outline"
-            label={t('family.members.detailAction', {
-              count: membersQuery.isSuccess ? members.length : '…',
-            })}
-            onPress={() => router.push(`/pets/${pet.id}/members` as Href)}
-          />
-          {pet.family_id ? (
-            <SettingsRow
-              icon="settings-outline"
-              label={t('family.lifecycle.manage')}
-              last
-              onPress={() =>
-                router.push({
-                  pathname: '/families/[id]',
-                  params: { id: pet.family_id! },
-                })
-              }
-            />
-          ) : null}
-        </View>
-      </View>
-
-      {isOwner ? (
-        <View style={styles.dangerZone}>
-          <AppText tone="error" variant="footnote">
-            {t('accountSecurity.dangerZone')}
-          </AppText>
-          {showWebConfirmation ? (
-            <View style={styles.webConfirmation}>
-              <AppText variant="headline">
-                {t('pets.delete.title', { name: pet.name })}
-              </AppText>
-              <AppText tone="secondary">
-                {t('pets.delete.body', { name: pet.name })}
-              </AppText>
-              <AppButton
-                disabled={deletePet.isPending}
-                label={t('common.cancel')}
-                onPress={() => setShowWebConfirmation(false)}
-                variant="ghost"
-              />
-              <SettingsRow
-                busy={deletePet.isPending}
-                danger
-                label={t('pets.delete.action')}
-                last
-                onPress={() => void performDelete()}
-              />
+        {isOwner ? (
+          <View style={styles.dangerZone}>
+            <AppText style={styles.sectionTitle} accessibilityRole="header">
+              {t('accountSecurity.dangerZone')}
+            </AppText>
+            <View style={styles.settingsCard}>
+              {showWebConfirmation ? (
+                <View style={styles.webConfirmation}>
+                  <AppText style={styles.actionLabel} variant="headline">
+                    {t('pets.delete.title', { name: pet.name })}
+                  </AppText>
+                  <AppText style={styles.descriptionText}>
+                    {t('pets.delete.body', { name: pet.name })}
+                  </AppText>
+                  <AppButton
+                    disabled={deletePet.isPending}
+                    label={t('common.cancel')}
+                    onPress={() => setShowWebConfirmation(false)}
+                    variant="secondary"
+                    style={styles.cancel}
+                  />
+                  <ProfileAction
+                    busy={deletePet.isPending}
+                    danger
+                    label={t('pets.delete.action')}
+                    onPress={() => void performDelete()}
+                  />
+                </View>
+              ) : (
+                <ProfileAction
+                  danger
+                  icon="trash-outline"
+                  label={t('pets.delete.action')}
+                  busy={deletePet.isPending}
+                  onPress={confirmDelete}
+                />
+              )}
             </View>
-          ) : (
-            <SettingsRow
-              danger
-              icon="trash-outline"
-              label={t('pets.delete.action')}
-              last
-              busy={deletePet.isPending}
-              onPress={confirmDelete}
-            />
-          )}
-          {deleteError ? <AppText tone="error">{deleteError}</AppText> : null}
-        </View>
-      ) : null}
+            {deleteError ? <AppText tone="error">{deleteError}</AppText> : null}
+          </View>
+        ) : null}
+      </ScrollView>
     </Screen>
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string | null }) {
-  if (!value) {
-    return null;
-  }
-
+function ProfileAction({
+  icon,
+  label,
+  onPress,
+  busy = false,
+  danger = false,
+  divider = false,
+}: {
+  icon?: ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  onPress: () => void;
+  busy?: boolean;
+  danger?: boolean;
+  divider?: boolean;
+}) {
+  const color = danger ? homeColors.danger : homeColors.controlText;
   return (
-    <View style={styles.detailRow}>
-      <AppText tone="secondary" variant="subheadline">
-        {label}
-      </AppText>
-      <AppText style={styles.detailValue}>{value}</AppText>
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={busy}
+      accessibilityState={{ busy, disabled: busy }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.action,
+        divider && styles.divider,
+        (pressed || busy) && styles.pressed,
+      ]}
+    >
+      {icon ? (
+        <Ionicons accessible={false} color={color} name={icon} size={21} />
+      ) : null}
+      <AppText style={[styles.actionLabel, { color }]}>{label}</AppText>
+      {busy ? (
+        <ActivityIndicator color={color} />
+      ) : !danger ? (
+        <Ionicons
+          accessible={false}
+          name="chevron-forward"
+          size={17}
+          color="#909094"
+        />
+      ) : null}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.xl,
-  },
-  hero: {
+  screen: { backgroundColor: homeColors.background },
+  content: { paddingHorizontal: 0 },
+  header: {
+    minHeight: 56,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+  },
+  backIcon: { backgroundColor: 'transparent' },
+  spacer: { width: 44 },
+  title: {
+    flex: 1,
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    textAlign: 'center',
+    color: homeColors.text,
+  },
+  scroll: { paddingHorizontal: 20 },
+  state: { alignItems: 'center', justifyContent: 'center', gap: 16 },
+  backAction: { backgroundColor: homeColors.controlText },
+  hero: { alignItems: 'center', paddingTop: 12, paddingBottom: 4 },
+  name: {
+    textAlign: 'center',
+    color: homeColors.text,
+    fontSize: 25,
+    lineHeight: 32,
+    fontWeight: '600',
+    marginTop: 12,
+  },
+  subtitle: {
+    textAlign: 'center',
+    color: homeColors.secondaryText,
+    fontSize: 15,
+    lineHeight: 21,
+    marginTop: 4,
   },
   metrics: {
+    marginTop: 20,
     width: '100%',
+    maxWidth: 340,
     flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  metricColumn: { flex: 1 },
   metric: {
     alignItems: 'center',
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.lg,
-    flex: 1,
-    gap: spacing.xs,
-    padding: spacing.lg,
+    gap: 3,
+    paddingHorizontal: 8,
   },
-  details: {
-    marginTop: spacing.xxxl,
+  metricValue: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '600',
+    color: homeColors.text,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
   },
-  detailRow: {
-    minHeight: 58,
-    borderBottomColor: lightColors.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: spacing.xs,
-    justifyContent: 'center',
-    paddingVertical: spacing.sm,
+  metricLabel: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: homeColors.secondaryText,
+    textAlign: 'center',
   },
-  detailValue: {
-    lineHeight: 23,
+  metricDivider: {
+    height: 32,
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: '#C8C8C8',
   },
-  editSection: {
-    marginTop: spacing.xxxl,
-  },
-  familySection: {
-    gap: spacing.sm,
-    marginTop: spacing.xxxl,
+  sectionTitle: {
+    fontSize: 13,
+    fontWeight: '500',
+    lineHeight: 18,
+    color: homeColors.secondaryText,
+    marginLeft: 16,
+    marginBottom: 7,
+    marginTop: 22,
   },
   settingsCard: {
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.lg,
+    backgroundColor: homeColors.surface,
+    borderRadius: 18,
+    paddingHorizontal: 16,
   },
-  dangerZone: {
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: spacing.sm,
-    marginTop: spacing.huge,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
+  detailRow: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 12,
   },
-  webConfirmation: {
-    gap: spacing.md,
-    paddingBottom: spacing.md,
+  divider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: homeColors.border,
   },
+  detailLabel: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: homeColors.secondaryText,
+    flexShrink: 1,
+  },
+  detailValue: { fontSize: 16, lineHeight: 23, color: homeColors.text },
+  trailing: { textAlign: 'right', flexShrink: 1 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 6 },
+  description: { paddingVertical: 14, gap: 6 },
+  editSection: {
+    borderTopColor: homeColors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  action: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    minHeight: 56,
+    paddingVertical: 12,
+  },
+  actionLabel: {
+    flexShrink: 1,
+    flexGrow: 1,
+    fontSize: 16,
+    lineHeight: 23,
+    color: homeColors.text,
+  },
+  dangerZone: { marginBottom: 8 },
+  webConfirmation: { gap: 12, paddingTop: 16 },
+  descriptionText: { color: homeColors.secondaryText },
+  cancel: { backgroundColor: homeColors.controlSurface },
+  pressed: { opacity: 0.55 },
 });

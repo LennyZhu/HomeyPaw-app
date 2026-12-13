@@ -1114,6 +1114,9 @@
       "action": "Edit profile"
     },
     "detail": {
+      "title": "Pet profile",
+      "info": "Basic information",
+      "weight": "Weight",
       "familySection": "Family",
       "companionDays": "Days together",
       "weightValue": "{{weight}} kg",

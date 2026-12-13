@@ -1114,6 +1114,9 @@
       "action": "編輯檔案"
     },
     "detail": {
+      "title": "毛孩檔案",
+      "info": "基本資料",
+      "weight": "體重",
       "familySection": "家庭",
       "companionDays": "陪伴天數",
       "weightValue": "{{weight}} 公斤",
