@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { StackRouter } from '../node_modules/expo-router/build/react-navigation/routers/StackRouter.js';
+import { checkInAppearance } from '../src/features/care/check-in-appearance.ts';
+import { createCareFormSchema } from '../src/features/care/care-schema.ts';
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
@@ -20,7 +23,140 @@ assert.match(create, /healthObservationTypes\.map/u);
 assert.match(create, /compactOption: \{ minHeight: 44 \}/u);
 assert.match(create, /compactOptionIcon: \{ width: 32, height: 32 \}/u);
 assert.match(create, /careSectionLabel: \{ marginTop: spacing\.xs \}/u);
-assert.match(create, /careSheet: \{[\s\S]*minHeight: 540,/u);
+// A fixed minimum would push the last row off short screens.
+assert.match(create, /sheetSafeArea: \{[\s\S]*maxHeight: '90%'/u);
+// The protected stack now presents the sheet over the source screen.
+const rootLayout = await read('src/app/_layout.tsx');
+assert.match(rootLayout, /orientation: appScreenOrientation/u);
+const protectedGroup = rootLayout
+  .split('<Stack.Protected')
+  .find((group) =>
+    group.split('</Stack.Protected>')[0].includes('name="(tabs)"'),
+  );
+assert.match(
+  protectedGroup.split('</Stack.Protected>')[0],
+  /session &&[\s\S]*!isProfileSetupPending[\s\S]*name="create"\s+options=\{\{\s*presentation: 'transparentModal',[\s\S]*?backgroundColor: 'transparent'/u,
+);
+assert.match(
+  await read('src/app/create.tsx'),
+  /features\/create\/create-screen/u,
+);
+// Verify both launch paths retain the original screen beneath the sheet.
+const stack = StackRouter({ initialRouteName: '(tabs)' });
+const options = {
+  routeNames: ['(tabs)', 'care', 'create'],
+  routeParamList: {},
+  routeGetIdList: {},
+};
+for (const history of [false, true]) {
+  let origin = stack.getInitialState(options);
+  if (history)
+    origin = stack.getStateForAction(
+      origin,
+      { type: 'PUSH', payload: { name: 'care', params: { screen: 'index' } } },
+      options,
+    );
+  const sheet = stack.getStateForAction(
+    origin,
+    { type: 'PUSH', payload: { name: 'create' } },
+    options,
+  );
+  assert.deepEqual(sheet.routes.slice(0, -1), origin.routes);
+  const closed = stack.getStateForAction(sheet, { type: 'GO_BACK' }, options);
+  assert.deepEqual(closed.routes, origin.routes);
+  const editor = stack.getStateForAction(
+    sheet,
+    {
+      type: 'REPLACE',
+      payload: {
+        name: 'care',
+        params: {
+          screen: 'new',
+          params: { type: 'health', subtype: 'energy' },
+        },
+      },
+    },
+    options,
+  );
+  assert.equal(editor.routes.at(-1).params.params.subtype, 'energy');
+  assert.deepEqual(
+    stack.getStateForAction(editor, { type: 'GO_BACK' }, options).routes,
+    origin.routes,
+  );
+}
+assert.doesNotMatch(create, /<Screen|<Modal/u);
+assert.match(create, /backgroundColor: 'rgba\(22,20,18,0\.30\)'/u);
+assert.match(create, /appearance=\{checkInAppearance\[careType\]\}/u);
+assert.match(create, /appearance=\{checkInAppearance\[subtype\]\}/u);
+assert.match(newCare, /checkInAppearance\[kind\]/u);
+const appearances = Object.values(checkInAppearance);
+assert.equal(new Set(appearances.map((a) => a.icon)).size, 9);
+assert.deepEqual(
+  Object.keys(checkInAppearance).sort(),
+  [
+    'feeding',
+    'walk',
+    'medicine',
+    'bath',
+    'grooming',
+    'other',
+    'stool',
+    'vomiting',
+    'energy',
+  ].sort(),
+);
+const luminance = (hex) =>
+  hex
+    .slice(1)
+    .match(/../gu)
+    .reduce((sum, pair, i) => {
+      const component = parseInt(pair, 16) / 255;
+      return (
+        sum +
+        [0.2126, 0.7152, 0.0722][i] *
+          (component <= 0.04045
+            ? component / 12.92
+            : ((component + 0.055) / 1.055) ** 2.4)
+      );
+    }, 0);
+for (const { ink, tint, icon } of appearances)
+  assert.ok((luminance(tint) + 0.05) / (luminance(ink) + 0.05) >= 3, icon);
+
+assert.match(create, /fontScale > 1\.3 \|\| width < 340/u);
+assert.equal(create.match(/stacked=\{stacked\}/gu)?.length, 2);
+assert.match(create, /flexBasis: '30%'/u);
+assert.match(create, /params: \{ subtype, type: 'health' \}/u);
+assert.match(create, /params: \{ type: careType \}/u);
+assert.match(newCare, /petId: petsState.currentPet!\.id/u);
+assert.match(
+  newCare,
+  /setCurrentPetId\(petId\);\s*setSession\(createCareSession\(\)\)/u,
+);
+const form = await read('src/features/care/components/care-form.tsx');
+assert.match(form, /careType === 'walk'/u);
+assert.match(form, /maxLength=\{500\}/u);
+assert.match(form, /loading=\{isSubmitting\}/u);
+const values = {
+  note: '',
+  durationMinutes: '',
+  occurredAt: new Date().toISOString(),
+};
+const valid = (type, fields) =>
+  createCareFormSchema((key) => key, type).safeParse({ ...values, ...fields })
+    .success;
+for (const durationMinutes of ['1', '15', '30', '45', '60', '1440']) {
+  assert.ok(valid('walk', { durationMinutes }));
+  assert.ok(!valid('feeding', { durationMinutes }));
+}
+for (const durationMinutes of ['0', '1.5', '1441'])
+  assert.ok(!valid('walk', { durationMinutes }));
+assert.ok(!valid('other', { note: '  ' }));
+assert.ok(valid('other', { note: 'a'.repeat(500) }));
+assert.ok(!valid('other', { note: 'a'.repeat(501) }));
+assert.ok(
+  !valid('health', { occurredAt: new Date(Date.now() + 360000).toISOString() }),
+);
+
 assert.match(create, /style=\{\[styles\.sheet, styles\.careSheet\]\}/u);
 assert.match(
   create,

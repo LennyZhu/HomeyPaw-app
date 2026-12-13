@@ -177,7 +177,7 @@ function TabsNavigator() {
         }}
       />
       <Tabs.Screen
-        name="create"
+        name="compose"
         listeners={{
           tabPress: (event) => {
             event.preventDefault();

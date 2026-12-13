@@ -8,7 +8,10 @@ import {
 } from '@/features/schedule/care-completion-time';
 import { lightColors, radius, spacing, typography } from '@/theme';
 
+import { homeColors } from '@/theme/home-and-tabs';
+
 type Props = {
+  checkIn?: boolean;
   error?: string | undefined;
   timeZone?: string | undefined;
   allowFutureMinutes?: number | undefined;
@@ -30,6 +33,7 @@ function toLocalInputValue(value: string, timeZone?: string) {
 }
 
 export function CareDateTimeField({
+  checkIn = false,
   error,
   label,
   onChange,
@@ -40,7 +44,12 @@ export function CareDateTimeField({
 
   return (
     <View style={styles.field}>
-      <AppText variant="subheadline">{label}</AppText>
+      <AppText
+        style={checkIn && { color: homeColors.text }}
+        variant="subheadline"
+      >
+        {label}
+      </AppText>
       <TextInput
         accessibilityLabel={label}
         onBlur={() => {
@@ -59,7 +68,15 @@ export function CareDateTimeField({
         onChangeText={setDraft}
         placeholder="YYYY-MM-DD HH:mm"
         placeholderTextColor={lightColors.textTertiary}
-        style={[styles.input, error && styles.inputError]}
+        style={[
+          styles.input,
+          checkIn && {
+            color: homeColors.text,
+            backgroundColor: homeColors.controlSurface,
+            borderColor: 'transparent',
+          },
+          error && styles.inputError,
+        ]}
         value={draft}
       />
       {error ? (

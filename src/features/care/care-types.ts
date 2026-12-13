@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 
 import type { CareType, HealthObservationType } from '@/types/database';
 
-export const careTypes: CareType[] = [
+export const careTypes: Exclude<CareType, 'health'>[] = [
   'feeding',
   'walk',
   'medicine',
@@ -33,7 +33,9 @@ export const careTypeIcons: Record<CareType, CareIconName> = {
 
 export function isCareType(value: string | undefined): value is CareType {
   return Boolean(
-    value && (value === 'health' || careTypes.includes(value as CareType)),
+    value &&
+    (value === 'health' ||
+      careTypes.includes(value as (typeof careTypes)[number])),
   );
 }
 

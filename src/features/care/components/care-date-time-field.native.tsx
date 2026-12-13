@@ -12,7 +12,10 @@ import {
 } from '@/features/schedule/care-completion-time';
 import { lightColors, radius, spacing } from '@/theme';
 
+import { homeColors } from '@/theme/home-and-tabs';
+
 type Props = {
+  checkIn?: boolean;
   error?: string | undefined;
   timeZone?: string | undefined;
   allowFutureMinutes?: number | undefined;
@@ -22,6 +25,7 @@ type Props = {
 };
 
 export function CareDateTimeField({
+  checkIn = false,
   error,
   label,
   onChange,
@@ -74,11 +78,18 @@ export function CareDateTimeField({
     }
   };
 
+  const formatted = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(selectedDate);
   return (
     <View style={styles.field}>
-      <AppText variant="subheadline">{label}</AppText>
+      {!checkIn ? <AppText variant="subheadline">{label}</AppText> : null}
       <Pressable
         accessibilityLabel={label}
+        accessibilityValue={{ text: formatted }}
+        accessibilityState={{ expanded: isOpen }}
         accessibilityRole="button"
         onPress={() => {
           setMaximumDate(new Date(Date.now() + allowFutureMinutes * 60_000));
@@ -86,18 +97,13 @@ export function CareDateTimeField({
           setIsOpen((open) => !open);
         }}
         style={({ pressed }) => [
-          styles.control,
+          checkIn ? styles.inline : styles.control,
           error && styles.controlError,
           pressed && styles.pressed,
         ]}
       >
-        <AppText>
-          {new Intl.DateTimeFormat(i18n.language, {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-            timeZone,
-          }).format(selectedDate)}
-        </AppText>
+        {checkIn ? <AppText style={styles.title}>{label}</AppText> : null}
+        <AppText style={checkIn && styles.value}>{formatted}</AppText>
       </Pressable>
       {isOpen ? (
         <DateTimePicker
@@ -123,6 +129,31 @@ export function CareDateTimeField({
 }
 
 const styles = StyleSheet.create({
+  inline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 6,
+    minHeight: 44,
+  },
+  title: {
+    fontSize: 15,
+    fontWeight: '500',
+    lineHeight: 21,
+    color: homeColors.text,
+  },
+  value: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: homeColors.controlText,
+    backgroundColor: homeColors.controlSurface,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    overflow: 'hidden',
+    maxWidth: '100%',
+  },
   field: { gap: spacing.sm },
   control: {
     minHeight: 50,

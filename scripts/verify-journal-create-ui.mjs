@@ -78,7 +78,7 @@ function visit(node) {
       (attribute) =>
         ts.isJsxAttribute(attribute) &&
         attribute.name.getText(parsed) === 'name' &&
-        attribute.initializer?.text === 'create',
+        attribute.initializer?.text === 'compose',
     )
   ) {
     listener = node.attributes.properties
@@ -176,7 +176,14 @@ assert.ok(create.includes('accessibilityViewIsModal'));
 assert.ok(create.includes('minHeight: 56'));
 assert.ok(create.includes('...contentStyles.modal'));
 assert.ok(create.includes("router.replace('/')"));
-assert.ok(create.includes('requestAnimationFrame(() => router.push(href))'));
+assert.ok(create.includes('router.replace(href)'));
+assert.ok(create.includes('router.canGoBack()'));
+assert.ok(create.includes('router.back()'));
+assert.ok(
+  (await read('src/app/(tabs)/compose.tsx')).includes(
+    '<Redirect href="/posts/new"',
+  ),
+);
 assert.match(
   home,
   /router\.push\(\{ pathname: '\/create', params: \{ mode: 'care' \} \}\)/u,

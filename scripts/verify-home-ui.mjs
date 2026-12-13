@@ -1076,7 +1076,7 @@ let tabs = navigator();
 const screens = named(tabs, 'Tabs.Screen');
 assert.equal(
   screens.map((node) => node.props.name).join(','),
-  'index,journal,create,chat,profile',
+  'index,journal,compose,chat,profile',
 );
 assert.equal(
   screens[2].props.options.tabBarAccessibilityLabel,
@@ -1166,7 +1166,7 @@ const labels = [
   'tabs.chat',
   'tabs.profile',
 ];
-const hrefs = ['/', '/journal', '/create', '/chat', '/profile'];
+const hrefs = ['/', '/journal', '/compose', '/chat', '/profile'];
 const onPress = () => {};
 const onLongPress = () => {};
 const iconContent = { type: 'Icon', props: {} };
