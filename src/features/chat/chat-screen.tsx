@@ -467,7 +467,7 @@ function ChatState({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.center}
     >
-      <Ionicons name={icon} size={36} color={chatColors.muted} />
+      <Ionicons name={icon} size={32} color={chatColors.muted} />
       <AppText
         accessibilityRole="header"
         style={[styles.title, styles.stateTitle]}
@@ -487,14 +487,14 @@ function ChatState({
 }
 
 const styles = StyleSheet.create({
-  surface: { backgroundColor: chatColors.surface },
+  surface: { backgroundColor: chatColors.canvas },
   content: { paddingHorizontal: 0 },
   center: {
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: chatColors.surface,
+    backgroundColor: chatColors.canvas,
   },
   stateTitle: { marginTop: 14 },
   description: {
@@ -513,13 +513,13 @@ const styles = StyleSheet.create({
   },
   flex: { flex: 1 },
   header: {
-    minHeight: 60,
+    minHeight: 56,
     alignItems: 'center',
-    borderBottomColor: chatColors.border,
+    borderBottomColor: 'rgba(52, 50, 44, 0.10)',
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
   },
   headerSpacer: { width: 44 },
   titleCopy: { flex: 1, alignItems: 'center', gap: 1 },

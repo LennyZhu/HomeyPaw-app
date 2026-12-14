@@ -106,28 +106,28 @@ export function ChatEditMessageModal({
 }
 
 const styles = StyleSheet.create({
-  surface: { backgroundColor: chatColors.surface },
+  surface: { backgroundColor: chatColors.canvas },
   muted: { color: chatColors.muted },
   text: { color: chatColors.text },
   container: {
     paddingTop: spacing.xl,
-    gap: spacing.xl,
+    gap: spacing.md,
     paddingHorizontal: spacing.xl,
   },
   header: { gap: spacing.xs },
   input: {
-    minHeight: 180,
-    backgroundColor: chatColors.incoming,
+    minHeight: 144,
+    backgroundColor: chatColors.surface,
     borderColor: chatColors.border,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     borderWidth: StyleSheet.hairlineWidth,
     color: chatColors.text,
     fontSize: typography.body.fontSize,
     lineHeight: typography.body.lineHeight,
     padding: spacing.lg,
   },
-  characterCount: { textAlign: 'right' },
+  characterCount: { textAlign: 'right', marginTop: -4 },
   actions: { flexDirection: 'row', gap: spacing.sm },
   action: { flex: 1, backgroundColor: chatColors.action },
-  cancel: { backgroundColor: chatColors.incoming },
+  cancel: { backgroundColor: chatColors.surface },
 });

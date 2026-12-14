@@ -93,7 +93,7 @@ export function ChatMembersModal({
               </View>
               {member.role === 'owner' ? (
                 <Ionicons
-                  color={chatColors.muted}
+                  color={chatColors.accent}
                   name="shield-checkmark-outline"
                   size={19}
                 />
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   text: { color: chatColors.text },
   container: {
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xxxl,
+    paddingTop: spacing.xl,
   },
   header: {
     alignItems: 'center',
@@ -122,7 +122,8 @@ const styles = StyleSheet.create({
   headingCopy: { flex: 1, gap: spacing.xs },
   list: { paddingBottom: spacing.huge, paddingTop: spacing.xl },
   memberRow: {
-    minHeight: 72,
+    minHeight: 66,
+    paddingVertical: spacing.sm,
     alignItems: 'center',
     borderBottomColor: chatColors.border,
     borderBottomWidth: StyleSheet.hairlineWidth,

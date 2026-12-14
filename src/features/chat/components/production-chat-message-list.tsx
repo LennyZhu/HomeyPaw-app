@@ -28,7 +28,6 @@ import { resolveHistoricalActorDisplayName } from '@/features/family/historical-
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
 import { lightColors, radius, spacing } from '@/theme';
-import { journalAvatarColors } from '@/theme/home-and-tabs';
 
 import {
   formatChatDateLabel,
@@ -292,7 +291,7 @@ export function ProductionChatMessageList({
               {startsDate ? (
                 <View style={styles.dateDivider}>
                   <AppText
-                    style={styles.muted}
+                    style={styles.dateLabel}
                     tone="tertiary"
                     variant="caption"
                   >
@@ -317,7 +316,7 @@ export function ProductionChatMessageList({
                         'chat.live.accessibility.memberAvatar',
                         { name: authorName },
                       )}
-                      fallbackColors={journalAvatarColors}
+                      fallbackColors={chatColors.avatar}
                       name={authorName}
                       size={34}
                       source={createStorageImageSource(
@@ -378,15 +377,6 @@ export function ProductionChatMessageList({
                       : null,
                   ]}
                 >
-                  {!isOwn && !consecutive ? (
-                    <AppText
-                      style={styles.authorName}
-                      tone="secondary"
-                      variant="caption"
-                    >
-                      {authorName}
-                    </AppText>
-                  ) : null}
                   <View
                     style={[
                       styles.bubble,
@@ -399,18 +389,29 @@ export function ProductionChatMessageList({
                           : styles.joinLeftBottom),
                     ]}
                   >
-                    <AppText style={styles.body}>{item.body}</AppText>
-                    <View style={styles.messageMeta}>
-                      {item.deliveryState === 'sending' ? (
-                        <Ionicons
-                          color={chatColors.muted}
-                          name="time-outline"
-                          size={13}
-                        />
-                      ) : null}
-                      <AppText style={styles.time} variant="caption">
-                        {time}
+                    {!isOwn && !consecutive ? (
+                      <AppText
+                        style={styles.authorName}
+                        tone="secondary"
+                        variant="caption"
+                      >
+                        {authorName}
                       </AppText>
+                    ) : null}
+                    <View style={styles.messageLine}>
+                      <AppText style={styles.body}>{item.body}</AppText>
+                      <View style={styles.messageMeta}>
+                        {item.deliveryState === 'sending' ? (
+                          <Ionicons
+                            color={chatColors.muted}
+                            name="time-outline"
+                            size={13}
+                          />
+                        ) : null}
+                        <AppText style={styles.time} variant="caption">
+                          {time}
+                        </AppText>
+                      </View>
                     </View>
                   </View>
                   {canRetry ? (
@@ -576,7 +577,7 @@ function ChatActionRow({
 const styles = StyleSheet.create({
   listContent: {
     flexGrow: 1,
-    paddingBottom: spacing.lg,
+    paddingBottom: 10,
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
   },
@@ -593,14 +594,21 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.62 },
   actionPressed: { opacity: 0.7 },
   muted: { color: chatColors.muted },
-  dateDivider: { alignItems: 'center', marginTop: 14, marginBottom: 2 },
+  dateDivider: { alignItems: 'center', marginTop: 12, marginBottom: 2 },
+  dateLabel: {
+    color: chatColors.muted,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
   messageRow: {
     alignItems: 'flex-start',
     flexDirection: 'row',
     gap: 8,
-    marginTop: 15,
+    marginTop: 12,
   },
-  consecutiveRow: { marginTop: 3 },
+  consecutiveRow: { marginTop: 4 },
   ownRow: { justifyContent: 'flex-end' },
   otherRow: { justifyContent: 'flex-start' },
   avatarSpacer: { width: 34 },
@@ -608,34 +616,36 @@ const styles = StyleSheet.create({
   ownColumn: { alignItems: 'flex-end' },
   otherColumn: { alignItems: 'flex-start' },
   authorName: {
-    color: chatColors.muted,
-    fontSize: 12,
-    fontWeight: '500',
-    marginBottom: 4,
-    marginLeft: 8,
+    color: chatColors.accent,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    marginBottom: 2,
   },
   bubble: {
     maxWidth: '100%',
-    borderRadius: 19,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  messageLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'flex-end',
-    columnGap: 10,
+    columnGap: 8,
     rowGap: 2,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
   },
-  ownBubble: { backgroundColor: chatColors.outgoing },
-  otherBubble: { backgroundColor: chatColors.incoming },
-  joinRightTop: { borderTopRightRadius: 6 },
-  joinRightBottom: { borderBottomRightRadius: 6 },
-  joinLeftTop: { borderTopLeftRadius: 6 },
-  joinLeftBottom: { borderBottomLeftRadius: 6 },
+  ownBubble: { backgroundColor: chatColors.outgoing, borderTopRightRadius: 8 },
+  otherBubble: { backgroundColor: chatColors.incoming, borderTopLeftRadius: 8 },
+  joinRightTop: { borderTopRightRadius: 5 },
+  joinRightBottom: { borderBottomRightRadius: 5 },
+  joinLeftTop: { borderTopLeftRadius: 5 },
+  joinLeftBottom: { borderBottomLeftRadius: 5 },
   body: {
     maxWidth: '100%',
     color: chatColors.text,
     fontSize: 16,
-    lineHeight: 23,
+    lineHeight: 22,
     fontWeight: '400',
   },
   messageMeta: {
@@ -649,7 +659,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 11,
     lineHeight: 16,
-    color: '#5C6066',
+    color: chatColors.timestamp,
     fontVariant: ['tabular-nums'],
   },
   failure: {
@@ -681,7 +691,7 @@ const styles = StyleSheet.create({
     color: chatColors.text,
     paddingBottom: spacing.md,
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
+    paddingTop: spacing.lg,
   },
   actionRow: {
     minHeight: 56,

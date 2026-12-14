@@ -89,10 +89,15 @@ export function ProductionChatComposer({
 }
 
 const styles = StyleSheet.create({
-  container: { paddingHorizontal: 16, paddingVertical: 8 },
+  container: {
+    backgroundColor: chatColors.canvas,
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 10,
+  },
   field: {
     alignItems: 'flex-end',
-    backgroundColor: chatColors.incoming,
+    backgroundColor: chatColors.surface,
     borderRadius: 22,
     flexDirection: 'row',
   },
@@ -104,7 +109,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     paddingLeft: 16,
-    paddingRight: 4,
+    paddingRight: 6,
     paddingVertical: 11,
   },
   characterCount: {
@@ -119,12 +124,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   arrow: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: chatColors.action,
+    backgroundColor: chatColors.accent,
   },
   sendDisabled: { backgroundColor: chatColors.inactive },
   sendPressed: { opacity: 0.72, transform: [{ scale: 0.96 }] },
