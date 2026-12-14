@@ -1,21 +1,25 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { useFeedback } from '@/components/feedback-provider';
-import { IconButton } from '@/components/icon-button';
-import { LoadingView } from '@/components/loading-view';
-import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
 import { usePets } from '@/features/pets/pet-queries';
 import { logError } from '@/lib/logger';
-import { spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 import type { CareFormValues } from './care-schema';
 import { useCareLog, useUpdateCareLog } from './care-queries';
+import { careLogLabel } from './care-types';
+import { checkInAppearance } from './check-in-appearance';
+import {
+  CareEditor,
+  CareEditorPet,
+  CareActivityHeader,
+} from './components/care-editor';
 import { CareForm } from './components/care-form';
 
 export default function EditCareScreen() {
@@ -44,36 +48,53 @@ export default function EditCareScreen() {
     [log],
   );
 
+  const title = t('care.edit.title');
   if (logQuery.isPending || petsQuery.isPending) {
-    return <LoadingView label={t('care.loading.edit')} />;
-  }
-
-  if (!log || !pet || log.performed_by !== user?.id || !initialValues) {
     return (
-      <Screen contentContainerStyle={styles.empty}>
-        <AppText tone="error">{t('care.errors.authorOnly')}</AppText>
-        <AppButton label={t('common.back')} onPress={() => router.back()} />
-      </Screen>
+      <CareEditor title={title}>
+        <View style={styles.status}>
+          <ActivityIndicator color={homeColors.controlText} />
+          <AppText style={styles.message}>{t('care.loading.edit')}</AppText>
+        </View>
+      </CareEditor>
     );
   }
 
+  if (!log || !pet || log.performed_by !== user?.id || !initialValues) {
+    const loadFailed = logQuery.isError || petsQuery.isError;
+    return (
+      <CareEditor title={title}>
+        <View style={styles.status}>
+          <AppText accessibilityRole="alert" style={styles.message}>
+            {loadFailed ? t('care.errors.load') : t('care.errors.authorOnly')}
+          </AppText>
+          {loadFailed ? (
+            <AppButton
+              label={t('common.retry')}
+              style={styles.button}
+              onPress={() => {
+                if (logQuery.isError) void logQuery.refetch();
+                if (petsQuery.isError) void petsQuery.refetch();
+              }}
+            />
+          ) : null}
+        </View>
+      </CareEditor>
+    );
+  }
+
+  const kind = log.care_type === 'health' ? log.health_subtype : log.care_type;
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <View style={styles.header}>
-        <IconButton
-          accessibilityLabel={t('common.back')}
-          icon="chevron-back"
-          onPress={() => router.back()}
-        />
-        <AppText
-          accessibilityRole="header"
-          style={styles.headerTitle}
-          variant="title1"
-        >
-          {t('care.edit.title')}
-        </AppText>
-      </View>
+    <CareEditor title={title}>
+      <CareEditorPet pet={pet} />
       <CareForm
+        key={log.id}
+        checkInHeader={
+          <CareActivityHeader
+            appearance={kind ? checkInAppearance[kind] : null}
+            label={careLogLabel(log, t)}
+          />
+        }
         careType={log.care_type}
         timeZone={log.time_zone}
         allowFutureMinutes={0}
@@ -94,21 +115,12 @@ export default function EditCareScreen() {
         submitError={submitError}
         submitLabel={t('common.save')}
       />
-    </Screen>
+    </CareEditor>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: spacing.xxl,
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.sm,
-  },
-  empty: {
-    gap: spacing.lg,
-    justifyContent: 'center',
-    paddingBottom: spacing.huge,
-  },
-  header: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
-  headerTitle: { flex: 1 },
+  status: { gap: 16, paddingVertical: 32 },
+  message: { color: homeColors.secondaryText, textAlign: 'center' },
+  button: { backgroundColor: homeColors.controlText },
 });

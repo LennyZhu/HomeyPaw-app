@@ -134,6 +134,23 @@ assert.match(
   /setCurrentPetId\(petId\);\s*setSession\(createCareSession\(\)\)/u,
 );
 const form = await read('src/features/care/components/care-form.tsx');
+const editCare = await read('src/features/care/edit-care-screen.tsx');
+for (const screen of [newCare, editCare]) {
+  assert.match(screen, /<CareEditor\s/u);
+  assert.match(screen, /checkInHeader=\{\s*<CareActivityHeader/u);
+}
+assert.match(editCare, /candidate\.id === log\?\.pet_id/u);
+assert.match(editCare, /log\.performed_by !== user\?\.id/u);
+assert.doesNotMatch(editCare, /useCurrentPet|onSwitch=|PetSwitcherModal/u);
+assert.match(editCare, /occurredAt: log\.occurred_at/u);
+assert.match(editCare, /allowFutureMinutes=\{0\}/u);
+assert.match(editCare, /careLogLabel\(log, t\)/u);
+assert.match(
+  editCare,
+  /await updateCare\.mutateAsync\(values\);[\s\S]*router\.replace\('\/care'\)/u,
+);
+assert.match(editCare, /care\.errors\.update/u);
+assert.match(editCare, /logQuery\.refetch\(\)/u);
 assert.match(form, /careType === 'walk'/u);
 assert.match(form, /maxLength=\{500\}/u);
 assert.match(form, /loading=\{isSubmitting\}/u);
@@ -145,6 +162,18 @@ const values = {
 const valid = (type, fields) =>
   createCareFormSchema((key) => key, type).safeParse({ ...values, ...fields })
     .success;
+// Editing has no clock-skew allowance, unlike a new check-in.
+const editWalk = createCareFormSchema((key) => key, 'walk', 0);
+const future = {
+  ...values,
+  occurredAt: new Date(Date.now() + 120000).toISOString(),
+};
+assert.ok(valid('walk', future));
+assert.ok(!editWalk.safeParse(future).success);
+assert.ok(
+  editWalk.safeParse({ ...values, durationMinutes: '35', note: '散步' })
+    .success,
+);
 for (const durationMinutes of ['1', '15', '30', '45', '60', '1440']) {
   assert.ok(valid('walk', { durationMinutes }));
   assert.ok(!valid('feeding', { durationMinutes }));
