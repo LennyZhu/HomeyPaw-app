@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { useFeedback } from '@/components/feedback-provider';
 import { IconButton } from '@/components/icon-button';
@@ -20,6 +21,7 @@ import {
   usePostVideoThumbnailUrls,
   useUpdatePost,
 } from './post-queries';
+import { isPostReadAccessError } from './post-read-state';
 import type { PublishProgress } from './post-publishing';
 import type { PostFormValues } from './post-schema';
 import {
@@ -219,16 +221,33 @@ export default function EditPostScreen() {
     />
   );
 
-  const unavailable = (message: string) => (
-    <Screen modal style={styles.screen} contentContainerStyle={styles.content}>
+  const unavailable = (message: string, retry?: () => void) => (
+    <Screen
+      modal
+      scroll
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+    >
       <View style={styles.errorHeader}>{back}</View>
-      <AppText tone="error" style={styles.error}>
+      <AppText accessibilityRole="alert" style={styles.error}>
         {message}
       </AppText>
+      {retry ? (
+        <AppButton
+          style={styles.retry}
+          label={t('common.retry')}
+          onPress={retry}
+        />
+      ) : null}
     </Screen>
   );
 
   if (!postQuery.data || !initialValues) {
+    if (postQuery.isError && !isPostReadAccessError(postQuery.error))
+      return unavailable(
+        t('posts.errors.load'),
+        () => void postQuery.refetch(),
+      );
     return unavailable(t('posts.errors.notFound'));
   }
 
@@ -238,11 +257,21 @@ export default function EditPostScreen() {
 
   // Never mount an incomplete draft: a missing remote item would look like a deletion.
   if (paths.length > 0 && initialMedia.length !== paths.length) {
-    return unavailable(t('posts.errors.mediaLoad'));
+    return unavailable(t('posts.errors.mediaLoad'), () => {
+      for (const path of new Set(paths)) {
+        if (!urlsQuery.data[path])
+          void urlsQuery.refetchPath(path).catch(() => {
+            /* Keep the incomplete draft blocked and retryable. */
+          });
+      }
+    });
   }
 
   if (videoThumbnailPath && !initialVideo) {
-    return unavailable(t('posts.errors.mediaLoad'));
+    return unavailable(
+      t('posts.errors.mediaLoad'),
+      () => void videoThumbnailUrlsQuery.refetch(),
+    );
   }
 
   const pet = petQuery.data;
@@ -284,5 +313,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     justifyContent: 'center',
   },
-  error: { paddingHorizontal: 18, paddingVertical: 14 },
+  retry: {
+    backgroundColor: homeColors.controlText,
+    alignSelf: 'center',
+    paddingVertical: 10,
+  },
+  error: {
+    color: homeColors.danger,
+    textAlign: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
 });

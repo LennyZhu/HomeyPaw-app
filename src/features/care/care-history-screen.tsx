@@ -86,7 +86,10 @@ export default function CareHistoryScreen() {
     actionTarget && (isOwner || actionTarget.performed_by === user?.id),
   );
   const error =
-    petsState.isError || historyQuery.isError || performersQuery.isError;
+    petsState.isError ||
+    historyQuery.isError ||
+    performersQuery.isError ||
+    membersQuery.isError;
 
   const confirmDelete = (log: CareLog) => {
     Alert.alert(t('care.delete.title'), t('care.delete.body'), [
@@ -108,6 +111,7 @@ export default function CareHistoryScreen() {
     if (!petId) return;
     if (historyQuery.isFetchNextPageError) void historyQuery.fetchNextPage();
     else if (historyQuery.isError) void historyQuery.refetch();
+    if (membersQuery.isError) void membersQuery.refetch();
     if (performersQuery.isError) void performersQuery.refetch();
   };
   const failure = error ? (

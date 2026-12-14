@@ -2,7 +2,8 @@ import { Image, type ImageProps } from 'expo-image';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { lightColors, radius } from '@/theme';
+import { radius } from '@/theme';
+import { journalAvatarColors } from '@/theme/home-and-tabs';
 
 import { AppText } from './app-text';
 import { getUserAvatarInitial } from './avatar-initial';
@@ -19,7 +20,7 @@ type AvatarProps = {
 export function Avatar({
   accessibilityLabel,
   name,
-  fallbackColors,
+  fallbackColors = journalAvatarColors,
   size = 64,
   source,
   onError,
@@ -53,7 +54,7 @@ export function Avatar({
       style={[
         styles.fallback,
         dimensionStyle,
-        fallbackColors && { backgroundColor: fallbackColors.background },
+        { backgroundColor: fallbackColors.background },
       ]}
     >
       <AppText
@@ -61,7 +62,6 @@ export function Avatar({
           { fontSize: size * 0.36, lineHeight: size * 0.46 },
           fallbackColors && { color: fallbackColors.text },
         ]}
-        tone="brand"
         variant="title2"
       >
         {fallbackInitial}
@@ -88,7 +88,6 @@ function getSourceKey(source: ImageProps['source']) {
 const styles = StyleSheet.create({
   fallback: {
     alignItems: 'center',
-    backgroundColor: lightColors.primarySoft,
     borderRadius: radius.full,
     justifyContent: 'center',
   },

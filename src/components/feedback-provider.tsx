@@ -10,9 +10,9 @@ import {
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { lightColors, radius, shadows, spacing } from '@/theme';
+import { spacing } from '@/theme';
 
-import { AppText } from './app-text';
+import { FeedbackNotice } from '@/components/feedback-notice';
 
 type FeedbackTone = 'success' | 'error' | 'info';
 type FeedbackContextValue = {
@@ -57,18 +57,7 @@ export function FeedbackProvider({ children }: PropsWithChildren) {
             pointerEvents="none"
             style={styles.layer}
           >
-            <View
-              accessibilityLiveRegion="polite"
-              accessibilityRole="alert"
-              style={[styles.toast, styles[feedback.tone]]}
-            >
-              <AppText
-                tone={feedback.tone === 'error' ? 'onPrimary' : 'primary'}
-                variant="subheadline"
-              >
-                {feedback.message}
-              </AppText>
-            </View>
+            <FeedbackNotice {...feedback} />
           </SafeAreaView>
         ) : null}
       </View>
@@ -94,14 +83,4 @@ const styles = StyleSheet.create({
     right: spacing.lg,
     zIndex: 1100,
   },
-  toast: {
-    borderRadius: radius.full,
-    maxWidth: 440,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    ...shadows.floating,
-  },
-  success: { backgroundColor: lightColors.secondarySoft },
-  info: { backgroundColor: lightColors.primarySoft },
-  error: { backgroundColor: lightColors.error },
 });

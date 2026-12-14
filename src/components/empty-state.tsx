@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { lightColors, radius, spacing } from '@/theme';
+import { radius, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 import { AppButton } from './app-button';
 import { AppText } from './app-text';
@@ -27,12 +28,17 @@ export function EmptyState({
   return (
     <View style={styles.container}>
       <View style={styles.iconWrap}>
-        <Ionicons color={lightColors.secondary} name={icon} size={30} />
+        <Ionicons
+          accessible={false}
+          color={homeColors.controlSecondaryText}
+          name={icon}
+          size={28}
+        />
       </View>
       <AppText
         accessibilityRole="header"
         style={styles.centerText}
-        variant="title2"
+        variant="headline"
       >
         {title}
       </AppText>
@@ -53,7 +59,8 @@ export function EmptyState({
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    flex: 1,
+    flexGrow: 1,
+    paddingVertical: 16,
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,
   },
@@ -61,20 +68,28 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     alignItems: 'center',
-    backgroundColor: lightColors.secondarySoft,
+    backgroundColor: homeColors.neutral,
     borderRadius: radius.full,
     justifyContent: 'center',
-    marginBottom: spacing.xl,
+    marginBottom: 14,
   },
   centerText: {
+    color: homeColors.text,
+    fontSize: 17,
+    lineHeight: 23,
     textAlign: 'center',
   },
   body: {
+    color: homeColors.secondaryText,
+    fontSize: 14,
+    lineHeight: 21,
     maxWidth: 310,
     marginTop: spacing.sm,
     textAlign: 'center',
   },
   button: {
-    marginTop: spacing.xxl,
+    backgroundColor: homeColors.controlText,
+    paddingVertical: 10,
+    marginTop: 20,
   },
 });

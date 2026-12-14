@@ -48,6 +48,7 @@ import {
   usePostMediaUrls,
   usePostVideoThumbnailUrls,
 } from './post-queries';
+import { isPostReadAccessError } from './post-read-state';
 
 function DetailHeader({
   children,
@@ -183,6 +184,11 @@ export default function PostDetailScreen() {
     ]);
   };
 
+  const denied = [postQuery.error, membersQuery.error, authorsQuery.error].some(
+    isPostReadAccessError,
+  );
+  const loadFailed =
+    postQuery.isError || membersQuery.isError || authorsQuery.isError;
   if (
     postQuery.isPending ||
     !post ||
@@ -204,16 +210,30 @@ export default function PostDetailScreen() {
             <>
               <Ionicons
                 accessible={false}
-                name="book-outline"
+                name={loadFailed ? 'alert-circle-outline' : 'book-outline'}
                 size={32}
                 color={homeColors.secondaryText}
               />
               <AppText style={styles.statusText}>
-                {t('posts.errors.notFound')}
+                {t(
+                  loadFailed && !denied
+                    ? 'posts.errors.load'
+                    : 'posts.errors.notFound',
+                )}
               </AppText>
               <AppButton
-                label={t('common.back')}
-                onPress={leaveDetail}
+                label={t(loadFailed ? 'common.retry' : 'common.back')}
+                onPress={
+                  loadFailed
+                    ? () => {
+                        if (postQuery.isError) void postQuery.refetch();
+                        if (post && membersQuery.isError)
+                          void membersQuery.refetch();
+                        if (post && authorsQuery.isError)
+                          void authorsQuery.refetch();
+                      }
+                    : leaveDetail
+                }
                 style={styles.backButton}
               />
             </>

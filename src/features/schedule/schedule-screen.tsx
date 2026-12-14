@@ -30,6 +30,7 @@ import { getLocalDateOnly } from '@/features/care/care-date';
 import { usePetMembers } from '@/features/family/family-queries';
 import { PetAvatar } from '@/features/pets/components/pet-avatar';
 import { PetSwitcherModal } from '@/features/pets/components/pet-switcher-modal';
+import { NoPetState } from '@/features/pets/components/no-pet-state';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import { TaskCompletionModal } from '@/features/reminders/components/task-completion-modal';
 import { runManualRefresh } from '@/lib/manual-refresh';
@@ -397,21 +398,11 @@ export default function ScheduleScreen() {
         </AppText>
       </View>
       {!pet && petsState.isSuccess ? (
-        <View style={styles.noPetWrap}>
-          <Ionicons
-            name="paw-outline"
-            size={32}
-            color={homeColors.secondaryText}
-            accessible={false}
-          />
-          <AppText style={styles.title}>{t('schedule.noPetTitle')}</AppText>
-          <AppText style={styles.meta}>{t('schedule.noPetBody')}</AppText>
-          <AppButton
-            label={t('pets.empty.action')}
-            style={styles.addButton}
-            onPress={() => router.push('/pets/new')}
-          />
-        </View>
+        <NoPetState
+          petsState={petsState}
+          title={t('schedule.noPetTitle')}
+          body={t('schedule.noPetBody')}
+        />
       ) : !pet ? (
         <View style={styles.noPetWrap}>
           {petsState.isError ? (

@@ -13,6 +13,7 @@ import {
 import { AppText } from '@/components/app-text';
 import { getDeviceTimeZone, getLocalDateOnly } from '@/features/care/care-date';
 import { PetSwitcherModal } from '@/features/pets/components/pet-switcher-modal';
+import { NoPetState } from '@/features/pets/components/no-pet-state';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import { stageScheduleReminderReturn } from '@/features/schedule/schedule-reminder-return';
 import {
@@ -208,7 +209,7 @@ export default function NewCareTaskScreen() {
         />
       ) : (
         <ScheduleEditor title={t('reminders.new.title')} onBack={cancel}>
-          {petsState.isPending ? (
+          {petsState.isPending && !petsState.isError ? (
             <EditorStatus message={t('common.loading')} />
           ) : petsState.isError ? (
             <EditorStatus
@@ -216,10 +217,10 @@ export default function NewCareTaskScreen() {
               retry={() => void petsState.refetch()}
             />
           ) : (
-            <EditorAction
-              tone="save"
-              label={t('pets.empty.action')}
-              onPress={() => router.push('/pets/new')}
+            <NoPetState
+              petsState={petsState}
+              title={t('care.empty.noPetTitle')}
+              body={t('care.empty.noPetBody')}
             />
           )}
         </ScheduleEditor>

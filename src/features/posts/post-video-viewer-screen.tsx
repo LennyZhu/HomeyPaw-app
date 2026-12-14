@@ -22,6 +22,7 @@ import { contentStyles } from '@/components/content-container';
 import { homeColors } from '@/theme/home-and-tabs';
 
 import { usePost, usePostVideoUrl } from './post-queries';
+import { isPostReadAccessError } from './post-read-state';
 import { usePostReadReceipt } from './post-read-queries';
 import { sanitizeJournalVideoLogText } from './video/post-video-publish-debug';
 
@@ -301,7 +302,11 @@ export default function PostVideoViewerScreen() {
           <ViewerLoading label={t('posts.video.loading')} />
         ) : postUnavailable ? (
           <ViewerFailure
-            message={t('posts.errors.notFound')}
+            message={t(
+              postQuery.isError && !isPostReadAccessError(postQuery.error)
+                ? 'posts.errors.load'
+                : 'posts.errors.notFound',
+            )}
             busy={postQuery.isFetching}
             onRetry={() => void postQuery.refetch()}
             onBack={leaveViewer}

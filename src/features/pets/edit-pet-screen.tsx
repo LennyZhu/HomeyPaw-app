@@ -95,7 +95,11 @@ export default function EditPetScreen() {
   const isOwner = membersQuery.data?.some(
     (member) => member.userId === user?.id && member.role === 'owner',
   );
-  const loading = petQuery.isPending || membersQuery.isPending;
+  const denied = [petQuery.error, membersQuery.error].some(
+    (error) => error && 'code' in error && error.code === '42501',
+  );
+  const failed = petQuery.isError || membersQuery.isError;
+  const loading = !failed && (petQuery.isPending || membersQuery.isPending);
   if (
     loading ||
     !petQuery.data ||
@@ -112,13 +116,26 @@ export default function EditPetScreen() {
           {t(
             loading
               ? 'pets.loading.detail'
-              : !petQuery.data || membersQuery.isError
-                ? 'pets.errors.notFound'
-                : 'pets.errors.ownerOnly',
+              : failed && !denied
+                ? 'pets.errors.load'
+                : !petQuery.data || denied
+                  ? 'pets.errors.notFound'
+                  : 'pets.errors.ownerOnly',
           )}
         </AppText>
+        {failed ? (
+          <AppButton
+            label={t('common.retry')}
+            style={styles.back}
+            onPress={() => {
+              if (petQuery.isError) void petQuery.refetch();
+              if (membersQuery.isError) void membersQuery.refetch();
+            }}
+          />
+        ) : null}
         <AppButton
-          style={styles.back}
+          variant={failed ? 'secondary' : 'primary'}
+          style={failed ? styles.secondaryBack : styles.back}
           label={t('common.back')}
           onPress={goBack}
         />
@@ -140,6 +157,7 @@ export default function EditPetScreen() {
 }
 
 const styles = StyleSheet.create({
+  secondaryBack: { backgroundColor: homeColors.controlSurface },
   screen: { backgroundColor: homeColors.background },
   state: { alignItems: 'center', justifyContent: 'center', gap: 16 },
   message: { color: homeColors.secondaryText, textAlign: 'center' },

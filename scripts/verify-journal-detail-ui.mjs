@@ -209,7 +209,11 @@ let denied = false,
   readers = { isSuccess: true, data: [] };
 const paths = [],
   routes = [];
+let deniedCode = '42501';
 const screen = load(detail, {
+  './post-read-state': load(
+    await read('src/features/posts/post-read-state.ts'),
+  ),
   'expo-router': {
     useLocalSearchParams: () => ({ id: post.id }),
     useRouter: () => ({ push: (route) => routes.push(route) }),
@@ -217,7 +221,10 @@ const screen = load(detail, {
   '@/components/screen': { Screen: 'Screen' },
   '@/features/auth/auth-context': { useAuth: () => ({ user: { id: 'me' } }) },
   '@/features/family/family-queries': {
-    usePetMembers: () => ({ isError: denied }),
+    usePetMembers: () => ({
+      isError: denied,
+      error: denied ? { code: deniedCode } : null,
+    }),
     usePetPostAuthors: () => ({ isError: false }),
   },
   '@/features/family/historical-actor': {
@@ -525,6 +532,13 @@ assert(
   !find(restricted, 'DetailPhotoCarousel') &&
     !find(restricted, 'DetailInteractions') &&
     !find(restricted, 'Viewer'),
+);
+assert(
+  nodes(restricted).some((n) => n.props.children === 'posts.errors.notFound'),
+);
+deniedCode = 'NETWORK';
+assert(
+  nodes(render(screen)).some((n) => n.props.children === 'posts.errors.load'),
 );
 const en = JSON.parse(enText);
 const zh = JSON.parse(zhText);

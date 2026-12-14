@@ -297,7 +297,7 @@ export default function JournalScreen() {
     );
   };
 
-  if (petsState.isPending) {
+  if (petsState.isPending && !petsState.isError) {
     return <LoadingView label={t('pets.loading.list')} />;
   }
 
@@ -306,6 +306,8 @@ export default function JournalScreen() {
   const missingMembership = Boolean(
     petsState.currentPet && membersQuery.isSuccess && !currentRole,
   );
+  const pageFailed =
+    postsQuery.isFetchNextPageError && !feedUnavailable && !missingMembership;
   const awaitingResults =
     isJournalInitialLoading(
       Boolean(petsState.currentPet),
@@ -324,9 +326,20 @@ export default function JournalScreen() {
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <FlatList
         ListEmptyComponent={
-          feedUnavailable || postsQuery.isError || missingMembership ? (
+          pageFailed ? null : feedUnavailable ||
+            postsQuery.isError ||
+            missingMembership ? (
             <JournalMessage
-              title={t('posts.errors.load')}
+              title={t(
+                missingMembership ||
+                  [
+                    postsQuery.error,
+                    membersQuery.error,
+                    authorsQuery.error,
+                  ].some(isPostReadAccessError)
+                  ? 'journal.accessUnavailable'
+                  : 'posts.errors.load',
+              )}
               action={t('common.retry')}
               onPress={() => {
                 void petsState.refetch();
@@ -393,7 +406,7 @@ export default function JournalScreen() {
               color={homeColors.controlText}
               style={styles.footerLoader}
             />
-          ) : postsQuery.isFetchNextPageError && !feedUnavailable ? (
+          ) : pageFailed ? (
             <JournalMessage
               title={t('posts.errors.load')}
               action={t('common.retry')}
@@ -499,6 +512,16 @@ export default function JournalScreen() {
                 </View>
               ))}
             </View>
+            {entries.length > 0 &&
+            postsQuery.isRefetchError &&
+            !postsQuery.isFetchNextPageError &&
+            !feedUnavailable ? (
+              <JournalMessage
+                title={t('posts.errors.load')}
+                action={t('common.retry')}
+                onPress={() => void postsQuery.refetch()}
+              />
+            ) : null}
           </View>
         }
         contentContainerStyle={[

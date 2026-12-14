@@ -178,6 +178,7 @@
     }
   },
   "journal": {
+    "accessUnavailable": "你目前沒有權限查看這本日記。",
     "noPhotos": "尚未有照片",
     "noVideos": "尚未有影片",
     "noEntries": "尚未有日記",

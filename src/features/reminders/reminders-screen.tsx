@@ -26,6 +26,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { checkInAppearance } from '@/features/care/check-in-appearance';
 import { PetAvatar } from '@/features/pets/components/pet-avatar';
 import { PetSwitcherModal } from '@/features/pets/components/pet-switcher-modal';
+import { NoPetState } from '@/features/pets/components/no-pet-state';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import {
   usePetMembers,
@@ -380,12 +381,10 @@ export default function RemindersScreen() {
         }
         ListEmptyComponent={
           noPet ? (
-            <ReminderState
-              petMissing
+            <NoPetState
+              petsState={petsState}
               title={t('care.empty.noPetTitle')}
               body={t('care.empty.noPetBody')}
-              action={t('pets.empty.action')}
-              onPress={() => router.push('/pets/new')}
             />
           ) : failed ? (
             <View style={styles.state}>
@@ -481,13 +480,11 @@ export default function RemindersScreen() {
 }
 
 function ReminderState({
-  petMissing = false,
   title,
   body,
   action,
   onPress,
 }: {
-  petMissing?: boolean;
   title: string;
   body: string;
   action: string;
@@ -497,7 +494,7 @@ function ReminderState({
     <View style={styles.state}>
       <View style={styles.emptyIcon}>
         <Ionicons
-          name={petMissing ? 'paw-outline' : 'notifications-outline'}
+          name="notifications-outline"
           size={28}
           color={checkInAppearance.feeding.ink}
         />

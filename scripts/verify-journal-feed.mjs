@@ -579,12 +579,21 @@ for (const [index, mode] of feed.journalMediaTypes.entries()) {
   assert.equal(emptyBranch().props.action, 'posts.empty.action');
 }
 emptyQueries.isError = true;
+assert.equal(emptyBranch().props.title, 'posts.errors.load');
+emptyQueries.isFetchNextPageError = true;
+let pageRetries = 0;
+emptyQueries.fetchNextPage = () => pageRetries++;
+assert.equal(emptyBranch(), null);
+emptyList().ListFooterComponent.props.onPress();
+assert.equal(pageRetries, 1);
+emptyQueries.isFetchNextPageError = false;
 assert.equal(emptyBranch().props.action, 'common.retry');
 emptyQueries.isError = false;
 emptyQueries.isFetching = true;
 assert.equal(emptyBranch().type, 'ActivityIndicator');
 emptyQueries.isFetching = false;
 emptyQueries.error = { code: '42501' };
+assert.equal(emptyBranch().props.title, 'journal.accessUnavailable');
 assert.equal(emptyBranch().props.action, 'common.retry');
 membership.data = [];
 emptyQueries.error = undefined;

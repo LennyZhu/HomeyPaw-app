@@ -10,11 +10,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { EmptyState } from '@/components/empty-state';
 import { useFeedback } from '@/components/feedback-provider';
 import { useAuth } from '@/features/auth/auth-context';
 import { getLocalDateOnly } from '@/features/care/care-date';
 import { usePetMembers } from '@/features/family/family-queries';
+import { NoPetState } from '@/features/pets/components/no-pet-state';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import { useCareTaskOccurrences } from '@/features/reminders/care-task-queries';
 import type { CareTaskOccurrence } from '@/features/reminders/care-task-types';
@@ -246,12 +246,10 @@ export default function NewScheduleScreen() {
   if (!pet && petsState.isSuccess) {
     return (
       <ScheduleEditor title={title}>
-        <EmptyState
-          actionLabel={t('pets.empty.action')}
-          body={t('schedule.noPetBody')}
-          icon="paw-outline"
-          onActionPress={() => router.push('/pets/new')}
+        <NoPetState
+          petsState={petsState}
           title={t('schedule.noPetTitle')}
+          body={t('schedule.noPetBody')}
         />
       </ScheduleEditor>
     );

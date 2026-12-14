@@ -178,6 +178,7 @@
     }
   },
   "journal": {
+    "accessUnavailable": "You don’t have access to this journal.",
     "noPhotos": "No photos yet",
     "noVideos": "No videos yet",
     "noEntries": "No journal entries yet",

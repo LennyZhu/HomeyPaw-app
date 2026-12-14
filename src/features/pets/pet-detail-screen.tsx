@@ -95,7 +95,12 @@ export default function PetDetailScreen() {
   const goBack = () =>
     router.canGoBack() ? router.back() : router.navigate('/pets');
   const pet = petQuery.data;
-  const loading = capabilityQuery.isPending || petQuery.isPending;
+  const denied = [petQuery.error, membersQuery.error].some(
+    (error) => error && 'code' in error && error.code === '42501',
+  );
+  const failed =
+    capabilityQuery.isError || petQuery.isError || membersQuery.isError;
+  const loading = !failed && (capabilityQuery.isPending || petQuery.isPending);
   if (loading || capabilityQuery.isError || membersQuery.isError || !pet) {
     return (
       <Screen style={styles.screen} contentContainerStyle={styles.state} scroll>
@@ -110,12 +115,30 @@ export default function PetDetailScreen() {
           />
         )}
         <AppText accessibilityLiveRegion="polite" style={styles.subtitle}>
-          {t(loading ? 'pets.loading.detail' : 'pets.errors.notFound')}
+          {t(
+            loading
+              ? 'pets.loading.detail'
+              : failed && !denied
+                ? 'pets.errors.load'
+                : 'pets.errors.notFound',
+          )}
         </AppText>
+        {failed ? (
+          <AppButton
+            label={t('common.retry')}
+            style={styles.backAction}
+            onPress={() => {
+              if (capabilityQuery.isError) void capabilityQuery.refetch();
+              if (petQuery.isError) void petQuery.refetch();
+              if (membersQuery.isError) void membersQuery.refetch();
+            }}
+          />
+        ) : null}
         <AppButton
           label={t('common.back')}
           onPress={loading ? goBack : () => router.replace('/pets')}
-          style={styles.backAction}
+          variant={failed ? 'secondary' : 'primary'}
+          style={failed ? styles.secondaryBack : styles.backAction}
         />
       </Screen>
     );
@@ -377,6 +400,7 @@ function ProfileAction({
 }
 
 const styles = StyleSheet.create({
+  secondaryBack: { backgroundColor: homeColors.controlSurface },
   screen: { backgroundColor: homeColors.background },
   content: { paddingHorizontal: 0 },
   header: {

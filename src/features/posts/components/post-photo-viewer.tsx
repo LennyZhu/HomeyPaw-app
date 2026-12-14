@@ -28,6 +28,7 @@ import {
 } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { FeedbackNotice } from '@/components/feedback-notice';
 import { AppText } from '@/components/app-text';
 import { IconButton } from '@/components/icon-button';
 import { modalSupportedOrientations } from '@/config/orientation';
@@ -350,8 +351,7 @@ export function PostPhotoViewer({
           ) : null}
           {saveFeedback ? (
             <View
-              accessibilityLiveRegion="polite"
-              accessibilityRole="alert"
+              pointerEvents="none"
               style={[
                 styles.saveFeedback,
                 {
@@ -361,17 +361,9 @@ export function PostPhotoViewer({
                     layout.minimumTouchTarget +
                     spacing.md,
                 },
-                saveFeedback.tone === 'error'
-                  ? styles.saveFeedbackError
-                  : styles.saveFeedbackSuccess,
               ]}
             >
-              <AppText
-                tone={saveFeedback.tone === 'error' ? 'onPrimary' : 'primary'}
-                variant="subheadline"
-              >
-                {saveFeedback.message}
-              </AppText>
+              <FeedbackNotice {...saveFeedback} />
             </View>
           ) : null}
         </View>
@@ -614,11 +606,6 @@ const styles = StyleSheet.create({
     elevation: 4,
     alignItems: 'center',
     alignSelf: 'center',
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
   },
-  saveFeedbackSuccess: { backgroundColor: lightColors.secondarySoft },
-  saveFeedbackError: { backgroundColor: lightColors.error },
   pressedButton: { opacity: 0.62 },
 });
