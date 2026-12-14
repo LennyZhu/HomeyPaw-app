@@ -207,6 +207,7 @@ export default function CareTaskDetailScreen() {
       });
       setCompletionTarget(null);
     } catch {
+      if (completionTarget) return t('reminders.errors.complete');
       showFeedback(t('reminders.errors.complete'), 'error');
     }
   };
@@ -415,7 +416,7 @@ export default function CareTaskDetailScreen() {
           />
         ) : null}
       </ScrollView>
-      {completionTarget && !completeTask.isPending ? (
+      {completionTarget ? (
         <TaskCompletionModal
           careType={completionTarget.care_type}
           isCompleting={completeTask.isPending}

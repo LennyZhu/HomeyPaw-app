@@ -189,6 +189,7 @@ export default function RemindersScreen() {
       });
       setCompletionTarget(null);
     } catch {
+      if (completionTarget) return t('reminders.errors.complete');
       showFeedback(t('reminders.errors.complete'), 'error');
     }
   };

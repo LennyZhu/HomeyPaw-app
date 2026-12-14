@@ -262,6 +262,7 @@ export default function ScheduleScreen() {
       if (isScheduleAccessDenied(error)) {
         await handleAccessLoss();
       } else {
+        if (completionTarget) return t('schedule.errors.complete');
         showFeedback(t('schedule.errors.complete'), 'error');
       }
     } finally {
