@@ -10,15 +10,16 @@ import {
   ActivityIndicator,
   AppState,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { lightColors, spacing } from '@/theme';
+import { contentStyles } from '@/components/content-container';
+import { homeColors } from '@/theme/home-and-tabs';
 
 import { usePost, usePostVideoUrl } from './post-queries';
 import { usePostReadReceipt } from './post-read-queries';
@@ -252,6 +253,10 @@ export default function PostVideoViewerScreen() {
   const isCurrentSourceReady =
     isCurrentSourceBound && status.status === 'readyToPlay';
 
+  const saveDisabled = !videoUrl.data || saveState === 'saving';
+  const playbackDisabled =
+    !isCurrentSourceReady || videoUrl.isError || status.status === 'error';
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
@@ -259,79 +264,66 @@ export default function PostVideoViewerScreen() {
         <Pressable
           accessibilityLabel={t('posts.video.save')}
           accessibilityRole="button"
-          accessibilityState={{ busy: saveState === 'saving' }}
-          disabled={!videoUrl.data || saveState === 'saving'}
+          accessibilityState={{
+            busy: saveState === 'saving',
+            disabled: saveDisabled,
+          }}
+          disabled={saveDisabled}
           onPress={() => void saveVideo()}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.action,
+            !videoUrl.data && styles.disabled,
+            pressed && styles.pressed,
+          ]}
         >
           {saveState === 'saving' ? (
-            <ActivityIndicator color={lightColors.onPrimary} />
+            <ActivityIndicator color={homeColors.surface} />
           ) : (
             <Ionicons
-              color={lightColors.onPrimary}
+              color={homeColors.surface}
               name="download-outline"
               size={24}
             />
           )}
-          <AppText tone="onPrimary">{t('posts.video.save')}</AppText>
         </Pressable>
         <Pressable
           accessibilityLabel={t('common.close')}
           accessibilityRole="button"
           onPress={leaveViewer}
-          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
         >
-          <Ionicons color={lightColors.onPrimary} name="close" size={32} />
+          <Ionicons color={homeColors.surface} name="close" size={26} />
         </Pressable>
       </View>
 
       <View style={styles.content}>
         {postQuery.isPending && !post ? (
-          <View style={styles.state}>
-            <ActivityIndicator color={lightColors.onPrimary} />
-            <AppText tone="onPrimary">{t('posts.video.loading')}</AppText>
-          </View>
+          <ViewerLoading label={t('posts.video.loading')} />
         ) : postUnavailable ? (
-          <View style={styles.state}>
-            <AppText style={styles.centered} tone="onPrimary">
-              {t('posts.errors.notFound')}
-            </AppText>
-            <AppButton
-              label={t('common.retry')}
-              loading={postQuery.isFetching}
-              onPress={() => void postQuery.refetch()}
-              variant="secondary"
-            />
-            <AppButton
-              label={t('common.back')}
-              onPress={leaveViewer}
-              variant="secondary"
-            />
-          </View>
+          <ViewerFailure
+            message={t('posts.errors.notFound')}
+            busy={postQuery.isFetching}
+            onRetry={() => void postQuery.refetch()}
+            onBack={leaveViewer}
+          />
         ) : videoUrl.isPending ? (
-          <View style={styles.state}>
-            <ActivityIndicator color={lightColors.onPrimary} />
-            <AppText tone="onPrimary">{t('posts.video.loading')}</AppText>
-          </View>
+          <ViewerLoading label={t('posts.video.loading')} />
         ) : videoUrl.isError ||
           status.status === 'error' ||
           hasSourceBindingError ? (
-          <View style={styles.state}>
-            <AppText style={styles.centered} tone="onPrimary">
-              {t('posts.video.playbackError')}
-            </AppText>
-            <AppButton
-              label={t('common.retry')}
-              loading={videoUrl.isFetching}
-              onPress={() => void retryPlayback()}
-              variant="secondary"
-            />
-          </View>
+          <ViewerFailure
+            message={t('posts.video.playbackError')}
+            busy={videoUrl.isFetching}
+            onRetry={() => void retryPlayback()}
+          />
         ) : !isCurrentSourceReady ? (
-          <View style={styles.state}>
-            <ActivityIndicator color={lightColors.onPrimary} />
-            <AppText tone="onPrimary">{t('posts.video.loading')}</AppText>
-          </View>
+          <ViewerLoading
+            label={
+              isCurrentSourceBound && status.status === 'loading'
+                ? t('posts.video.buffering')
+                : t('posts.video.loading')
+            }
+          />
         ) : (
           <View style={styles.videoContent}>
             <View style={styles.videoFrame}>
@@ -342,14 +334,6 @@ export default function PostVideoViewerScreen() {
                 player={player}
                 style={styles.video}
               />
-              {status.status === 'loading' ? (
-                <View style={styles.buffering} pointerEvents="none">
-                  <ActivityIndicator color={lightColors.onPrimary} />
-                  <AppText tone="onPrimary">
-                    {t('posts.video.buffering')}
-                  </AppText>
-                </View>
-              ) : null}
             </View>
           </View>
         )}
@@ -361,25 +345,17 @@ export default function PostVideoViewerScreen() {
             playback.isPlaying ? 'posts.video.pause' : 'posts.video.play',
           )}
           accessibilityRole="button"
-          accessibilityState={{
-            disabled:
-              !isCurrentSourceReady ||
-              videoUrl.isError ||
-              status.status === 'error',
-          }}
-          disabled={
-            !isCurrentSourceReady ||
-            videoUrl.isError ||
-            status.status === 'error'
-          }
+          accessibilityState={{ disabled: playbackDisabled }}
+          disabled={playbackDisabled}
           onPress={togglePlayback}
           style={({ pressed }) => [
             styles.playbackAction,
+            playbackDisabled && styles.disabled,
             pressed && styles.pressed,
           ]}
         >
           <Ionicons
-            color={lightColors.onPrimary}
+            color={homeColors.text}
             name={playback.isPlaying ? 'pause' : 'play'}
             size={26}
           />
@@ -403,24 +379,80 @@ export default function PostVideoViewerScreen() {
   );
 }
 
+function ViewerLoading({ label }: { label: string }) {
+  return (
+    <View style={styles.loading}>
+      <ActivityIndicator color={homeColors.surface} />
+      <AppText
+        accessibilityLiveRegion="polite"
+        style={styles.loadingLabel}
+        variant="subheadline"
+      >
+        {label}
+      </AppText>
+    </View>
+  );
+}
+
+function ViewerFailure({
+  message,
+  busy,
+  onRetry,
+  onBack,
+}: {
+  message: string;
+  busy: boolean;
+  onRetry: () => void;
+  onBack?: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ScrollView
+      style={contentStyles.readable}
+      contentContainerStyle={styles.failure}
+      bounces={false}
+    >
+      <AppText accessibilityRole="alert" style={styles.message}>
+        {message}
+      </AppText>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('common.retry')}
+        accessibilityState={{ busy, disabled: busy }}
+        disabled={busy}
+        onPress={onRetry}
+        style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
+      >
+        {busy ? (
+          <ActivityIndicator color={homeColors.text} />
+        ) : (
+          <AppText style={styles.retryLabel}>{t('common.retry')}</AppText>
+        )}
+      </Pressable>
+      {onBack ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onBack}
+          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+        >
+          <AppText style={styles.backLabel}>{t('common.back')}</AppText>
+        </Pressable>
+      ) : null}
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#000000' },
   toolbar: {
     alignItems: 'center',
     flexShrink: 0,
     flexDirection: 'row',
-    height: 64,
+    minHeight: 56,
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: 12,
   },
   action: {
-    minHeight: 48,
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm,
-  },
-  close: {
     minHeight: 48,
     minWidth: 48,
     alignItems: 'center',
@@ -439,30 +471,59 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     flexShrink: 0,
-    height: 68,
+    minHeight: 72,
     justifyContent: 'center',
   },
   playbackAction: {
     alignItems: 'center',
-    borderColor: 'rgba(255, 255, 255, 0.28)',
+    backgroundColor: homeColors.surface,
     borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
     height: 48,
     justifyContent: 'center',
     width: 48,
   },
-  buffering: {
-    position: 'absolute',
+  loading: { alignItems: 'center', gap: 12, paddingHorizontal: 20 },
+  loadingLabel: { color: '#D8D8D8', textAlign: 'center' },
+  failure: {
+    flexGrow: 1,
     alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: lightColors.overlay,
-    borderRadius: 12,
-    gap: spacing.sm,
-    padding: spacing.lg,
-    top: '44%',
+    justifyContent: 'center',
+    padding: 20,
+    gap: 8,
   },
-  state: { alignItems: 'center', gap: spacing.lg, padding: spacing.xl },
-  centered: { textAlign: 'center' },
-  saveStatus: { padding: spacing.lg, textAlign: 'center' },
-  pressed: { opacity: 0.66 },
+  message: {
+    color: homeColors.surface,
+    textAlign: 'center',
+    marginBottom: 12,
+    fontSize: 16,
+    lineHeight: 23,
+  },
+  retry: {
+    minWidth: 112,
+    minHeight: 44,
+    paddingHorizontal: 24,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: homeColors.surface,
+    borderRadius: 24,
+  },
+  retryLabel: {
+    color: homeColors.text,
+    fontWeight: '600',
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  back: { minHeight: 44, minWidth: 88, justifyContent: 'center' },
+  backLabel: { color: '#D8D8D8', fontSize: 15, textAlign: 'center' },
+  saveStatus: {
+    ...contentStyles.readable,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    textAlign: 'center',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  disabled: { opacity: 0.36 },
+  pressed: { opacity: 0.62 },
 });

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { AppText } from '@/components/app-text';
@@ -10,7 +10,7 @@ import {
   useContentLayout,
 } from '@/components/content-container';
 import { modalSupportedOrientations } from '@/config/orientation';
-import { lightColors, radius, shadows, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -39,138 +39,146 @@ export function PostComposerActionModal({
 
   return (
     <Modal
-      animationType={isWide ? 'fade' : 'slide'}
+      animationType="fade"
       onRequestClose={onCancel}
       supportedOrientations={modalSupportedOrientations}
       transparent
       visible={visible}
     >
-      <Pressable
-        accessible={false}
-        onPress={onCancel}
-        style={[styles.overlay, isWide && styles.overlayWide]}
-      >
-        <View style={styles.safeArea}>
-          <Pressable
-            accessibilityViewIsModal
-            accessible={false}
-            onPress={(event) => event.stopPropagation()}
+      <SafeAreaProvider style={styles.overlay}>
+        <Pressable
+          accessible={false}
+          onPress={onCancel}
+          style={StyleSheet.absoluteFill}
+        />
+        <SafeAreaView
+          pointerEvents="box-none"
+          style={[styles.viewport, isWide && styles.wide]}
+        >
+          <View
             style={styles.sheet}
+            accessibilityViewIsModal
+            onAccessibilityEscape={onCancel}
           >
-            <AppText
-              accessibilityRole="header"
-              style={styles.title}
-              variant="headline"
-            >
-              {title}
-            </AppText>
-            <View style={styles.actions}>
-              {actions.map((action) => (
-                <Pressable
-                  accessibilityLabel={action.label}
-                  accessibilityRole="button"
-                  key={action.label}
-                  onPress={() => {
-                    onCancel();
-                    action.onPress();
-                  }}
-                  style={({ pressed }) => [
-                    styles.action,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons
-                    color={
-                      action.destructive
-                        ? lightColors.error
-                        : lightColors.textPrimary
-                    }
-                    name={action.icon}
-                    size={22}
-                  />
-                  <AppText
-                    style={[
-                      styles.actionLabel,
-                      action.destructive && styles.destructiveLabel,
+            <ScrollView bounces={false} contentContainerStyle={styles.content}>
+              <AppText accessibilityRole="header" style={styles.title}>
+                {title}
+              </AppText>
+              <View style={styles.actions}>
+                {actions.map((action, index) => (
+                  <Pressable
+                    accessibilityLabel={action.label}
+                    accessibilityRole="button"
+                    key={action.label}
+                    onPress={() => {
+                      onCancel();
+                      action.onPress();
+                    }}
+                    style={({ pressed }) => [
+                      styles.action,
+                      pressed && styles.pressed,
                     ]}
-                    variant="body"
                   >
-                    {action.label}
-                  </AppText>
-                </Pressable>
-              ))}
-              <Pressable
-                accessibilityLabel={t('common.cancel')}
-                accessibilityRole="button"
-                onPress={onCancel}
-                style={({ pressed }) => [
-                  styles.action,
-                  styles.cancelAction,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Ionicons
-                  color={lightColors.textPrimary}
-                  name="close-outline"
-                  size={22}
-                />
-                <AppText style={styles.actionLabel} variant="body">
-                  {t('common.cancel')}
-                </AppText>
-              </Pressable>
-            </View>
-            <SafeAreaView edges={isWide ? [] : ['bottom']} />
-          </Pressable>
-        </View>
-      </Pressable>
+                    <Ionicons
+                      accessible={false}
+                      color={
+                        action.destructive ? homeColors.danger : homeColors.text
+                      }
+                      name={action.icon}
+                      size={22}
+                    />
+                    <View style={[styles.copy, index > 0 && styles.divider]}>
+                      <AppText
+                        style={[
+                          styles.actionLabel,
+                          action.destructive && styles.destructiveLabel,
+                        ]}
+                      >
+                        {action.label}
+                      </AppText>
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+            </ScrollView>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onCancel}
+              style={({ pressed }) => [
+                styles.cancelAction,
+                pressed && styles.pressed,
+              ]}
+            >
+              <AppText style={styles.cancelLabel}>{t('common.cancel')}</AppText>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.32)' },
+  viewport: {
     flex: 1,
-    backgroundColor: lightColors.overlay,
     justifyContent: 'flex-end',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  overlayWide: {
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
-  },
-  safeArea: {
-    ...contentStyles.modal,
-  },
+  wide: { justifyContent: 'center', paddingHorizontal: 20 },
   sheet: {
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.xl,
-    overflow: 'hidden',
-    ...shadows.subtle,
+    ...contentStyles.modal,
+    maxHeight: '100%',
+    backgroundColor: homeColors.background,
+    borderRadius: 26,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 6,
   },
+  content: { gap: 14, paddingVertical: 12 },
   title: {
-    paddingBottom: spacing.md,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: '600',
+    color: homeColors.text,
+    paddingHorizontal: 4,
   },
   actions: {
-    borderTopColor: lightColors.border,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: homeColors.surface,
+    borderRadius: 18,
+    paddingHorizontal: 16,
   },
   action: {
     minHeight: 56,
     alignItems: 'center',
-    borderBottomColor: lightColors.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
-    gap: spacing.md,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.sm,
+    gap: 14,
   },
-  actionLabel: { flex: 1 },
-  destructiveLabel: { color: lightColors.error },
+  copy: {
+    flex: 1,
+    minHeight: 56,
+    justifyContent: 'center',
+    paddingVertical: 12,
+  },
+  divider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: homeColors.border,
+  },
+  actionLabel: { color: homeColors.text, fontSize: 16, lineHeight: 22 },
+  destructiveLabel: { color: homeColors.danger },
   cancelAction: {
-    backgroundColor: lightColors.surfaceSecondary,
-    borderBottomWidth: 0,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
   },
-  pressed: { opacity: 0.62 },
+  cancelLabel: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+    color: homeColors.controlText,
+    textAlign: 'center',
+  },
+  pressed: { opacity: 0.55 },
 });
