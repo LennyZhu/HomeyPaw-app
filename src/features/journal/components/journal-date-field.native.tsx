@@ -47,6 +47,7 @@ export function JournalDateField({
       {Platform.OS === 'ios' ? (
         <DateTimePicker
           accessibilityLabel={label}
+          locale={i18n.language}
           {...(inline
             ? {
                 themeVariant: 'light' as const,

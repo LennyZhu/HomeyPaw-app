@@ -869,18 +869,18 @@
         "english": "English"
       },
       "stories": {
-        "active": "Active Chat",
-        "empty": "Empty Chat",
-        "noPet": "No Pet",
-        "singleMember": "Single Member",
-        "longMessage": "Long Message",
-        "multiImage": "Multi-image Mock",
-        "systemCare": "System & Care",
-        "keyboard": "Keyboard Open",
-        "maxDynamicType": "Max Dynamic Type",
-        "performance": "100 Messages",
-        "loading": "Loading State",
-        "error": "Error State"
+        "active": "一般對話",
+        "empty": "空白聊天室",
+        "noPet": "尚未有毛孩",
+        "singleMember": "單一成員",
+        "longMessage": "長訊息",
+        "multiImage": "多張相片預覽",
+        "systemCare": "系統與照顧訊息",
+        "keyboard": "鍵盤已展開",
+        "maxDynamicType": "最大字體",
+        "performance": "100 條訊息",
+        "loading": "載入中",
+        "error": "載入失敗"
       },
       "storyNotes": {
         "active": "一般家庭對話、日期、未讀分隔線與打字提示。",
@@ -946,6 +946,10 @@
         "memberAvatar": "{{name}}的成員頭像預留位置"
       },
       "mock": {
+        "petNames": {
+          "doudou": "豆豆",
+          "mochi": "Mochi"
+        },
         "members": {
           "lenny": "Lenny",
           "mum": "媽媽",
@@ -1020,6 +1024,7 @@
     "language": "語言",
     "about": "關於 HomeyPaw",
     "aboutBody": "HomeyPaw 是記錄毛孩一生、與家庭安心協作的私人寵物日記。",
+    "followSystem": "跟隨系統",
     "zhHK": "繁體中文",
     "english": "English",
     "signOut": "登出",

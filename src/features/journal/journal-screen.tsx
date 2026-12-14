@@ -955,7 +955,10 @@ function JournalPost({
             name="location-outline"
             size={16}
           />
-          <AppText style={styles.secondary} variant="footnote">
+          <AppText
+            style={[styles.secondary, styles.location]}
+            variant="footnote"
+          >
             {post.location_name}
           </AppText>
         </View>
@@ -1101,6 +1104,7 @@ const styles = StyleSheet.create({
     top: 0,
     zIndex: -1,
   },
+  location: { flexShrink: 1 },
   locationRow: { alignItems: 'center', flexDirection: 'row', gap: 4 },
   interactions: {
     alignItems: 'center',

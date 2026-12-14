@@ -107,6 +107,7 @@ export function CareDateTimeField({
       </Pressable>
       {isOpen ? (
         <DateTimePicker
+          {...(Platform.OS === 'ios' ? { locale: i18n.language } : {})}
           display={Platform.OS === 'ios' ? 'compact' : 'default'}
           maximumDate={maximumDate}
           {...(timeZone ? { timeZoneName: timeZone } : {})}

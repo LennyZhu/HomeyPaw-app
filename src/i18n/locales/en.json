@@ -865,7 +865,7 @@
         "open": "Open development preview scenarios",
         "messageCount_one": "{{count}} mock",
         "messageCount_other": "{{count}} mocks",
-        "zhHK": "繁體中文",
+        "zhHK": "Traditional Chinese",
         "english": "English"
       },
       "stories": {
@@ -919,9 +919,9 @@
         "charactersRemaining": "{{count}} characters remaining"
       },
       "empty": {
-        "title": "豆豆's family chat",
+        "title": "Doudou's family chat",
         "body": "Say the first thing to your family.",
-        "prompt": "How has 豆豆 been today?"
+        "prompt": "How has Doudou been today?"
       },
       "noPet": {
         "title": "No family chat yet",
@@ -946,6 +946,10 @@
         "memberAvatar": "Member avatar placeholder for {{name}}"
       },
       "mock": {
+        "petNames": {
+          "doudou": "Doudou",
+          "mochi": "Mochi"
+        },
         "members": {
           "lenny": "Lenny",
           "mum": "Mum",
@@ -953,16 +957,16 @@
           "dad": "Dad"
         },
         "doudou": {
-          "yesterdayMeal": "I checked again before bed. 豆豆 finished all of dinner.",
+          "yesterdayMeal": "I checked again before bed. Doudou finished all of dinner.",
           "midnightReply": "Got it. I'll keep an eye on the appetite in the morning.",
-          "joinedSystem": "Mum invited Sister to join 豆豆's family",
-          "appetite": "豆豆 has a great appetite today 😂",
+          "joinedSystem": "Mum invited Sister to join Doudou's family",
+          "appetite": "Doudou has a great appetite today 😂",
           "walkQuestion": "Shall we go for a walk later?",
-          "walkReply": "I'll take 豆豆 out for a walk tonight.",
+          "walkReply": "I'll take Doudou out for a walk tonight.",
           "careSystem": "Mum finished feeding 🍚",
           "afternoon": "There was a lovely nap by the window, followed by playtime with everyone.",
           "reminderSystem": "Dad completed “Evening medicine” 💊",
-          "evening": "We walked by the harbour and 豆豆 is in a very good mood now 🐾"
+          "evening": "We walked by the harbour and Doudou is in a very good mood now 🐾"
         },
         "mochi": {
           "yesterdayMeal": "Mochi had some water before bed and seemed bright and comfortable.",
@@ -983,17 +987,17 @@
           "grid": "Four of today's sweetest moments together."
         },
         "long": {
-          "body": "豆豆 started the morning with a slow stretch, then padded through every room looking for the family. Breakfast took a little longer than usual, but the bowl was eventually finished and there was some water without prompting. We took a short walk downstairs while the weather was still comfortable, staying mostly under the trees. There were several interesting new smells along the path, so we paused often and kept the pace gentle. Back home, I wiped every paw and checked between the toes; there was no redness, swelling, or sign of discomfort. Around noon, 豆豆 slept beside the window for about an hour and woke up ready to work on the puzzle toy, with the same focus and enthusiasm as usual. When the doorbell rang in the afternoon there were two quick barks, followed by a calm settle without prolonged pacing or stress. I am leaving all of this detail here so everyone can compare appetite, water, walking, rest, and mood when they get home. If dinner goes normally and the evening walk still looks comfortable, I do not think we need to worry. If there is a sudden reluctance to move, no interest in water, or any digestive change, we can decide together whether to call the vet sooner. One small note: the green towel is today's favourite and has become a pillow, so please leave it where it is for now. Anyone with a few quiet minutes later can offer a short sniffing game without making things too exciting or giving too many treats. This intentionally long family update also lets us verify that very large text, a small screen, and a detailed message all wrap naturally without horizontal overflow or the timestamp covering the body.",
+          "body": "Doudou started the morning with a slow stretch, then padded through every room looking for the family. Breakfast took a little longer than usual, but the bowl was eventually finished and there was some water without prompting. We took a short walk downstairs while the weather was still comfortable, staying mostly under the trees. There were several interesting new smells along the path, so we paused often and kept the pace gentle. Back home, I wiped every paw and checked between the toes; there was no redness, swelling, or sign of discomfort. Around noon, Doudou slept beside the window for about an hour and woke up ready to work on the puzzle toy, with the same focus and enthusiasm as usual. When the doorbell rang in the afternoon there were two quick barks, followed by a calm settle without prolonged pacing or stress. I am leaving all of this detail here so everyone can compare appetite, water, walking, rest, and mood when they get home. If dinner goes normally and the evening walk still looks comfortable, I do not think we need to worry. If there is a sudden reluctance to move, no interest in water, or any digestive change, we can decide together whether to call the vet sooner. One small note: the green towel is today's favourite and has become a pillow, so please leave it where it is for now. Anyone with a few quiet minutes later can offer a short sniffing game without making things too exciting or giving too many treats. This intentionally long family update also lets us verify that very large text, a small screen, and a detailed message all wrap naturally without horizontal overflow or the timestamp covering the body.",
           "emojiReply": "Got it, and thank you for keeping such a careful note 🙌🐾 I'll watch tonight."
         },
         "system": {
           "contextBefore": "I'll prepare breakfast, so nobody needs to rush.",
-          "memberJoined": "Mum invited Sister to join 豆豆's family",
+          "memberJoined": "Mum invited Sister to join Doudou's family",
           "careFeed": "Mum finished feeding 🍚",
           "contextMiddle": "I can spend some time playing at lunch.",
-          "careWalk": "Sister walked 豆豆 for 32 minutes 🐕",
+          "careWalk": "Sister walked Doudou for 32 minutes 🐕",
           "reminderMedicine": "Dad completed “Evening medicine” 💊",
-          "contextAfter": "Thanks, everyone. Let's help 豆豆 have an early night."
+          "contextAfter": "Thanks, everyone. Let's help Doudou have an early night."
         },
         "performance": {
           "line0": "I checked just now, and everything looks comfortable.",
@@ -1020,7 +1024,8 @@
     "language": "Language",
     "about": "About HomeyPaw",
     "aboutBody": "HomeyPaw is a private pet journal for a lifetime of calm family care.",
-    "zhHK": "繁體中文",
+    "followSystem": "Follow system",
+    "zhHK": "Traditional Chinese",
     "english": "English",
     "signOut": "Sign out",
     "signOutConfirmTitle": "Sign out of HomeyPaw?",

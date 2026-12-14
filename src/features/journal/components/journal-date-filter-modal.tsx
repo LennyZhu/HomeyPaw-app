@@ -212,7 +212,9 @@ function FilterPreset({
         name={icon}
         size={20}
       />
-      <AppText variant="subheadline">{label}</AppText>
+      <AppText style={styles.presetLabel} variant="subheadline">
+        {label}
+      </AppText>
     </Pressable>
   );
 }
@@ -261,6 +263,7 @@ const styles = StyleSheet.create({
   },
   headerCopy: { flex: 1, gap: spacing.xs },
   presets: { gap: spacing.sm },
+  presetLabel: { flexShrink: 1 },
   preset: {
     minHeight: 48,
     alignItems: 'center',

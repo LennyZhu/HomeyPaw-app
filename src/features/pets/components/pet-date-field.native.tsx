@@ -115,6 +115,7 @@ export function PetDateField({
       )}
       {isOpen ? (
         <DateTimePicker
+          {...(Platform.OS === 'ios' ? { locale: i18n.language } : {})}
           display={Platform.OS === 'ios' ? 'inline' : 'default'}
           {...(compact && Platform.OS === 'ios'
             ? {

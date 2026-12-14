@@ -17,11 +17,11 @@ import { useTranslation } from 'react-i18next';
 import { AppText } from '@/components/app-text';
 import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
-import type { SupportedLanguage } from '@/i18n';
+import type { LanguagePreference } from '@/i18n';
 import { homeColors } from '@/theme/home-and-tabs';
 
 type EditorProps = {
-  control: Control<{ displayName: string; locale: SupportedLanguage }>;
+  control: Control<{ displayName: string; locale: LanguagePreference }>;
   onBack: () => void;
   saveLabel: string;
   onSubmit: () => Promise<void>;

@@ -219,7 +219,11 @@ export function ProductionChatMessageList({
                   size={17}
                 />
               )}
-              <AppText style={styles.muted} tone="secondary" variant="footnote">
+              <AppText
+                style={styles.historyLabel}
+                tone="secondary"
+                variant="footnote"
+              >
                 {earlierFailed && !isLoadingEarlier
                   ? t('chat.live.retryEarlier')
                   : t('chat.live.loadEarlier')}
@@ -593,7 +597,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.62 },
   actionPressed: { opacity: 0.7 },
-  muted: { color: chatColors.muted },
+  historyLabel: { color: chatColors.muted, flexShrink: 1, textAlign: 'center' },
   dateDivider: { alignItems: 'center', marginTop: 12, marginBottom: 2 },
   dateLabel: {
     color: chatColors.muted,

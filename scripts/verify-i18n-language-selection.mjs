@@ -41,20 +41,25 @@ function load(path, mocks, globals = {}) {
   return context.exports;
 }
 
-async function initialize(tags) {
-  const locales = tags.map((languageTag) => ({
-    languageTag,
-    languageCode: new Intl.Locale(languageTag).language,
-  }));
-  const module = load('src/i18n/index.ts', {
-    'expo-localization': { getLocales: () => locales },
-    i18next: { createInstance },
-    'react-i18next': {
-      initReactI18next: { type: '3rdParty', init: noop },
+async function initialize(tags, localStorage) {
+  const locales = () =>
+    tags.map((languageTag) => ({
+      languageTag,
+      languageCode: new Intl.Locale(languageTag).language,
+    }));
+  const module = load(
+    'src/i18n/index.ts',
+    {
+      'expo-localization': { getLocales: locales },
+      i18next: { createInstance },
+      'react-i18next': {
+        initReactI18next: { type: '3rdParty', init: noop },
+      },
+      './locales/en.json': JSON.parse(read('src/i18n/locales/en.json')),
+      './locales/zh-HK.json': JSON.parse(read('src/i18n/locales/zh-HK.json')),
     },
-    './locales/en.json': JSON.parse(read('src/i18n/locales/en.json')),
-    './locales/zh-HK.json': JSON.parse(read('src/i18n/locales/zh-HK.json')),
-  });
+    { localStorage },
+  );
   if (!module.default.isInitialized) {
     await new Promise((resolve) => module.default.on('initialized', resolve));
   }
@@ -65,13 +70,22 @@ function authHarness(i18nModule, localeForUser) {
   const effects = [];
   const timers = new Map();
   let nextTimer = 0;
-  let listener;
+  let listener, foreground;
   const store = {
     getState: () => ({ clearCurrentFamily: noop, clearCurrentPet: noop }),
   };
   const auth = load(
     'src/features/auth/auth-context.tsx',
     {
+      'react-native': {
+        AppState: {
+          addEventListener: (event, fn) => {
+            assert.equal(event, 'change');
+            foreground = fn;
+            return { remove: noop };
+          },
+        },
+      },
       react: { ...hooks, useEffect: (fn) => effects.push(fn) },
       'react/jsx-runtime': runtime,
       '@tanstack/react-query': { useQueryClient: () => ({ clear: noop }) },
@@ -110,7 +124,10 @@ function authHarness(i18nModule, localeForUser) {
       '@/stores/current-family-store': { useCurrentFamilyStore: store },
       '@/stores/current-pet-store': { useCurrentPetStore: store },
       './auth-callback': {},
-      './profile-setup-marker': { hasPendingProfileSetup: () => false },
+      './profile-setup-marker': {
+        hasPendingProfileSetup: () => false,
+        markPendingProfileSetup: noop,
+      },
     },
     {
       setTimeout: (fn, delay) => {
@@ -121,9 +138,14 @@ function authHarness(i18nModule, localeForUser) {
       clearTimeout: (id) => timers.delete(id),
     },
   );
-  auth.AuthProvider({ children: null });
+  const provider = auth.AuthProvider({ children: null });
   const cleanup = effects.map((fn) => fn());
   return {
+    register: provider.props.value.registerPendingProfileSetup,
+    async resume() {
+      foreground('active');
+      await setImmediate();
+    },
     async emit(event, userId) {
       listener(event, userId ? { user: { id: userId } } : null);
       for (const [id, timer] of timers) {
@@ -240,6 +262,68 @@ for (const [device, saved, expected] of [
   );
   auth.cleanup();
 }
+
+const storage = new Map();
+const local = {
+  getItem: (key) => storage.get(key) ?? null,
+  setItem: (key, value) => storage.set(key, value),
+};
+const deviceTags = ['en-US'];
+const signup = await initialize(deviceTags, local);
+const signupAuth = authHarness(signup, async () => ({
+  data: { locale: 'en' },
+}));
+signupAuth.register('automatic');
+await signupAuth.emit('SIGNED_IN', 'automatic');
+deviceTags[0] = 'zh-Hant-TW';
+await signupAuth.resume();
+assert.equal(
+  signup.default.resolvedLanguage,
+  'zh-HK',
+  'New account follows system on resume',
+);
+signupAuth.cleanup();
+
+const restarted = await initialize(deviceTags, local);
+const restored = authHarness(restarted, async () => ({
+  data: { locale: 'en' },
+}));
+await restored.emit('INITIAL_SESSION', 'automatic');
+assert.equal(
+  restarted.default.resolvedLanguage,
+  'zh-HK',
+  'Automatic choice survives restart',
+);
+await restored.emit('SIGNED_IN', 'manual');
+assert.equal(restarted.default.resolvedLanguage, 'en');
+await restored.resume();
+assert.equal(
+  restarted.default.resolvedLanguage,
+  'en',
+  'Manual choice remains fixed',
+);
+restarted.saveLanguagePreference('manual', 'system');
+await restored.resume();
+assert.equal(
+  restarted.default.resolvedLanguage,
+  'zh-HK',
+  'Switch back to system',
+);
+restarted.saveLanguagePreference('manual', 'zh-HK');
+deviceTags[0] = 'en-US';
+await restored.resume();
+assert.equal(
+  restarted.default.resolvedLanguage,
+  'zh-HK',
+  'Manual Chinese remains fixed',
+);
+await restored.emit('SIGNED_OUT', null);
+assert.equal(
+  restarted.default.resolvedLanguage,
+  'en',
+  'Sign-out returns to system',
+);
+restored.cleanup();
 
 const module = await initialize(['zh-HK']);
 let resolveOld;

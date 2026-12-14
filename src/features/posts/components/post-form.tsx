@@ -1102,6 +1102,7 @@ const styles = StyleSheet.create({
   },
   mediaAddActionLabel: { flexShrink: 1, textAlign: 'center' },
   mediaHeader: {
+    flexWrap: 'wrap',
     minHeight: 44,
     alignItems: 'center',
     flexDirection: 'row',
@@ -1223,6 +1224,9 @@ const styles = StyleSheet.create({
     opacity: 0.62,
   },
   processingRow: {
+    flexWrap: 'wrap',
+    columnGap: spacing.sm,
+    rowGap: spacing.xs,
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',

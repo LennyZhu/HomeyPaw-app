@@ -29,7 +29,11 @@ import {
   pickAndPrepareAvatarImage,
   type PreparedAvatarImage,
 } from '@/features/media/avatar-image';
-import type { SupportedLanguage } from '@/i18n';
+import {
+  getLanguagePreference,
+  saveLanguagePreference,
+  resolveLanguage,
+} from '@/i18n';
 import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 import type { ProfileUpdate } from '@/types/database';
 
@@ -83,7 +87,7 @@ export function ProfileForm({
           .trim()
           .min(1, t('auth.validation.displayNameRequired'))
           .max(80, t('auth.validation.displayNameTooLong')),
-        locale: z.enum(['zh-HK', 'en']),
+        locale: z.enum(['system', 'zh-HK', 'en']),
       }),
     [t],
   );
@@ -94,7 +98,7 @@ export function ProfileForm({
     reset,
     formState: { isSubmitting },
   } = useForm<Values>({
-    defaultValues: { displayName: '', locale: 'zh-HK' },
+    defaultValues: { displayName: '', locale: 'system' },
     resolver: zodResolver(schema),
   });
   const displayName = useWatch({ control, name: 'displayName' });
@@ -102,7 +106,10 @@ export function ProfileForm({
 
   useEffect(() => {
     if (profile) {
-      reset({ displayName: profile.display_name, locale: profile.locale });
+      reset({
+        displayName: profile.display_name,
+        locale: getLanguagePreference(profile.id) ?? profile.locale,
+      });
     }
   }, [profile, reset]);
 
@@ -167,7 +174,7 @@ export function ProfileForm({
 
     try {
       if (!user || !profile) throw new Error('PROFILE_NOT_READY');
-      const locale: SupportedLanguage = values.locale;
+      const locale = resolveLanguage(values.locale);
       if (selectedAvatar) {
         uploadedPath = await uploadProfileAvatar({
           avatar: selectedAvatar,
@@ -194,6 +201,7 @@ export function ProfileForm({
       }
       profileUpdated = true;
 
+      saveLanguagePreference(user.id, values.locale);
       await i18n.changeLanguage(locale);
       await onSaved();
     } catch {
@@ -281,7 +289,7 @@ export function ProfileForm({
             accessibilityLabel={t('profile.language')}
             style={styles.group}
           >
-            {(['zh-HK', 'en'] as const).map((locale, index) => {
+            {(['system', 'zh-HK', 'en'] as const).map((locale, index) => {
               const checked = field.value === locale;
               return (
                 <Pressable
@@ -303,9 +311,11 @@ export function ProfileForm({
                   ]}
                 >
                   <AppText style={styles.language}>
-                    {locale === 'zh-HK'
-                      ? t('profile.zhHK')
-                      : t('profile.english')}
+                    {locale === 'system'
+                      ? t('profile.followSystem')
+                      : locale === 'zh-HK'
+                        ? t('profile.zhHK')
+                        : t('profile.english')}
                   </AppText>
                   {checked ? (
                     <Ionicons

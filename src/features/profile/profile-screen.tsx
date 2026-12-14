@@ -110,7 +110,7 @@ function MenuRow({
 }
 
 export default function ProfileScreen() {
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const router = useRouter();
   const tabBarHeight = useBottomTabBarHeight();
   const { showFeedback } = useFeedback();
@@ -133,7 +133,7 @@ export default function ProfileScreen() {
   });
   const profileEmail = user?.email ?? t('profile.emailUnavailable');
   const profileLanguage =
-    profile?.locale === 'en' ? t('profile.english') : t('profile.zhHK');
+    i18n.resolvedLanguage === 'en' ? t('profile.english') : t('profile.zhHK');
   const showFamilyPlan = isFamilyPlusAvailable();
 
   useFocusEffect(
