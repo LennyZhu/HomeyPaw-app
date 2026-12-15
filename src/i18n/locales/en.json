@@ -262,6 +262,20 @@
   },
   "posts": {
     "detailTitle": "Journal entry",
+    "likes": {
+      "add": "Like",
+      "undo": "Unlike",
+      "count_one": "{{count}} like",
+      "count_other": "{{count}} likes",
+      "openHint": "View family members who liked this entry",
+      "title": "Liked by",
+      "more": "Show more",
+      "loading": "Loading likes…",
+      "empty": "No likes yet",
+      "error": "Couldn’t load likes.",
+      "failed": "Couldn’t update your like. Try again.",
+      "network": "Couldn’t confirm your like. Check your connection."
+    },
     "readers": {
       "count_one": "Viewed by {{count}} family member",
       "count_other": "Viewed by {{count}} family members",

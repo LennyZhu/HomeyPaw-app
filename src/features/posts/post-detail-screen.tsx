@@ -36,6 +36,8 @@ import { PostActionsModal } from './components/post-actions-modal';
 import { PostPhotoViewer } from './components/post-photo-viewer';
 import { PostVideoThumbnail } from './components/post-video-thumbnail';
 import { PostReadersModal } from './components/post-readers-modal';
+import { PostLikeAction } from './interactions/post-like-action';
+import { useJournalLikes } from './interactions/use-journal-likes';
 import {
   useMarkPostRead,
   usePostReadReceipt,
@@ -137,6 +139,12 @@ export default function PostDetailScreen() {
     !authorsQuery.isError;
   const isViewing = usePostReadReceipt(post, contentReady);
   const readersQuery = usePostReaders(post, isViewing);
+  const { session: likes } = useJournalLikes(
+    user?.id,
+    post?.pet_id ?? null,
+    membersQuery.data?.find((member) => member.userId === user?.id)?.role,
+    contentReady ? post : null,
+  );
   const markPostRead = useMarkPostRead();
   const openPhoto = (index: number) => {
     setViewerIndex(index);
@@ -398,11 +406,27 @@ export default function PostDetailScreen() {
       </ScrollView>
       {readersQuery.isSuccess && readersQuery.data.length > 0 ? (
         <DetailInteractions
+          likes={
+            likes ? (
+              <PostLikeAction
+                key={likes.marker.join(':')}
+                session={likes}
+                post={post}
+              />
+            ) : null
+          }
           count={readersQuery.data.length}
           onShowReaders={() => {
             setReadersVisible(true);
             void readersQuery.refetch({ cancelRefetch: false });
           }}
+        />
+      ) : likes ? (
+        <PostLikeAction
+          key={likes.marker.join(':')}
+          session={likes}
+          post={post}
+          standalone={styles.interactions}
         />
       ) : null}
 
@@ -448,9 +472,11 @@ export default function PostDetailScreen() {
 }
 
 function DetailInteractions({
+  likes,
   count,
   onShowReaders,
 }: {
+  likes: ReactNode;
   count: number;
   onShowReaders: () => void;
 }) {
@@ -458,6 +484,7 @@ function DetailInteractions({
   const label = t('posts.readers.count', { count });
   return (
     <View style={styles.interactions}>
+      {likes}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -489,6 +516,7 @@ const styles = StyleSheet.create({
   },
   authorDate: { minWidth: 0, flexShrink: 1, color: homeColors.secondaryText },
   interactions: {
+    columnGap: 12,
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',

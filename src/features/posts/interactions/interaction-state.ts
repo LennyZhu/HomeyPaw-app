@@ -492,6 +492,9 @@ function createSession(
   return {
     userId,
     marker,
+    role,
+    peopleKey,
+    isActive: () => !closed,
     summaryKey,
     loadPage,
     setLike,

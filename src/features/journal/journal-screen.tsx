@@ -42,6 +42,8 @@ import {
 import { PostPhotoViewer } from '@/features/posts/components/post-photo-viewer';
 import { PostVideoThumbnail } from '@/features/posts/components/post-video-thumbnail';
 import { useMarkPostRead } from '@/features/posts/post-read-queries';
+import { PostLikeAction } from '@/features/posts/interactions/post-like-action';
+import { useJournalLikes } from '@/features/posts/interactions/use-journal-likes';
 import { isPostReadAccessError } from '@/features/posts/post-read-state';
 import {
   type PostWithMedia,
@@ -205,12 +207,22 @@ export default function JournalScreen() {
       ),
     [membersQuery.data],
   );
+  const currentRole = user ? membersById[user.id]?.role : undefined;
+  const { session: likes, refresh: refreshLikes } = useJournalLikes(
+    user?.id,
+    petId,
+    currentRole,
+    media === 'all' ? posts : null,
+  );
   const refreshJournal = useCallback(
     () =>
       runManualRefresh(setIsManualRefreshing, () =>
         petId
           ? Promise.all([
-              postsQuery.refetch(),
+              postsQuery.refetch().then((result) => {
+                if (result.isSuccess && media === 'all') refreshLikes();
+                return result;
+              }),
               authorsQuery.refetch(),
               membersQuery.refetch(),
               videoThumbnailUrlsQuery.refetch(),
@@ -220,6 +232,8 @@ export default function JournalScreen() {
     [
       authorsQuery,
       membersQuery,
+      media,
+      refreshLikes,
       petId,
       petsState,
       postsQuery,
@@ -250,6 +264,16 @@ export default function JournalScreen() {
       <JournalEntry
         key={item.id}
         mode={media}
+        interactions={
+          media === 'all' && likes ? (
+            <PostLikeAction
+              key={likes.marker.join(':')}
+              feed
+              session={likes}
+              post={item.post}
+            />
+          ) : null
+        }
         photoIndex={item.photoIndex}
         authorName={resolveHistoricalActorDisplayName({
           actorId: item.post.author_id,
@@ -301,7 +325,6 @@ export default function JournalScreen() {
     return <LoadingView label={t('pets.loading.list')} />;
   }
 
-  const currentRole = user ? membersById[user.id]?.role : undefined;
   const canCreate = currentRole === 'owner' || currentRole === 'member';
   const missingMembership = Boolean(
     petsState.currentPet && membersQuery.isSuccess && !currentRole,
@@ -845,128 +868,133 @@ function JournalPost({
       }).format(created);
   const content = post.content?.trim();
   return (
-    <Pressable
-      accessible={false}
-      onPress={onPress}
-      style={({ pressed }) => [styles.entry, pressed && styles.pressed]}
-    >
+    <View style={styles.entry}>
       <Pressable
-        accessibilityRole="button"
-        onPress={(event) => {
-          event.stopPropagation();
-          onPress();
-        }}
-        style={styles.metaRow}
+        accessible={false}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.entryContent,
+          pressed && styles.pressed,
+        ]}
       >
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={styles.avatar}
+        <Pressable
+          accessibilityRole="button"
+          onPress={(event) => {
+            event.stopPropagation();
+            onPress();
+          }}
+          style={styles.metaRow}
         >
-          <AppText style={styles.avatarInitial} maxFontSizeMultiplier={1.4}>
-            {getUserAvatarInitial(authorName)}
-          </AppText>
-          {avatarUri && avatarUri !== failedAvatarUri ? (
-            <Image
-              source={authorPhoto}
-              recyclingKey={authorPhoto.cacheKey ?? avatarUri}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              onError={() => setFailedAvatarUri(avatarUri)}
-              style={StyleSheet.absoluteFill}
-            />
-          ) : null}
-        </View>
-        <View style={styles.authorCopy}>
-          <AppText
-            ellipsizeMode="tail"
-            numberOfLines={1}
-            style={styles.author}
-            variant="subheadline"
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.avatar}
           >
-            {authorName}
-          </AppText>
-          <AppText style={styles.secondary} variant="caption">
-            {date}
-            {time ? ` ${time}` : null}
-          </AppText>
-        </View>
-        {post.tag ? (
-          <View style={styles.tag}>
+            <AppText style={styles.avatarInitial} maxFontSizeMultiplier={1.4}>
+              {getUserAvatarInitial(authorName)}
+            </AppText>
+            {avatarUri && avatarUri !== failedAvatarUri ? (
+              <Image
+                source={authorPhoto}
+                recyclingKey={authorPhoto.cacheKey ?? avatarUri}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                onError={() => setFailedAvatarUri(avatarUri)}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+          </View>
+          <View style={styles.authorCopy}>
+            <AppText
+              ellipsizeMode="tail"
+              numberOfLines={1}
+              style={styles.author}
+              variant="subheadline"
+            >
+              {authorName}
+            </AppText>
+            <AppText style={styles.secondary} variant="caption">
+              {date}
+              {time ? ` ${time}` : null}
+            </AppText>
+          </View>
+          {post.tag ? (
+            <View style={styles.tag}>
+              <Ionicons
+                accessible={false}
+                name={tagIcons[post.tag]}
+                size={15}
+                color={homeColors.text}
+              />
+              <AppText style={styles.tagLabel} variant="caption">
+                {t(`posts.tags.${post.tag}`)}
+              </AppText>
+            </View>
+          ) : null}
+        </Pressable>
+        <PostMediaPreview
+          media={post.post_media}
+          mediaUrls={mediaUrls}
+          onImageError={onPhotoError}
+          hasLoadError={mediaLoadError}
+          onRetry={onRetryPhoto}
+          onPhotoPress={onOpenPhoto}
+        />
+        {post.post_videos ? (
+          <PostVideoThumbnail
+            onImageError={onVideoThumbnailError}
+            journalStyle
+            hasLoadError={videoLoadError}
+            onRetry={onRetryVideo}
+            onPress={onOpenVideo}
+            thumbnailUrl={
+              videoThumbnailUrls[post.post_videos.thumbnail_path] ?? null
+            }
+            video={post.post_videos}
+          />
+        ) : null}
+        {content ? (
+          <View style={styles.contentCopy}>
+            <AppText style={styles.body} numberOfLines={3}>
+              {content}
+            </AppText>
+            <AppText
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              onTextLayout={(event) =>
+                setIsContentTruncated(event.nativeEvent.lines.length > 3)
+              }
+              style={[styles.body, styles.contentMeasure]}
+            >
+              {content}
+            </AppText>
+            {isContentTruncated ? (
+              <AppText style={styles.secondary} variant="footnote">
+                {t('journal.readMore')}
+              </AppText>
+            ) : null}
+          </View>
+        ) : null}
+        {post.location_name ? (
+          <View style={styles.locationRow}>
             <Ionicons
-              accessible={false}
-              name={tagIcons[post.tag]}
-              size={15}
-              color={homeColors.text}
+              color={homeColors.secondaryText}
+              name="location-outline"
+              size={16}
             />
-            <AppText style={styles.tagLabel} variant="caption">
-              {t(`posts.tags.${post.tag}`)}
+            <AppText
+              style={[styles.secondary, styles.location]}
+              variant="footnote"
+            >
+              {post.location_name}
             </AppText>
           </View>
         ) : null}
       </Pressable>
-      <PostMediaPreview
-        media={post.post_media}
-        mediaUrls={mediaUrls}
-        onImageError={onPhotoError}
-        hasLoadError={mediaLoadError}
-        onRetry={onRetryPhoto}
-        onPhotoPress={onOpenPhoto}
-      />
-      {post.post_videos ? (
-        <PostVideoThumbnail
-          onImageError={onVideoThumbnailError}
-          journalStyle
-          hasLoadError={videoLoadError}
-          onRetry={onRetryVideo}
-          onPress={onOpenVideo}
-          thumbnailUrl={
-            videoThumbnailUrls[post.post_videos.thumbnail_path] ?? null
-          }
-          video={post.post_videos}
-        />
-      ) : null}
-      {content ? (
-        <View style={styles.contentCopy}>
-          <AppText style={styles.body} numberOfLines={3}>
-            {content}
-          </AppText>
-          <AppText
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            onTextLayout={(event) =>
-              setIsContentTruncated(event.nativeEvent.lines.length > 3)
-            }
-            style={[styles.body, styles.contentMeasure]}
-          >
-            {content}
-          </AppText>
-          {isContentTruncated ? (
-            <AppText style={styles.secondary} variant="footnote">
-              {t('journal.readMore')}
-            </AppText>
-          ) : null}
-        </View>
-      ) : null}
-      {post.location_name ? (
-        <View style={styles.locationRow}>
-          <Ionicons
-            color={homeColors.secondaryText}
-            name="location-outline"
-            size={16}
-          />
-          <AppText
-            style={[styles.secondary, styles.location]}
-            variant="footnote"
-          >
-            {post.location_name}
-          </AppText>
-        </View>
-      ) : null}
       {interactions ? (
         <View style={styles.interactions}>{interactions}</View>
       ) : null}
-    </Pressable>
+    </View>
   );
 }
 
@@ -1050,10 +1078,10 @@ const styles = StyleSheet.create({
     backgroundColor: homeColors.surface,
     borderRadius: 18,
     borderCurve: 'continuous',
-    gap: 8,
     padding: 14,
     marginBottom: 10,
   },
+  entryContent: { gap: 8 },
   metaRow: {
     alignItems: 'center',
     flexDirection: 'row',

@@ -262,6 +262,20 @@
   },
   "posts": {
     "detailTitle": "日記詳情",
+    "likes": {
+      "add": "讚好",
+      "undo": "取消讚好",
+      "count_one": "{{count}} 人讚好",
+      "count_other": "{{count}} 人讚好",
+      "openHint": "查看讚好的家庭成員",
+      "title": "讚好的家人",
+      "more": "顯示更多",
+      "loading": "正在載入讚好名單…",
+      "empty": "暫時未有人讚好",
+      "error": "暫時無法載入讚好名單。",
+      "failed": "未能更新讚好，請再試。",
+      "network": "未能確認讚好狀態，請檢查網絡。"
+    },
     "readers": {
       "count_one": "{{count}} 人已查看",
       "count_other": "{{count}} 人已查看",

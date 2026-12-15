@@ -456,7 +456,17 @@ const membership = { isSuccess: true, data: [] };
 const input = [];
 let hookIndex = 0;
 let selectedRange;
+let likeSource;
 const journalScreen = load('src/features/journal/journal-screen.tsx', {
+  '@/features/posts/interactions/post-like-action': {
+    PostLikeAction: 'PostLikeAction',
+  },
+  '@/features/posts/interactions/use-journal-likes': {
+    useJournalLikes: (_user, _pet, _role, source) => {
+      likeSource = source;
+      return { session: { marker: ['test'] } };
+    },
+  },
   'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
   react: {
     useState(initial) {
@@ -500,7 +510,9 @@ const journalScreen = load('src/features/journal/journal-screen.tsx', {
     usePetPostAuthors: () => ({ data: [] }),
     usePetMembers: () => membership,
   },
-  '@/features/family/historical-actor': {},
+  '@/features/family/historical-actor': {
+    resolveHistoricalActorDisplayName: () => 'Family',
+  },
   '@/features/pets/pet-dates': {},
   '@/features/pets/use-current-pet': {
     useCurrentPet: () => ({ currentPetId: 'pet', currentPet: { id: 'pet' } }),
@@ -519,7 +531,10 @@ const journalScreen = load('src/features/journal/journal-screen.tsx', {
     usePosts: () => emptyQueries,
     usePostVideoThumbnailUrls: () => ({}),
   },
-  '@/features/media/storage-signed-url': { useStorageSignedUrls: () => ({}) },
+  '@/features/media/storage-signed-url': {
+    useStorageSignedUrls: () => ({}),
+    createStorageImageSource: () => null,
+  },
   '@/features/profile/profile-avatar': {},
   '@/theme/home-and-tabs': load('src/theme/home-and-tabs.ts'),
   '@/lib/manual-refresh': {},
@@ -549,6 +564,23 @@ for (const [index, mode] of feed.journalMediaTypes.entries()) {
   nodes(emptyList().ListHeaderComponent)
     .filter((node) => node.props.accessibilityRole === 'tab')
     [index].props.onPress();
+  const feedItem = {
+    ...nine,
+    pet_id: 'pet',
+    post_videos: videos[0].post_videos,
+  };
+  emptyQueries.data.pages[0].posts = [feedItem];
+  const list = emptyList();
+  const entry = nodes(list.renderItem({ item: list.data[0] })).find(
+    (n) => n.type.name === 'JournalEntry',
+  );
+  assert.equal(
+    entry.props.interactions?.type,
+    mode === 'all' ? 'PostLikeAction' : undefined,
+  );
+  if (mode === 'all') assert.equal(likeSource[0].id, feedItem.id);
+  else assert.equal(likeSource, null);
+  emptyQueries.data.pages[0].posts = [];
   for (const role of ['owner', 'member', 'viewer']) {
     membership.data = [
       { userId: 'other', role: 'owner' },

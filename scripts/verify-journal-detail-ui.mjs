@@ -210,6 +210,7 @@ let denied = false,
 const paths = [],
   routes = [];
 let deniedCode = '42501';
+let likeSession;
 const screen = load(detail, {
   './post-read-state': load(
     await read('src/features/posts/post-read-state.ts'),
@@ -233,6 +234,10 @@ const screen = load(detail, {
   '@/features/pets/pet-dates': { formatDateOnly: (date) => date },
   './components/detail-photo-carousel': { DetailPhotoCarousel },
   './components/post-readers-modal': { PostReadersModal: 'Readers' },
+  './interactions/post-like-action': { PostLikeAction: 'PostLikeAction' },
+  './interactions/use-journal-likes': {
+    useJournalLikes: () => ({ session: likeSession }),
+  },
   './components/post-video-thumbnail': { PostVideoThumbnail: 'Video' },
   './components/post-photo-viewer': { PostPhotoViewer: 'Viewer' },
   './post-queries': {
@@ -341,6 +346,28 @@ for (const count of [0, 1, 3]) {
 }
 readers = { isSuccess: false, isFetching: true };
 assert(!find(render(screen), 'DetailInteractions'));
+likeSession = { marker: ['test'] };
+for (const result of [
+  { isSuccess: true, data: [] },
+  { isError: true },
+  { isFetching: true },
+]) {
+  readers = result;
+  const tree = render(screen);
+  assert.equal(find(tree, 'PostLikeAction').props.post.id, post.id);
+  assert(!find(tree, 'DetailInteractions'));
+}
+readers = { isSuccess: true, data: [{}] };
+const sharedFooter = find(render(screen), 'DetailInteractions');
+const sharedControls = render(sharedFooter.type, sharedFooter.props);
+assert(find(sharedControls, 'PostLikeAction'));
+assert.equal(
+  find(sharedControls, 'Pressable').props.accessibilityLabel,
+  '1 人已查看',
+);
+assert.equal(marked, 0);
+likeSession = undefined;
+readers = { isSuccess: false, isFetching: true };
 post.post_videos = { thumbnail_path: 'thumb' };
 const videoTree = render(screen);
 assert(!find(videoTree, 'DetailPhotoCarousel'));
@@ -555,4 +582,141 @@ assert.ok(zh.posts.photos.openFullscreenPosition.includes('{{total}}'));
 
 console.log(
   'PASS: S22 photo paging, viewer handoff, recovery, permissions, video, text and reader actions.',
+);
+
+// Exercise the actual JSX event handlers without a native runtime.
+let summary = { liked_by_me: false, like_count: 0 };
+const targets = [];
+const likeProps = {
+  session: {
+    role: 'member',
+    isActive: () => true,
+    summaryKey: (id) => [id],
+    peopleKey: (id) => ['people', id],
+    setLike: (_post, target) => {
+      targets.push(target);
+      summary = { liked_by_me: target, like_count: Number(target) };
+    },
+  },
+  post,
+};
+const hooks = {
+  ...common.react,
+  useSyncExternalStore: (_, read) => read(),
+  useEffect: () => {},
+};
+const queries = {
+  useQuery: () => {},
+  useQueryClient: () => ({
+    getQueryCache: () => ({}),
+    getQueryData: () => summary,
+  }),
+};
+const { PostLikeAction } = load(
+  await read('src/features/posts/interactions/post-like-action.tsx'),
+  {
+    react: hooks,
+    '@tanstack/react-query': queries,
+    '@/theme': { lightColors: { primary: '#C9604F' } },
+    './post-likers-sheet': { PostLikersSheet: 'Likers' },
+    './interaction-rpc': { classifyInteractionError: () => 'network' },
+  },
+);
+const controlsFor = (values = []) => render(PostLikeAction, likeProps, values);
+const likeButtons = (tree) => nodes(tree).filter((n) => n.type === 'Pressable');
+let stopped = 0;
+const tap = { stopPropagation: () => stopped++ };
+const likeButton = likeButtons(controlsFor())[0].props;
+assert.equal(likeButton.accessibilityLabel, 'posts.likes.add');
+assert.equal(likeButton.style({ pressed: false })[0].minHeight, 44);
+likeButton.onPress(tap);
+likeButton.onPress(tap);
+likeButton.onPress(tap);
+assert.deepEqual(targets, [true, false, true]);
+assert.equal(find(controlsFor(), 'Ionicons').props.name, 'heart');
+const sheetState = [];
+const activeButtons = likeButtons(controlsFor(sheetState));
+assert.equal(activeButtons[0].props.accessibilityLabel, 'posts.likes.undo');
+assert.equal(activeButtons.length, 2);
+assert(!find(controlsFor(sheetState), 'Likers'));
+activeButtons[1].props.onPress(tap);
+assert.equal(stopped, 4);
+assert(find(controlsFor(sheetState), 'Likers'));
+assert.equal(targets.length, 3);
+likeProps.session.role = 'viewer';
+likeButtons(controlsFor())[0].props.onPress(tap);
+assert.equal(targets.at(-1), false);
+assert.equal(controlsFor(), null);
+summary = { liked_by_me: false, like_count: 2 };
+assert.equal(likeButtons(controlsFor()).length, 1);
+assert.equal(
+  likeButtons(controlsFor())[0].props.accessibilityHint,
+  'posts.likes.openHint',
+);
+likeProps.session.role = 'owner';
+let failures = [];
+likeProps.session.setLike = async () => {
+  throw Error('offline');
+};
+likeButtons(controlsFor(failures))[0].props.onPress(tap);
+await Promise.resolve();
+assert(
+  nodes(controlsFor(failures)).some(
+    (n) => n.props.children === 'posts.likes.network',
+  ),
+);
+summary = undefined;
+assert.equal(controlsFor(), null);
+
+let next = 0,
+  retries = 0;
+let roster = { isFetching: true };
+const { PostLikersSheet } = load(
+  await read('src/features/posts/interactions/post-likers-sheet.tsx'),
+  {
+    react: hooks,
+    '@tanstack/react-query': { ...queries, useInfiniteQuery: () => roster },
+    '@/components/content-container': {
+      contentStyles: { modal: {} },
+      useContentLayout: () => ({ height: 900, isWide: false }),
+    },
+    '@/theme': { lightColors: {}, spacing: {}, radius: {} },
+    '@/features/profile/profile-avatar': {
+      profileAvatarBucket: 'profile-avatars',
+    },
+  },
+);
+const sheet = () =>
+  render(PostLikersSheet, { ...likeProps, onClose: () => {} });
+assert(find(sheet(), 'ActivityIndicator'));
+roster = { isError: true, refetch: () => retries++ };
+likeButtons(sheet()).at(-1).props.onPress();
+assert.equal(retries, 1);
+roster = { data: { pages: [{ members: [] }] } };
+assert(nodes(sheet()).some((n) => n.props.children === 'posts.likes.empty'));
+const nameRow = {
+  user_id: 'one',
+  display_name: 'Family',
+  avatar_path: 'one/image',
+  avatarUrl: 'signed',
+};
+roster = {
+  data: {
+    pages: [{ members: [nameRow] }, { members: [nameRow, { user_id: 'two' }] }],
+  },
+  hasNextPage: true,
+  fetchNextPage: () => next++,
+};
+assert.equal(nodes(sheet()).filter((n) => n.type === 'Avatar').length, 2);
+assert.equal(find(sheet(), 'Avatar').props.source.uri, 'signed');
+likeButtons(sheet()).at(-1).props.onPress();
+assert.equal(next, 1);
+roster.isFetchNextPageError = true;
+roster.isError = true;
+likeButtons(sheet()).at(-1).props.onPress();
+assert.equal(next, 2);
+assert.equal(retries, 1);
+assert.deepEqual(Object.keys(en.posts.likes), Object.keys(zh.posts.likes));
+console.log(
+  'PASS: shared like action, rapid targets, viewer withdrawal, list controls, failure and paging.',
 );
