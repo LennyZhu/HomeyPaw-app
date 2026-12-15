@@ -23,6 +23,10 @@ const sessions = new WeakMap<
   Map<string, ReturnType<typeof createSession>>
 >();
 
+export function normalizeComment(input: string) {
+  return input.replace(/^[\s\u0085]+|[\s\u0085]+$/gu, '');
+}
+
 export function forgetInteractionPost(
   client: QueryClient,
   userId: string,
@@ -151,6 +155,7 @@ function createSession(
   const postKey = (id: string) => [...key, 'post', id] as const;
   const summaryKey = (id: string) => [...postKey(id), 'summary'] as const;
   const peopleKey = (id: string) => [...postKey(id), 'likers'] as const;
+  const commentsKey = (id: string) => [...postKey(id), 'comments'] as const;
   function forget(id: string, cancelBatch = true) {
     const slot = slots.get(id);
     slots.delete(id);
@@ -383,6 +388,28 @@ function createSession(
     op.result = drain(id, slot, op);
     return op.result;
   }
+  async function signedAvatar(
+    prefix: readonly string[],
+    author: string | null,
+    path: string | null,
+    signal: AbortSignal,
+  ) {
+    let avatarUrl: string | null = null;
+    if (path && author && path.startsWith(author + '/')) {
+      check(signal);
+      avatarUrl = await client
+        .fetchQuery({
+          queryKey: [...prefix, 'avatar', path],
+          queryFn: ({ signal: avatarSignal }) => sign(path, avatarSignal),
+          staleTime: 55 * 60000,
+          networkMode: 'always',
+          retry: false,
+        })
+        .catch(() => null);
+    }
+    check(signal);
+    return avatarUrl;
+  }
   function likers(post: Journal, cursor: Cursor | null = null) {
     slotFor(post);
     const id = post.id;
@@ -409,21 +436,12 @@ function createSession(
           const members = await Promise.all(
             rows.map(async (row) => {
               const path = row.avatar_path;
-              let avatarUrl: string | null = null;
-              if (path && row.user_id && path.startsWith(row.user_id + '/')) {
-                check(signal);
-                avatarUrl = await client
-                  .fetchQuery({
-                    queryKey: [...prefix, 'avatar', path],
-                    queryFn: ({ signal: avatarSignal }) =>
-                      sign(path, avatarSignal),
-                    staleTime: 55 * 60000,
-                    networkMode: 'always',
-                    retry: false,
-                  })
-                  .catch(() => null);
-              }
-              check(signal);
+              const avatarUrl = await signedAvatar(
+                prefix,
+                row.user_id,
+                path,
+                signal,
+              );
               return { ...row, avatarUrl };
             }),
           );
@@ -449,11 +467,17 @@ function createSession(
     const { signal } = slotFor(post).controller;
     const id = post.id;
     confirmed(id);
+    const body = 'body' in action ? normalizeComment(action.body) : undefined;
+    if (body !== undefined) {
+      requireContributor();
+      if (!body || Array.from(body).length > 500)
+        throw new Error('Invalid comment');
+    }
     const args =
       'body' in action
         ? {
             target_post_id: id,
-            comment_body: action.body,
+            comment_body: body!,
             client_comment_id: uuid(),
             expected_membership_id: membershipId,
           }
@@ -461,7 +485,6 @@ function createSession(
             target_comment_id: action.deleteId,
             expected_membership_id: membershipId,
           };
-    if ('comment_body' in args) requireContributor();
     return async () => {
       check(signal);
       const result = await (
@@ -470,30 +493,99 @@ function createSession(
           : rpc('delete_post_comment', args, signal)
       ).catch(handle);
       check(signal);
-      client.removeQueries({ queryKey: [...postKey(id), 'comments'] });
-      await client.invalidateQueries({
-        queryKey: summaryKey(id),
-        refetchType: 'none',
+      // A committed write must never be reported as failed if a subsequent read fails.
+      // A pre-write single-post query would otherwise be reused by fetchQuery.
+      // Other in-flight batches already have per-post version checks.
+      await client.cancelQueries({
+        queryKey: [...key, 'batch', id],
+        exact: true,
       });
+      check(signal);
+      await Promise.allSettled([
+        client.resetQueries({ queryKey: commentsKey(id), exact: true }),
+        refreshCounts(post),
+      ]);
       return result;
     };
   }
-  async function comments(post: Journal) {
+  async function refreshCounts(post: Journal) {
+    const slot = slotFor(post);
+    await client.invalidateQueries({
+      queryKey: summaryKey(post.id),
+      refetchType: 'none',
+    });
+    await slot.pending?.result.catch(() => undefined);
+    check(slot.controller.signal);
+    await loadPage([post], true);
+  }
+  async function comments(
+    post: Journal,
+    cursor: Cursor | null = null,
+    pageSignal?: AbortSignal,
+  ) {
     const { signal } = slotFor(post).controller;
     confirmed(post.id);
+    const active = pageSignal ?? signal;
     const data = await rpc(
       'get_post_comments',
-      { target_post_id: post.id },
-      signal,
+      {
+        target_post_id: post.id,
+        page_size: 20,
+        before_at: cursor?.created_at ?? null,
+        before_id: cursor?.id ?? null,
+      },
+      active,
     ).catch(handle);
     check(signal);
-    return data;
+    check(active);
+    return Promise.all(
+      data.map(async (row) => {
+        const current = row.author_state === 'current' && !!row.author_id;
+        const author = current ? row.author_id : null;
+        const path =
+          author && row.avatar_path?.startsWith(author + '/')
+            ? row.avatar_path
+            : null;
+        const avatarUrl = await signedAvatar(
+          commentsKey(post.id),
+          author,
+          path,
+          active,
+        );
+        check(signal);
+        return {
+          ...row,
+          author_id: author,
+          display_name: current ? row.display_name : null,
+          avatar_path: path,
+          avatarUrl,
+        };
+      }),
+    );
+  }
+  async function commentPage(
+    post: Journal,
+    cursor: Cursor | null,
+    signal: AbortSignal,
+  ) {
+    const rows = await comments(post, cursor, signal);
+    const last = rows.at(-1);
+    return {
+      rows,
+      next:
+        rows.length === 20 && last
+          ? { created_at: last.created_at, id: last.id }
+          : null,
+    };
   }
   return {
     userId,
     marker,
     role,
     peopleKey,
+    commentsKey,
+    commentPage,
+    refreshCounts,
     isActive: () => !closed,
     summaryKey,
     loadPage,

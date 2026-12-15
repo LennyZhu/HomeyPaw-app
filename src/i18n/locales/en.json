@@ -262,6 +262,25 @@
   },
   "posts": {
     "detailTitle": "Journal entry",
+    "comments": {
+      "title": "Comments",
+      "count_one": "{{count}} comment",
+      "count_other": "{{count}} comments",
+      "openHint": "Open comments",
+      "empty": "No comments yet",
+      "loading": "Loading comments…",
+      "error": "Couldn’t load comments.",
+      "more": "Show older comments",
+      "placeholder": "Add a comment…",
+      "send": "Send comment",
+      "limit": "Use 500 characters or fewer.",
+      "sendError": "Couldn’t confirm delivery. Tap send to retry.",
+      "deleteError": "Couldn’t delete this comment. Try again.",
+      "deleteLabel": "Delete comment by {{name}}",
+      "deleteTitle": "Delete comment?",
+      "deleteMessage": "This can’t be undone.",
+      "remove": "Delete"
+    },
     "likes": {
       "add": "Like",
       "undo": "Unlike",

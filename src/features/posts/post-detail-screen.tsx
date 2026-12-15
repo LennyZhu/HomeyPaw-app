@@ -404,29 +404,26 @@ export default function PostDetailScreen() {
           {deleteError ? <AppText tone="error">{deleteError}</AppText> : null}
         </View>
       </ScrollView>
-      {readersQuery.isSuccess && readersQuery.data.length > 0 ? (
+      {likes || (readersQuery.isSuccess && readersQuery.data.length > 0) ? (
         <DetailInteractions
           likes={
             likes ? (
               <PostLikeAction
-                key={likes.marker.join(':')}
+                key={[...likes.marker, post.id].join(':')}
                 session={likes}
                 post={post}
               />
             ) : null
           }
-          count={readersQuery.data.length}
+          count={
+            readersQuery.isSuccess && readersQuery.data.length > 0
+              ? readersQuery.data.length
+              : null
+          }
           onShowReaders={() => {
             setReadersVisible(true);
             void readersQuery.refetch({ cancelRefetch: false });
           }}
-        />
-      ) : likes ? (
-        <PostLikeAction
-          key={likes.marker.join(':')}
-          session={likes}
-          post={post}
-          standalone={styles.interactions}
         />
       ) : null}
 
@@ -477,32 +474,34 @@ function DetailInteractions({
   onShowReaders,
 }: {
   likes: ReactNode;
-  count: number;
+  count: number | null;
   onShowReaders: () => void;
 }) {
   const { t } = useTranslation();
-  const label = t('posts.readers.count', { count });
+  const label = count ? t('posts.readers.count', { count }) : undefined;
   return (
     <View style={styles.interactions}>
       {likes}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityHint={t('posts.readers.openHint')}
-        hitSlop={spacing.sm}
-        onPress={onShowReaders}
-        style={styles.readersAction}
-      >
-        <Ionicons
-          accessible={false}
-          name="eye-outline"
-          size={20}
-          color={homeColors.secondaryText}
-        />
-        <AppText variant="footnote" style={styles.readerCount}>
-          {label}
-        </AppText>
-      </Pressable>
+      {label ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint={t('posts.readers.openHint')}
+          hitSlop={spacing.sm}
+          onPress={onShowReaders}
+          style={styles.readersAction}
+        >
+          <Ionicons
+            accessible={false}
+            name="eye-outline"
+            size={20}
+            color={homeColors.secondaryText}
+          />
+          <AppText variant="footnote" style={styles.readerCount}>
+            {label}
+          </AppText>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

@@ -354,8 +354,11 @@ for (const result of [
 ]) {
   readers = result;
   const tree = render(screen);
-  assert.equal(find(tree, 'PostLikeAction').props.post.id, post.id);
-  assert(!find(tree, 'DetailInteractions'));
+  const footer = find(tree, 'DetailInteractions');
+  const controls = render(footer.type, footer.props);
+  assert.equal(find(controls, 'PostLikeAction').props.post.id, post.id);
+  assert(!find(controls, 'Pressable'));
+  assert(!find(controls, 'Ionicons'));
 }
 readers = { isSuccess: true, data: [{}] };
 const sharedFooter = find(render(screen), 'DetailInteractions');
@@ -585,7 +588,7 @@ console.log(
 );
 
 // Exercise the actual JSX event handlers without a native runtime.
-let summary = { liked_by_me: false, like_count: 0 };
+let summary = { comment_count: 0, liked_by_me: false, like_count: 0 };
 const targets = [];
 const likeProps = {
   session: {
@@ -595,7 +598,11 @@ const likeProps = {
     peopleKey: (id) => ['people', id],
     setLike: (_post, target) => {
       targets.push(target);
-      summary = { liked_by_me: target, like_count: Number(target) };
+      summary = {
+        comment_count: 4,
+        liked_by_me: target,
+        like_count: Number(target),
+      };
     },
   },
   post,
@@ -618,6 +625,7 @@ const { PostLikeAction } = load(
     react: hooks,
     '@tanstack/react-query': queries,
     '@/theme': { lightColors: { primary: '#C9604F' } },
+    './post-comments-sheet': { PostCommentsSheet: 'Comments' },
     './post-likers-sheet': { PostLikersSheet: 'Likers' },
     './interaction-rpc': { classifyInteractionError: () => 'network' },
   },
@@ -637,7 +645,9 @@ assert.equal(find(controlsFor(), 'Ionicons').props.name, 'heart');
 const sheetState = [];
 const activeButtons = likeButtons(controlsFor(sheetState));
 assert.equal(activeButtons[0].props.accessibilityLabel, 'posts.likes.undo');
-assert.equal(activeButtons.length, 2);
+assert.equal(activeButtons.length, 3);
+assert.equal(activeButtons[2].props.accessibilityLabel, 'posts.comments.count');
+assert(nodes(activeButtons[2]).some((n) => n.props.children === 4));
 assert(!find(controlsFor(sheetState), 'Likers'));
 activeButtons[1].props.onPress(tap);
 assert.equal(stopped, 4);
@@ -646,9 +656,16 @@ assert.equal(targets.length, 3);
 likeProps.session.role = 'viewer';
 likeButtons(controlsFor())[0].props.onPress(tap);
 assert.equal(targets.at(-1), false);
-assert.equal(controlsFor(), null);
-summary = { liked_by_me: false, like_count: 2 };
-assert.equal(likeButtons(controlsFor()).length, 1);
+const viewerState = [];
+const viewerActions = likeButtons(controlsFor(viewerState));
+assert.deepEqual(
+  viewerActions.map((b) => b.props.accessibilityLabel),
+  ['posts.comments.count'],
+);
+viewerActions[0].props.onPress(tap);
+assert(find(controlsFor(viewerState), 'Comments'));
+summary = { comment_count: 4, liked_by_me: false, like_count: 2 };
+assert.equal(likeButtons(controlsFor()).length, 2);
 assert.equal(
   likeButtons(controlsFor())[0].props.accessibilityHint,
   'posts.likes.openHint',
@@ -719,4 +736,135 @@ assert.equal(retries, 1);
 assert.deepEqual(Object.keys(en.posts.likes), Object.keys(zh.posts.likes));
 console.log(
   'PASS: shared like action, rapid targets, viewer withdrawal, list controls, failure and paging.',
+);
+
+// Exercise comment sheet events against the same JSX harness with persistent refs.
+let commentQuery = { isPending: true, isFetching: true };
+let confirmation;
+const { PostCommentsSheet } = load(
+  await read('src/features/posts/interactions/post-comments-sheet.tsx'),
+  {
+    react: {
+      ...hooks,
+      useRef: (initial) => hooks.useState({ current: initial })[0],
+    },
+    'react-native': {
+      ...common['react-native'],
+      TextInput: 'TextInput',
+      Alert: {
+        alert: (_title, _message, options) => {
+          confirmation = options;
+        },
+      },
+    },
+    '@tanstack/react-query': {
+      ...queries,
+      useInfiniteQuery: () => commentQuery,
+    },
+    '@/components/content-container': {
+      contentStyles: { modal: {} },
+      useContentLayout: () => ({ height: 800, fontScale: 1, isWide: false }),
+    },
+    '@/theme': { lightColors: {}, radius: {} },
+    './interaction-state': { normalizeComment: (text) => text.trim() },
+  },
+);
+const myComment = {
+  id: 'abc',
+  author_state: 'current',
+  author_id: 'me',
+  display_name: 'Me',
+  body: 'Hi',
+  created_at: post.created_at,
+};
+const actionsSent = [];
+let attempts = 0;
+const commentSession = {
+  userId: 'me',
+  role: 'member',
+  isActive: () => true,
+  commentsKey: () => ['comments'],
+  comment: (_, action) => {
+    actionsSent.push(action);
+    return async () => {
+      if (++attempts === 1) throw Error('network');
+    };
+  },
+};
+const commentValues = [];
+const commentsTree = () =>
+  render(
+    PostCommentsSheet,
+    { post, session: commentSession, onClose: () => {} },
+    commentValues,
+  );
+const listProps = () => find(commentsTree(), 'FlatList').props;
+const composer = () => find(commentsTree(), 'TextInput')?.props;
+const sendButton = () =>
+  likeButtons(commentsTree()).find(
+    (n) => n.props.accessibilityLabel === 'posts.comments.send',
+  ).props;
+assert(find(listProps().ListFooterComponent, 'ActivityIndicator'));
+assert.equal(listProps().ListEmptyComponent, null);
+commentQuery = { isError: true };
+assert.equal(listProps().ListEmptyComponent, null);
+assert(find(listProps().ListFooterComponent, 'Pressable'));
+commentQuery = { data: { pages: [] } };
+assert.equal(
+  listProps().ListEmptyComponent.props.children,
+  'posts.comments.empty',
+);
+composer().onChangeText('  ');
+assert(sendButton().disabled);
+composer().onChangeText('🐾'.repeat(501));
+assert(sendButton().disabled);
+composer().onChangeText('  Hello  ');
+const sender = sendButton();
+sender.onPress();
+sender.onPress();
+assert.equal(attempts, 1);
+await Promise.resolve();
+assert.equal(composer().value, '  Hello  ');
+sendButton().onPress();
+await Promise.resolve();
+assert.equal(composer().value, '');
+assert.deepEqual(actionsSent, [{ body: 'Hello' }]);
+assert.equal(attempts, 2);
+commentQuery = {
+  data: { pages: [{ rows: [myComment] }, { rows: [myComment] }] },
+  hasNextPage: true,
+  fetchNextPage: () => next++,
+};
+assert.equal(listProps().data.length, 1);
+const prior = next;
+listProps().ListFooterComponent.props.onPress();
+assert.equal(next, prior + 1);
+const rowTree = (overrides) =>
+  listProps().renderItem({ item: { ...myComment, ...overrides } });
+assert(!find(rowTree({ author_id: 'other' }), 'Pressable'));
+commentSession.role = 'viewer';
+assert(!composer());
+find(rowTree({}), 'Pressable').props.onPress();
+assert.equal(confirmation[0].style, 'cancel');
+assert.equal(confirmation[1].style, 'destructive');
+assert.equal(actionsSent.length, 1);
+confirmation[1].onPress();
+await Promise.resolve();
+assert.deepEqual(actionsSent.at(-1), { deleteId: 'abc' });
+for (const [author_state, name] of [
+  ['former', 'family.members.formerMember'],
+  ['deleted', 'common.deletedUser'],
+]) {
+  const row = rowTree({ author_state, author_id: null });
+  assert.equal(find(row, 'Avatar').props.name, name);
+  assert(!find(row, 'Pressable'));
+}
+commentSession.role = 'owner';
+assert(find(rowTree({ author_id: 'other' }), 'Pressable'));
+assert.deepEqual(
+  Object.keys(en.posts.comments),
+  Object.keys(zh.posts.comments),
+);
+console.log(
+  'PASS: comment sheet, role actions, history, pagination, errors, duplicate sends, retry and deletion confirmation.',
 );

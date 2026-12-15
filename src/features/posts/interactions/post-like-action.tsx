@@ -1,31 +1,24 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueryClient, useQuery, skipToken } from '@tanstack/react-query';
 import { useState, useSyncExternalStore } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { AppText } from '@/components/app-text';
 import { lightColors } from '@/theme';
 import { homeColors } from '@/theme/home-and-tabs';
 import { classifyInteractionError, type Summary } from './interaction-rpc';
 import type { Journal, LikeSession } from './use-journal-likes';
+import { PostCommentsSheet } from './post-comments-sheet';
 import { PostLikersSheet } from './post-likers-sheet';
 
 export function PostLikeAction({
   session,
   post,
   feed,
-  standalone,
 }: {
   session: LikeSession;
   post: Journal;
   feed?: boolean;
-  standalone?: StyleProp<ViewStyle>;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -35,13 +28,13 @@ export function PostLikeAction({
   const summary = useSyncExternalStore(client.getQueryCache().subscribe, () =>
     client.getQueryData<Summary & { pending: boolean }>(queryKey),
   );
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'likes' | 'comments' | null>(null);
   const [failure, setFailure] = useState<'network' | 'failed'>();
   if (!summary || !session.isActive()) return null;
   const { like_count: count, liked_by_me: liked, pending } = summary;
   const canChange =
     session.role === 'owner' || session.role === 'member' || liked;
-  if (!canChange && !count && !failure) return null;
+  const comments = summary.comment_count;
   const label = t('posts.likes.count', { count });
   const heart = (
     <View style={styles.heart}>
@@ -67,7 +60,7 @@ export function PostLikeAction({
         );
     }
   };
-  const controls = (
+  return (
     <View style={[styles.group, feed && styles.feed]}>
       {canChange ? (
         <Pressable
@@ -84,8 +77,8 @@ export function PostLikeAction({
         >
           {heart}
           {!count ? (
-            <AppText style={styles.label} variant="subheadline">
-              {t('posts.likes.add')}
+            <AppText style={[styles.label, styles.count]} variant="subheadline">
+              {count}
             </AppText>
           ) : null}
         </Pressable>
@@ -99,15 +92,58 @@ export function PostLikeAction({
           accessibilityHint={t('posts.likes.openHint')}
           onPress={(event) => {
             event.stopPropagation();
-            setOpen(true);
+            setOpen('likes');
           }}
-          style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.button,
+            styles.countButton,
+            pressed && styles.pressed,
+          ]}
         >
           {!canChange ? heart : null}
-          <AppText variant="subheadline" style={styles.label}>
-            {label}
+          <AppText variant="subheadline" style={[styles.label, styles.count]}>
+            {count}
           </AppText>
         </Pressable>
+      ) : null}
+      {!canChange && !count ? (
+        <View accessible accessibilityLabel={label} style={styles.button}>
+          {heart}
+          <AppText variant="subheadline" style={[styles.label, styles.count]}>
+            {count}
+          </AppText>
+        </View>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('posts.comments.count', { count: comments })}
+        accessibilityHint={t('posts.comments.openHint')}
+        style={({ pressed }) => [
+          styles.button,
+          styles.comments,
+          pressed && styles.pressed,
+        ]}
+        onPress={(event) => {
+          event.stopPropagation();
+          setOpen('comments');
+        }}
+      >
+        <Ionicons
+          accessible={false}
+          name="chatbubble-outline"
+          size={21}
+          color={homeColors.controlText}
+        />
+        <AppText variant="subheadline" style={styles.label}>
+          {comments}
+        </AppText>
+      </Pressable>
+      {open === 'comments' ? (
+        <PostCommentsSheet
+          session={session}
+          post={post}
+          onClose={() => setOpen(null)}
+        />
       ) : null}
       {failure ? (
         <AppText
@@ -120,16 +156,15 @@ export function PostLikeAction({
             : t('posts.likes.failed')}
         </AppText>
       ) : null}
-      {open && count > 0 ? (
+      {open === 'likes' && count > 0 ? (
         <PostLikersSheet
           session={session}
           post={post}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(null)}
         />
       ) : null}
     </View>
   );
-  return standalone ? <View style={standalone}>{controls}</View> : controls;
 }
 
 const styles = StyleSheet.create({
@@ -150,6 +185,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 1,
   },
+  count: { minWidth: 44 },
+  countButton: {
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+  },
+  comments: { gap: 7 },
   pressed: { opacity: 0.55 },
   label: { color: homeColors.controlText, fontWeight: '500', flexShrink: 1 },
   error: { color: homeColors.danger, flexShrink: 1, marginLeft: 8 },

@@ -262,6 +262,25 @@
   },
   "posts": {
     "detailTitle": "日記詳情",
+    "comments": {
+      "title": "留言",
+      "count_one": "{{count}} 則留言",
+      "count_other": "{{count}} 則留言",
+      "openHint": "查看留言",
+      "empty": "暫時未有留言",
+      "loading": "正在載入留言…",
+      "error": "暫時無法載入留言。",
+      "more": "顯示較早的留言",
+      "placeholder": "寫下留言…",
+      "send": "發送留言",
+      "limit": "留言最多 500 字。",
+      "sendError": "未能確認是否送達，請再次按發送重試。",
+      "deleteError": "未能刪除留言，請再試。",
+      "deleteLabel": "刪除 {{name}} 的留言",
+      "deleteTitle": "刪除留言？",
+      "deleteMessage": "刪除後將無法復原。",
+      "remove": "刪除"
+    },
     "likes": {
       "add": "讚好",
       "undo": "取消讚好",

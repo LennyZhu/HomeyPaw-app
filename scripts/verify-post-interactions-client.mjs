@@ -521,3 +521,89 @@ test('production adapter checks account, refreshes 401 without replay and filter
   assert.equal(await current, 'ok');
   assert.deepEqual(batches, [['current/photo']]);
 });
+
+test('comment cursors preserve microseconds and anonymous authors never use cached identity', async (t) => {
+  const { api, handlers, calls, signed } = await ready(t);
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    id: String(i),
+    created_at: '2026-12-15T08:30:00.123456Z',
+    author_id: 'm',
+    avatar_path: i === 2 ? 'other/secret' : 'm/pic',
+    display_name: 'Name',
+    author_state: i === 0 ? 'former' : i === 1 ? 'deleted' : 'current',
+    body: 'Hello',
+  }));
+  handlers.get_post_comments = () => rows;
+  const signal = new AbortController().signal;
+  const page = await api.commentPage(post, null, signal);
+  assert.deepEqual(signed, ['m/pic']);
+  for (const r of page.rows.slice(0, 2)) {
+    assert.equal(r.display_name, null);
+    assert.equal(r.author_id, null);
+    assert.equal(r.avatarUrl, null);
+    assert.equal(r.avatar_path, null);
+  }
+  assert.equal(page.rows[2].avatarUrl, null);
+  assert.equal(page.rows[3].avatarUrl, 'url');
+  handlers.get_post_comments = () => [];
+  assert.equal((await api.commentPage(post, page.next, signal)).next, null);
+  assert.deepEqual(calls.at(-1).args, {
+    target_post_id: 'p',
+    page_size: 20,
+    before_at: rows[19].created_at,
+    before_id: '19',
+  });
+});
+test('comment writes validate Unicode, reload real counts and preserve confirmed success when refresh fails', async (t) => {
+  const { api, handlers, calls, value } = await ready(t);
+  for (const body of [' \u0085\uFEFF', '🐾'.repeat(501)])
+    assert.throws(() => api.comment(post, { body }));
+  handlers.create_post_comment = () => 'comment';
+  handlers[summaries] = () => [{ ...row(), comment_count: 6 }];
+  assert.equal(
+    await api.comment(post, { body: '  ' + '🐾'.repeat(500) + ' ' })(),
+    'comment',
+  );
+  assert.equal(value().comment_count, 6);
+  assert.equal(
+    calls.find((c) => c.name === 'create_post_comment').args.comment_body,
+    '🐾'.repeat(500),
+  );
+  handlers.delete_post_comment = () => undefined;
+  handlers[summaries] = () => [row()];
+  await api.comment(post, { deleteId: 'comment' })();
+  assert.equal(value().comment_count, 5);
+  handlers[summaries] = () => {
+    throw timeout;
+  };
+  assert.equal(await api.comment(post, { body: 'test' })(), 'comment');
+});
+test('comment page completion after dismissal or role change cannot restore private rows', async (t) => {
+  const { api, handlers, client } = await ready(t);
+  const abort = new AbortController();
+  const pending = wait();
+  handlers.get_post_comments = () => pending.promise;
+  const result = api.commentPage(post, null, abort.signal);
+  abort.abort();
+  pending.resolve([]);
+  await assert.rejects(result);
+  const retry = api.comment(post, { body: 'Hello' });
+  client.setQueryData(families, family('viewer'));
+  await assert.rejects(retry());
+  assert.equal(api.isActive(), false);
+});
+
+test('a pre-send single post summary cannot replace the committed comment count', async (t) => {
+  const { api, handlers, value } = await ready(t);
+  const stale = wait();
+  handlers[summaries] = () => stale.promise;
+  const old = api.loadPage([post], true).catch(() => undefined);
+  await tick();
+  handlers.create_post_comment = () => 'saved';
+  handlers[summaries] = () => [{ ...row(), comment_count: 6 }];
+  const sent = api.comment(post, { body: 'new' })();
+  await tick();
+  stale.resolve([row()]);
+  await Promise.all([old, sent]);
+  assert.equal(value().comment_count, 6);
+});

@@ -96,8 +96,6 @@ try {
   sql(schema, database, 'supabase_admin');
   if (!applied) sql(read(migrationPath));
   sql(`set homeypaw.pre_cutover_migration_bypass='on';
-    set request.jwt.claim.role='service_role';
-    set request.headers='{"x-homeypaw-platform":"ios","x-homeypaw-app-version":"1.2.0","x-homeypaw-build":"9"}';
     ${read('scripts/sql/post-read-receipts.sql')}`);
   assert.equal(
     sql('select count(*) from public.post_read_states;'),
@@ -115,8 +113,7 @@ try {
     family = randomUUID(),
     pet = randomUUID(),
     post = randomUUID();
-  const trusted =
-    "set homeypaw.pre_cutover_migration_bypass='on'; set request.jwt.claim.role='service_role';";
+  const trusted = "set homeypaw.pre_cutover_migration_bypass='on';";
   sql(`${trusted} begin;
     insert into public.app_release_policy(platform,minimum_app_version,minimum_build,enforce_mutation_gate) values('ios','1.2.0',9,true);
     insert into auth.users(id,raw_user_meta_data) values('${owner}','{"display_name":"Owner","locale":"en"}'),('${reader}','{"display_name":"Reader","locale":"en"}');
