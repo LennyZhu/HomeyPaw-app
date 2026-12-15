@@ -6,6 +6,20 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
+type PostInteractionSummary = {
+  post_id: string;
+  like_count: number;
+  comment_count: number;
+  liked_by_me: boolean;
+};
+
+type PostInteractionPage = {
+  target_post_id: string;
+  before_at?: string | null;
+  before_id?: string | null;
+  page_size?: number;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -341,6 +355,7 @@ export type Database = {
       };
       family_members: {
         Row: {
+          interaction_membership_id: string;
           created_at: string;
           family_id: string;
           role: Database['public']['Enums']['pet_member_role'];
@@ -427,6 +442,48 @@ export type Database = {
             columns: ['pet_id'];
             isOneToOne: false;
             referencedRelation: 'pets';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      post_likes: {
+        Row: {
+          id: string;
+          post_id: string;
+          user_id: string;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: 'post_likes_post_id_fkey';
+            columns: ['post_id'];
+            isOneToOne: false;
+            referencedRelation: 'posts';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      post_comments: {
+        Row: {
+          id: string;
+          post_id: string;
+          author_id: string | null;
+          client_comment_id: string | null;
+          body: string | null;
+          created_at: string;
+          former_member: boolean;
+          deleted_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: 'post_comments_post_id_fkey';
+            columns: ['post_id'];
+            isOneToOne: false;
+            referencedRelation: 'posts';
             referencedColumns: ['id'];
           },
         ];
@@ -777,6 +834,53 @@ export type Database = {
           member_joined_at: string;
           member_role: Database['public']['Enums']['pet_member_role'];
           member_user_id: string;
+        }[];
+      };
+      get_post_interaction_summaries: {
+        Args: { target_post_ids: string[] };
+        Returns: (PostInteractionSummary & { membership_id: string })[];
+      };
+      set_post_like: {
+        Args: {
+          target_post_id: string;
+          liked: boolean;
+          expected_membership_id: string;
+        };
+        Returns: PostInteractionSummary[];
+      };
+      create_post_comment: {
+        Args: {
+          expected_membership_id: string;
+          target_post_id: string;
+          comment_body: string;
+          client_comment_id: string;
+        };
+        Returns: string;
+      };
+      delete_post_comment: {
+        Args: { target_comment_id: string; expected_membership_id: string };
+        Returns: undefined;
+      };
+      get_post_likers: {
+        Args: PostInteractionPage;
+        Returns: {
+          id: string;
+          user_id: string;
+          display_name: string | null;
+          avatar_path: string | null;
+          created_at: string;
+        }[];
+      };
+      get_post_comments: {
+        Args: PostInteractionPage;
+        Returns: {
+          id: string;
+          author_id: string | null;
+          author_state: 'current' | 'former' | 'deleted';
+          display_name: string | null;
+          avatar_path: string | null;
+          body: string;
+          created_at: string;
         }[];
       };
       mark_post_read: {
