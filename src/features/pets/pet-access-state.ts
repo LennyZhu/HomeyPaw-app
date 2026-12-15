@@ -9,6 +9,7 @@ const petDataQueryRoots = new Set([
   'posts',
   'post-read',
   'post-readers',
+  'post-interactions',
 ]);
 
 function containsPetId(value: unknown, petId: string): boolean {

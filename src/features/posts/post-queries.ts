@@ -27,6 +27,7 @@ import { requireSupabase } from '@/lib/supabase/client';
 import type { Post, PostMedia, PostVideo } from '@/types/database';
 
 import { postMediaBucket } from './post-media';
+import { forgetInteractionPost } from './interactions/interaction-state';
 import {
   publishPost,
   savePostEdit,
@@ -382,6 +383,7 @@ export function useDeletePost() {
   return useMutation({
     mutationFn: deletePost,
     onSuccess: (_data, postId) => {
+      if (user) forgetInteractionPost(queryClient, user.id, postId);
       const cachedPost = queryClient.getQueryData<PostWithMedia | null>(
         postKeys.detail(user?.id, postId),
       );

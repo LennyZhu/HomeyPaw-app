@@ -155,6 +155,36 @@ try {
       (e) => e.stderr.includes(expected),
       query,
     );
+  assert.equal(
+    call(
+      member,
+      `select interaction_membership_id from public.family_members
+      where user_id=auth.uid() and family_id='${family}';`,
+    ),
+    memberships.get(member),
+  );
+  denied(
+    member,
+    `update public.family_members set interaction_membership_id=gen_random_uuid() where user_id=auth.uid();`,
+  );
+  denied(
+    member,
+    `insert into public.family_members(family_id,user_id,role,interaction_membership_id)
+    values ('${other}',auth.uid(),'member',gen_random_uuid());`,
+  );
+  denied(member, `set test.membership='${memberships.get(owner)}'; ${like()}`);
+  assert.equal(
+    sql(`select has_column_privilege('authenticated','public.family_members',
+      'interaction_membership_id','INSERT,UPDATE');`),
+    'f',
+  );
+  assert.equal(
+    sql(`select count(*) from pg_proc p where pronamespace='public'::regnamespace
+      and has_function_privilege('authenticated',p.oid,'EXECUTE')
+      and prosrc ~* '(set|insert into)[^;]*interaction_membership_id[[:space:]]*(=|,|\\))'
+      and proname not in ('get_post_interaction_summaries');`),
+    '0',
+  );
   const parallel = (stmt) =>
     promisify(execFile)(
       'docker',

@@ -100,6 +100,14 @@ const { usePosts, postKeys } = load('src/features/posts/post-queries.ts', {
     }),
   },
   './post-media': {},
+  './interactions/interaction-state': load(
+    'src/features/posts/interactions/interaction-state.ts',
+    {
+      './interaction-rpc': load(
+        'src/features/posts/interactions/interaction-rpc.ts',
+      ),
+    },
+  ),
   './post-publishing': {},
   './post-query-contract': select,
   './video/post-video-storage': {},

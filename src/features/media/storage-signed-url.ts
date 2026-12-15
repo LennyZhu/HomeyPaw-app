@@ -75,14 +75,19 @@ export function useStorageSignedUrl(bucket: string, path: string | null) {
 
 // Only cache misses that start together share a request. Each path still
 // owns its query, expiry, cancellation and failure state.
-function createBatchSigner(bucket: string) {
+export function createBatchSigner(bucket: string) {
+  type Entry = { path: string; signal: AbortSignal | undefined };
   let pending:
-    { paths: string[]; result: Promise<Map<string, string>> } | undefined;
-  return async (path: string) => {
+    { entries: Entry[]; result: Promise<Map<string, string>> } | undefined;
+  return async (path: string, signal?: AbortSignal) => {
     if (!pending) {
-      const paths: string[] = [];
+      const entries: Entry[] = [];
       const result = Promise.resolve().then(async () => {
-        if (pending?.paths === paths) pending = undefined;
+        if (pending?.entries === entries) pending = undefined;
+        const paths = entries
+          .filter((entry) => !entry.signal?.aborted)
+          .map((entry) => entry.path);
+        if (!paths.length) return new Map<string, string>();
         const { data, error } = await requireSupabase()
           .storage.from(bucket)
           .createSignedUrls(paths, storageSignedUrlTtlSeconds);
@@ -94,13 +99,14 @@ function createBatchSigner(bucket: string) {
         }
         return urls;
       });
-      pending = { paths, result };
+      pending = { entries, result };
     }
     const batch = pending;
-    batch.paths.push(path);
-    if (batch.paths.length === 100) pending = undefined;
+    batch.entries.push({ path, signal });
+    if (batch.entries.length === 100) pending = undefined;
     const url = (await batch.result).get(path);
-    if (!url) throw new Error('STORAGE_SIGNED_URL_UNAVAILABLE');
+    if (!url || signal?.aborted)
+      throw new Error('STORAGE_SIGNED_URL_UNAVAILABLE');
     return url;
   };
 }

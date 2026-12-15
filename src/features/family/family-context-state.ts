@@ -80,6 +80,8 @@ export function shouldClearFamilyQuery(
       // One account has one Family. Clear receipt identity/session data even
       // when revoked Pets are no longer available in the local Pet cache.
       queryKey[0] === 'post-read' ||
-      queryKey[0] === 'post-readers')
+      queryKey[0] === 'post-readers' ||
+      (queryKey[0] === 'post-interactions' &&
+        (!familyId || queryKey[2] === familyId)))
   );
 }
