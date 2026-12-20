@@ -145,7 +145,7 @@ function createSession(
   release: () => void,
 ) {
   const [, userId, , membershipId, petId] = key;
-  const marker = [...key, 'active'];
+  const marker = [...key, 'active'] as const;
   client
     .getQueryCache()
     .build(client, { queryKey: marker, gcTime: Infinity })
@@ -185,12 +185,15 @@ function createSession(
   function check(signal?: AbortSignal) {
     if (closed || signal?.aborted) throw new Error('Interaction scope expired');
   }
+  function accessLost() {
+    close();
+    client.removeQueries({ queryKey: [root, userId, key[2]] });
+    void client.invalidateQueries({ queryKey: ['families', userId, 'list'] });
+  }
   function handle(error: unknown): never {
     const kind = classifyInteractionError(error);
     if (!closed && (kind === 'permission' || kind === 'auth')) {
-      close();
-      client.removeQueries({ queryKey: [root, userId, key[2]] });
-      void client.invalidateQueries({ queryKey: ['families', userId, 'list'] });
+      accessLost();
     }
     throw error;
   }
@@ -256,7 +259,11 @@ function createSession(
     return values;
   }
   // Fetch just the page supplied by the caller. Batch entries hold no counts.
-  async function loadPage(posts: readonly Journal[], refresh = false) {
+  async function loadPage(
+    posts: readonly Journal[],
+    refresh = false,
+    live = false,
+  ) {
     const ids = [
       ...new Set(
         posts.map((post) => {
@@ -281,7 +288,7 @@ function createSession(
       if (!group.length) continue;
       await client
         .fetchQuery({
-          queryKey: [...key, 'batch', ...group],
+          queryKey: [...key, 'batch', ...(live ? ['live'] : []), ...group],
           retry: false,
           staleTime: 0,
           gcTime: 0,
@@ -578,7 +585,46 @@ function createSession(
           : null,
     };
   }
+  // Broadcasts are hints only. Never apply remote deltas or accept a new post
+  // from the channel, and let the local like writer finish before reconciliation.
+  async function reconcile(changes: Map<string, Set<string>>) {
+    const entries = [...changes].flatMap(([id, kinds]) => {
+      const slot = slots.get(id);
+      return slot ? [{ id, kinds, slot }] : [];
+    });
+    await Promise.all(
+      entries.map(({ slot }) => slot.pending?.result.catch(() => undefined)),
+    );
+    check();
+    const valid = entries.filter(({ id, slot }) => slots.get(id) === slot);
+    const posts = valid.map(({ id }) => ({ id, pet_id: petId }));
+    // Separate from pre-event page requests; slot versions fence late replies.
+    await loadPage(posts, true, true);
+    check();
+    await Promise.all(
+      valid.map(async ({ id, kinds, slot }) => {
+        if (slots.get(id) !== slot) return;
+        const keys = [];
+        if (kinds.has('journal_likes')) {
+          await client.cancelQueries({ queryKey: [...peopleKey(id), 'page'] });
+          keys.push([...peopleKey(id), 'sheet']);
+        }
+        if (kinds.has('journal_comments')) keys.push(commentsKey(id));
+        await Promise.all(
+          keys.map(async (queryKey) => {
+            const filters = { queryKey, exact: true };
+            // An initial list fetch cannot be superseded by invalidation alone.
+            await client.cancelQueries(filters);
+            if (slots.get(id) !== slot) return;
+            await client.invalidateQueries(filters, { throwOnError: true });
+          }),
+        );
+      }),
+    );
+  }
   return {
+    reconcile,
+    accessLost,
     userId,
     marker,
     role,

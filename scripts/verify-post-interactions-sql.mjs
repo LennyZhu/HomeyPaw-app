@@ -64,7 +64,8 @@ const version = before.split('|')[0];
 assert.match(version, /^\d{14}$/);
 const migrations = new URL('../supabase/migrations/', import.meta.url);
 const target = '20261214090000';
-assert.ok(version >= '20260929070417' && version <= target);
+const broadcastVersion = '20261215090000';
+assert.ok(version >= '20260929070417' && version <= broadcastVersion);
 const schema = docker([
   'pg_dump',
   '-U',
@@ -413,6 +414,76 @@ try {
     'PASS: batch plans, counts, index coverage and zero advisory locks',
   );
 
+  if (version < broadcastVersion)
+    sql(
+      readFileSync(
+        new URL('20261215090000_journal_interaction_broadcast.sql', migrations),
+        'utf8',
+      ),
+    );
+  const epochQuery = (role) =>
+    `select public.get_journal_channel_version('${family}',current_setting('test.membership')::uuid,'${role}');`;
+  const epoch = call(member, epochQuery('member'));
+  assert.match(epoch, /^[1-9][0-9]*$/);
+  const room = `family:${family}:journal:v${epoch}`;
+  const receive = `select private.can_receive_journal('${room}');`;
+  assert.equal(call(member, receive), 't');
+  assert.equal(call(outsider, receive), 'f');
+  denied(outsider, epochQuery('owner'));
+  denied(member, epochQuery('viewer'));
+  assert.equal(
+    call(
+      member,
+      `select private.can_receive_journal('family:${family}:chat:v${epoch}');`,
+    ),
+    'f',
+  );
+  assert.equal(
+    sql(`begin; update public.family_members set role='viewer' where user_id='${member}';
+    ${asUser(member)} ${receive} select private.can_receive_journal('family:${family}:journal:v'||public.get_journal_channel_version('${family}',current_setting('test.membership')::uuid,'viewer'));rollback;`),
+    'f\nt',
+  );
+  assert.equal(
+    sql(
+      `begin; delete from public.family_members where user_id='${member}';${asUser(member)} ${receive} rollback;`,
+    ),
+    'f',
+  );
+  const probeRoom = (user) =>
+    sql(`begin;
+    select realtime.send('{}'::jsonb,'journal_likes','${room}',true);
+    select realtime.send('{}'::jsonb,'journal_likes','family:${other}:journal:v1',true);
+    ${asUser(user)} set local realtime.topic='${room}';
+    select count(*) from realtime.messages where event='journal_likes';rollback;`);
+  assert.equal(probeRoom(member), '1');
+  assert.equal(probeRoom(outsider), '0');
+  denied(
+    member,
+    `set realtime.topic='${room}'; insert into realtime.messages(topic,event,extension,private,payload) values('${room}','journal_likes','broadcast',true,'{}');`,
+  );
+  assert.equal(
+    sql(`begin; delete from public.family_members where user_id='${member}';
+    select count(*) from realtime.messages where topic='${room}' and event='journal_rotated' and private and payload-'id'='{}'::jsonb; rollback;`),
+    '1',
+  );
+  const events =
+    sql(`begin;${asUser(member)} ${like()} ${like()} ${like(post, false)}
+    select public.create_post_comment('${post}','private','${request}',current_setting('test.membership')::uuid) as cid \\gset
+    select public.delete_post_comment(:'cid',current_setting('test.membership')::uuid);
+    reset role;
+    select event,private,payload-'id'=jsonb_build_object('post_id','${post}'::uuid) from realtime.messages where topic='${room}' order by event;
+    rollback;`);
+  assert.deepEqual(events.split('\n').slice(-4), [
+    'journal_comments|t|t',
+    'journal_comments|t|t',
+    'journal_likes|t|t',
+    'journal_likes|t|t',
+  ]);
+  assert.equal(
+    events.split('\n').filter((x) => x.startsWith('journal_')).length,
+    4,
+  );
+  console.log('PASS: journal broadcasts, viewer rotation and isolation');
   const concurrent = (stmt) =>
     Promise.all([1, 2, 3].map(() => parallel(asUser(member) + stmt)));
   assert.deepEqual(await concurrent(like()), Array(3).fill('1|0|t'));

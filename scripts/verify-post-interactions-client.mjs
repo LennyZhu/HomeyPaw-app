@@ -607,3 +607,118 @@ test('a pre-send single post summary cannot replace the committed comment count'
   await Promise.all([old, sent]);
   assert.equal(value().comment_count, 6);
 });
+
+const { watchJournal } =
+  await import('../src/features/posts/interactions/journal-realtime.ts');
+test('live hints re-read only known posts, invalidate visible lists and fence earlier page results', async (t) => {
+  const { api, client, handlers, calls, value } = await ready(t);
+  const lag = wait();
+  handlers[summaries] = () => lag.promise;
+  const old = api.loadPage([post], true);
+  await tick();
+  const people = [...api.peopleKey('p'), 'sheet'];
+  const comments = api.commentsKey('p');
+  client.setQueryData(people, []);
+  client.setQueryData(comments, []);
+  handlers[summaries] = () => [{ ...row(true), comment_count: 8 }];
+  await api.reconcile(
+    new Map([
+      ['p', new Set(['journal_likes', 'journal_comments'])],
+      ['foreign', new Set(['journal_likes'])],
+    ]),
+  );
+  assert.deepEqual(calls.at(-1).args.target_post_ids, ['p']);
+  lag.resolve([row(false)]);
+  await old;
+  assert.equal(value().comment_count, 8);
+  assert.equal(value().liked_by_me, true);
+  assert(client.getQueryState(people).isInvalidated);
+  assert(client.getQueryState(comments).isInvalidated);
+});
+test('private subscription coalesces, ignores wrong scope and late events, catches up and revokes', async (t) => {
+  const { api, client, value } = await ready(t);
+  let epoch = 1;
+  const channels = [],
+    removed = [],
+    changes = [];
+  const connection = {
+    auth: {
+      getSession: async () => ({ data: { session: { user: { id: 'u' } } } }),
+    },
+    realtime: { setAuth: async () => {} },
+    rpc(name, args) {
+      assert.equal(name, 'get_journal_channel_version');
+      assert.deepEqual(args, {
+        target_family_id: 'f',
+        expected_membership_id: 'first',
+        expected_role: 'member',
+      });
+      return {
+        abortSignal: async () =>
+          epoch ? { data: epoch } : { error: { code: '42501' } },
+      };
+    },
+    channel(topic, options) {
+      const listeners = {};
+      const room = {
+        topic,
+        options,
+        on(type, { event }, fn) {
+          assert.equal(type, 'broadcast');
+          listeners[event] = fn;
+          return room;
+        },
+        subscribe(fn) {
+          room.status = fn;
+          fn('SUBSCRIBED');
+        },
+        emit(name, id) {
+          listeners[name]({ payload: { post_id: id, like_count: 999 } });
+        },
+      };
+      channels.push(room);
+      return room;
+    },
+    removeChannel: async (room) => {
+      removed.push(room);
+    },
+  };
+  const stop = watchJournal(
+    connection,
+    { ...api, reconcile: async (batch) => changes.push(batch) },
+    () => new Set(['p']),
+  );
+  t.after(stop);
+  const settle = () => new Promise((r) => setTimeout(r, 180));
+  await settle();
+  const first = channels[0];
+  assert.equal(first.topic, 'family:f:journal:v1');
+  assert.equal(first.options.config.private, true);
+  assert.equal(changes.length, 1);
+  first.emit('journal_likes', 'foreign');
+  first.emit('journal_likes', 'p');
+  first.emit('journal_likes', 'p');
+  first.emit('journal_comments', 'p');
+  await settle();
+  assert.equal(changes.length, 2);
+  assert.deepEqual([...changes[1].keys()], ['p']);
+  assert.equal(changes[1].get('p').size, 2);
+  assert.equal(value().like_count, 2);
+  epoch = 2;
+  first.emit('journal_rotated');
+  await settle();
+  assert.equal(channels[1].topic, 'family:f:journal:v2');
+  assert.equal(removed[0], first);
+  first.emit('journal_comments', 'p');
+  channels[1].status('CHANNEL_ERROR');
+  await new Promise((r) => setTimeout(r, 1300));
+  assert.equal(changes.length, 4);
+  assert.equal(channels.length, 3);
+  epoch = null;
+  channels[2].emit('journal_rotated');
+  await tick();
+  assert(!api.isActive());
+  assert.equal(value(), undefined);
+  assert(client.getQueryState(families).isInvalidated);
+  assert.equal(removed.length, 3);
+});

@@ -1,3 +1,7 @@
+import NetInfo from '@react-native-community/netinfo';
+import { AppState } from 'react-native';
+import { requireSupabase } from '@/lib/supabase/client';
+import { watchJournal } from './journal-realtime';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import {
@@ -112,6 +116,43 @@ export function useJournalLikes(
     session.role === role
       ? session
       : undefined;
+  const visible = useRef(new Set<string>());
+  useEffect(() => {
+    visible.current = new Set(ids.split(',').filter(Boolean));
+  }, [ids]);
+  useEffect(() => {
+    if (!current || !focused) return;
+    let active = AppState.currentState === 'active';
+    let online = true;
+    let stop: (() => void) | undefined;
+    const sync = () => {
+      if (active && online && current.isActive()) {
+        stop ??= watchJournal(
+          requireSupabase(),
+          current,
+          () => visible.current,
+        );
+      } else {
+        stop?.();
+        stop = undefined;
+      }
+    };
+    const listener = AppState.addEventListener('change', (state) => {
+      active = state === 'active';
+      sync();
+    });
+    const unsubscribe = NetInfo.addEventListener((state) => {
+      online =
+        state.isConnected !== false && state.isInternetReachable !== false;
+      sync();
+    });
+    sync();
+    return () => {
+      listener.remove();
+      unsubscribe();
+      stop?.();
+    };
+  }, [current, focused]);
   const previous = useRef<{
     session: LikeSession;
     ids: string;

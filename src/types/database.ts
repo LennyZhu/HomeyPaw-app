@@ -929,6 +929,14 @@ export type Database = {
         Args: { target_family_id: string };
         Returns: number;
       };
+      get_journal_channel_version: {
+        Args: {
+          target_family_id: string;
+          expected_membership_id: string;
+          expected_role: string;
+        };
+        Returns: number;
+      };
       get_family_chat_channel_version: {
         Args: { target_family_id: string };
         Returns: number;
