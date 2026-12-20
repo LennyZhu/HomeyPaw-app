@@ -8,6 +8,8 @@ import { lightColors } from '@/theme';
 import { homeColors } from '@/theme/home-and-tabs';
 import { classifyInteractionError, type Summary } from './interaction-rpc';
 import type { Journal, LikeSession } from './use-journal-likes';
+import { PostReadersModal } from '../components/post-readers-modal';
+import { usePostReaders } from '../post-read-queries';
 import { PostCommentsSheet } from './post-comments-sheet';
 import { PostLikersSheet } from './post-likers-sheet';
 
@@ -15,10 +17,14 @@ export function PostLikeAction({
   session,
   post,
   feed,
+  readerCount,
+  inline,
 }: {
   session: LikeSession;
   post: Journal;
   feed?: boolean;
+  readerCount?: number | undefined;
+  inline?: boolean;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -28,7 +34,9 @@ export function PostLikeAction({
   const summary = useSyncExternalStore(client.getQueryCache().subscribe, () =>
     client.getQueryData<Summary & { pending: boolean }>(queryKey),
   );
-  const [open, setOpen] = useState<'likes' | 'comments' | null>(null);
+  const [open, setOpen] = useState<'likes' | 'comments' | 'readers' | null>(
+    null,
+  );
   const [failure, setFailure] = useState<'network' | 'failed'>();
   if (!summary || !session.isActive()) return null;
   const { like_count: count, liked_by_me: liked, pending } = summary;
@@ -114,30 +122,60 @@ export function PostLikeAction({
           </AppText>
         </View>
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('posts.comments.count', { count: comments })}
-        accessibilityHint={t('posts.comments.openHint')}
-        style={({ pressed }) => [
-          styles.button,
-          styles.comments,
-          pressed && styles.pressed,
-        ]}
-        onPress={(event) => {
-          event.stopPropagation();
-          setOpen('comments');
-        }}
-      >
-        <Ionicons
-          accessible={false}
-          name="chatbubble-outline"
-          size={21}
-          color={homeColors.controlText}
-        />
-        <AppText variant="subheadline" style={styles.label}>
-          {comments}
-        </AppText>
-      </Pressable>
+      {!inline ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('posts.comments.count', { count: comments })}
+          accessibilityHint={t('posts.comments.openHint')}
+          style={({ pressed }) => [
+            styles.button,
+            styles.comments,
+            pressed && styles.pressed,
+          ]}
+          onPress={(event) => {
+            event.stopPropagation();
+            setOpen('comments');
+          }}
+        >
+          <Ionicons
+            accessible={false}
+            name="chatbubble-outline"
+            size={21}
+            color={homeColors.controlText}
+          />
+          <AppText variant="subheadline" style={styles.label}>
+            {comments}
+          </AppText>
+        </Pressable>
+      ) : null}
+      {feed && readerCount !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('posts.readers.count', { count: readerCount })}
+          accessibilityHint={t('posts.readers.openHint')}
+          style={[styles.button, styles.readers]}
+          onPress={(event) => {
+            event.stopPropagation();
+            setOpen('readers');
+          }}
+        >
+          <Ionicons
+            accessible={false}
+            name="eye-outline"
+            size={20}
+            color={homeColors.secondaryText}
+          />
+          <AppText
+            variant="subheadline"
+            style={{ color: homeColors.secondaryText }}
+          >
+            {readerCount}
+          </AppText>
+        </Pressable>
+      ) : null}
+      {open === 'readers' ? (
+        <FeedReaders post={post} onClose={() => setOpen(null)} />
+      ) : null}
       {open === 'comments' ? (
         <PostCommentsSheet
           session={session}
@@ -167,8 +205,27 @@ export function PostLikeAction({
   );
 }
 
+function FeedReaders({
+  post,
+  onClose,
+}: {
+  post: Journal;
+  onClose: () => void;
+}) {
+  const readers = usePostReaders(post, true);
+  return (
+    <PostReadersModal
+      readers={readers.isError ? [] : (readers.data ?? [])}
+      loading={readers.isFetching}
+      error={readers.isError}
+      onRetry={() => void readers.refetch()}
+      onClose={onClose}
+    />
+  );
+}
 const styles = StyleSheet.create({
-  feed: { marginBottom: -6, marginLeft: -10 },
+  readers: { marginLeft: 'auto', gap: 6, justifyContent: 'flex-end' },
+  feed: { flex: 1, marginBottom: -6, marginLeft: -10 },
   group: {
     alignItems: 'center',
     flexDirection: 'row',

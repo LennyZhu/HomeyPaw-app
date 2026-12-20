@@ -36,6 +36,7 @@ import { PostActionsModal } from './components/post-actions-modal';
 import { PostPhotoViewer } from './components/post-photo-viewer';
 import { PostVideoThumbnail } from './components/post-video-thumbnail';
 import { PostReadersModal } from './components/post-readers-modal';
+import { usePostComments } from './interactions/post-comments-sheet';
 import { PostLikeAction } from './interactions/post-like-action';
 import { useJournalLikes } from './interactions/use-journal-likes';
 import {
@@ -145,6 +146,16 @@ export default function PostDetailScreen() {
     membersQuery.data?.find((member) => member.userId === user?.id)?.role,
     contentReady ? post : null,
   );
+  const scroll = useRef<ScrollView>(null);
+  const threadY = useRef(0);
+  const {
+    thread,
+    composer,
+    error: commentError,
+  } = usePostComments(likes, post, {
+    onSent: () =>
+      scroll.current?.scrollTo({ y: threadY.current, animated: true }),
+  });
   const markPostRead = useMarkPostRead();
   const openPhoto = (index: number) => {
     setViewerIndex(index);
@@ -322,6 +333,9 @@ export default function PostDetailScreen() {
         </AppText>
       </DetailHeader>
       <ScrollView
+        ref={scroll}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -403,13 +417,23 @@ export default function PostDetailScreen() {
 
           {deleteError ? <AppText tone="error">{deleteError}</AppText> : null}
         </View>
+        <View
+          onLayout={(event) => {
+            threadY.current = event.nativeEvent.layout.y;
+          }}
+        >
+          {thread}
+        </View>
       </ScrollView>
+      {commentError}
       {likes || (readersQuery.isSuccess && readersQuery.data.length > 0) ? (
         <DetailInteractions
+          composer={composer}
           likes={
             likes ? (
               <PostLikeAction
                 key={[...likes.marker, post.id].join(':')}
+                inline
                 session={likes}
                 post={post}
               />
@@ -469,10 +493,12 @@ export default function PostDetailScreen() {
 }
 
 function DetailInteractions({
+  composer,
   likes,
   count,
   onShowReaders,
 }: {
+  composer: ReactNode;
   likes: ReactNode;
   count: number | null;
   onShowReaders: () => void;
@@ -481,6 +507,7 @@ function DetailInteractions({
   const label = count ? t('posts.readers.count', { count }) : undefined;
   return (
     <View style={styles.interactions}>
+      {composer}
       {likes}
       {label ? (
         <Pressable
@@ -498,7 +525,7 @@ function DetailInteractions({
             color={homeColors.secondaryText}
           />
           <AppText variant="footnote" style={styles.readerCount}>
-            {label}
+            {count}
           </AppText>
         </Pressable>
       ) : null}
@@ -515,7 +542,7 @@ const styles = StyleSheet.create({
   },
   authorDate: { minWidth: 0, flexShrink: 1, color: homeColors.secondaryText },
   interactions: {
-    columnGap: 12,
+    columnGap: 6,
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
@@ -527,7 +554,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   readersAction: {
-    minWidth: 0,
+    minWidth: 44,
     flexShrink: 1,
     minHeight: 44,
     flexDirection: 'row',

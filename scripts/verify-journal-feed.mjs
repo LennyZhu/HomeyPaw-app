@@ -78,42 +78,45 @@ for (const method of [
     return builder;
   };
 }
-const { usePosts, postKeys } = load('src/features/posts/post-queries.ts', {
-  '@tanstack/react-query': { useInfiniteQuery: (options) => options },
-  '@/features/auth/auth-context': {
-    useAuth: () => ({ user: userId ? { id: userId } : null }),
-  },
-  '@/features/family/backend-capability': {
-    useBackendCapability: () => ({ data: capability }),
-  },
-  '@/features/family/family-queries': {},
-  '@/features/media/storage-signed-url': {},
-  '@/features/journal/journal-browsing': browsing,
-  '@/features/journal/journal-feed': feed,
-  '@/features/pets/pet-dates': {},
-  '@/lib/supabase/client': {
-    requireSupabase: () => ({
-      from: (table) => {
-        assert.equal(table, 'posts');
-        return builder;
-      },
-    }),
-  },
-  './post-media': {},
-  './interactions/interaction-state': load(
-    'src/features/posts/interactions/interaction-state.ts',
-    {
-      './interaction-rpc': load(
-        'src/features/posts/interactions/interaction-rpc.ts',
-      ),
+const { usePosts: queryForPosts, postKeys } = load(
+  'src/features/posts/post-queries.ts',
+  {
+    '@tanstack/react-query': { useInfiniteQuery: (options) => options },
+    '@/features/auth/auth-context': {
+      useAuth: () => ({ user: userId ? { id: userId } : null }),
     },
-  ),
-  './post-publishing': {},
-  './post-query-contract': select,
-  './video/post-video-storage': {},
-});
+    '@/features/family/backend-capability': {
+      useBackendCapability: () => ({ data: capability }),
+    },
+    '@/features/family/family-queries': {},
+    '@/features/media/storage-signed-url': {},
+    '@/features/journal/journal-browsing': browsing,
+    '@/features/journal/journal-feed': feed,
+    '@/features/pets/pet-dates': {},
+    '@/lib/supabase/client': {
+      requireSupabase: () => ({
+        from: (table) => {
+          assert.equal(table, 'posts');
+          return builder;
+        },
+      }),
+    },
+    './post-media': {},
+    './interactions/interaction-state': load(
+      'src/features/posts/interactions/interaction-state.ts',
+      {
+        './interaction-rpc': load(
+          'src/features/posts/interactions/interaction-rpc.ts',
+        ),
+      },
+    ),
+    './post-publishing': {},
+    './post-query-contract': select,
+    './video/post-video-storage': {},
+  },
+);
 
-const query = usePosts('pet-a', dateRange, filters);
+const query = queryForPosts('pet-a', dateRange, filters);
 assert.equal(query.enabled, true);
 assert.deepEqual(normalize(query.queryKey), [
   'posts',
@@ -134,12 +137,12 @@ assert.deepEqual(normalize(postKeys.list('user-1', 'pet-a')), [
 ]);
 assert.notDeepEqual(
   normalize(query.queryKey),
-  normalize(usePosts('pet-b', dateRange, filters).queryKey),
+  normalize(queryForPosts('pet-b', dateRange, filters).queryKey),
 );
 assert.notDeepEqual(
   normalize(query.queryKey),
   normalize(
-    usePosts('pet-a', dateRange, { ...filters, tag: 'travel' }).queryKey,
+    queryForPosts('pet-a', dateRange, { ...filters, tag: 'travel' }).queryKey,
   ),
 );
 const page = await query.queryFn({ pageParam: query.initialPageParam });
@@ -172,7 +175,10 @@ assert(
   ),
 );
 calls = [];
-await usePosts('pet-a', undefined, { media: 'videos', search: '' }).queryFn({
+await queryForPosts('pet-a', undefined, {
+  media: 'videos',
+  search: '',
+}).queryFn({
   pageParam: null,
 });
 assert.deepEqual(calls[0], [
@@ -181,15 +187,15 @@ assert.deepEqual(calls[0], [
 ]);
 calls = [];
 capability = 'LEGACY_PET';
-const legacy = await usePosts('pet-a', undefined, {
+const legacy = await queryForPosts('pet-a', undefined, {
   media: 'videos',
   search: '',
 }).queryFn({ pageParam: null });
 assert.deepEqual(normalize(legacy), { nextCursor: null, posts: [] });
 assert.deepEqual(calls, []);
-assert.equal(usePosts(null).enabled, false);
+assert.equal(queryForPosts(null).enabled, false);
 userId = null;
-assert.equal(usePosts('pet-a').enabled, false);
+assert.equal(queryForPosts('pet-a').enabled, false);
 
 const journal = read('src/features/journal/journal-screen.tsx');
 const nine = {
@@ -522,6 +528,11 @@ const journalScreen = load('src/features/journal/journal-screen.tsx', {
   '@/features/posts/components/post-photo-viewer': {},
   '@/features/posts/components/post-video-thumbnail': {},
   '@/features/posts/post-read-queries': {
+    useFeedReaderCounts: (session) => ({
+      counts: new Map(
+        session ? emptyQueries.data.pages[0].posts.map((p) => [p.id, 3]) : [],
+      ),
+    }),
     useMarkPostRead: () => () => assert.fail('Passive read'),
   },
   '@/features/posts/post-read-state': {
@@ -578,6 +589,8 @@ for (const [index, mode] of feed.journalMediaTypes.entries()) {
     entry.props.interactions?.type,
     mode === 'all' ? 'PostLikeAction' : undefined,
   );
+  if (mode === 'all')
+    assert.equal(entry.props.interactions.props.readerCount, 3);
   if (mode === 'all') assert.equal(likeSource[0].id, feedItem.id);
   else assert.equal(likeSource, null);
   emptyQueries.data.pages[0].posts = [];

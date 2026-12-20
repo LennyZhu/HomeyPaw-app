@@ -729,6 +729,7 @@ export type Database = {
         Args: {
           device_app_version: string;
           device_chat_push_v1?: boolean;
+          device_interaction_push_v1?: boolean;
           device_expo_push_token: string;
           device_installation_id: string;
           device_platform: string;
@@ -914,6 +915,10 @@ export type Database = {
       mark_post_read: {
         Args: { target_post_id: string };
         Returns: string;
+      };
+      get_post_reader_counts: {
+        Args: { target_post_ids: string[] };
+        Returns: { post_id: string; reader_count: number }[];
       };
       get_post_readers: {
         Args: { target_post_id: string };

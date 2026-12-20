@@ -1,3 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  inboxKey,
+  readNotifications,
+} from '@/features/notifications/notification-queries';
 import * as Notifications from 'expo-notifications';
 import { type Href, router, useRootNavigationState } from 'expo-router';
 import { useEffect, useRef } from 'react';
@@ -25,6 +30,7 @@ function getSafeReminderUrl(
 }
 
 export function CareTaskNotificationCoordinator() {
+  const client = useQueryClient();
   const navigationReady = Boolean(useRootNavigationState()?.key);
   const {
     session,
@@ -133,13 +139,22 @@ export function CareTaskNotificationCoordinator() {
         return;
       const data = response.notification.request.content.data ?? {};
       const familyTarget = getFamilyPushNavigationTarget(data);
-      // Typed Chat identity wins over any unrelated legacy url/Pet fields.
+      // Typed Chat and journal identity wins over any unrelated legacy url/Pet fields.
       const url =
-        data.type === 'chat_message' ? null : getSafeReminderUrl(response);
+        data.type === 'chat_message' || data.type === 'journal_interaction'
+          ? null
+          : getSafeReminderUrl(response);
       if (!url && !familyTarget) return;
       if (familyTarget?.type === 'chat_message' && familyContextPending) return;
       processingResponseId = responseId;
-      if (url) {
+      if (familyTarget?.type === 'journal_interaction') {
+        const postId = await readNotifications({
+          id: familyTarget.notificationId,
+        }).catch(() => null);
+        if (!active) return;
+        void client.invalidateQueries({ queryKey: inboxKey(session.user.id) });
+        router.push((postId ? `/posts/${postId}` : '/notifications') as Href);
+      } else if (url) {
         const petId = data?.petId;
         if (typeof petId === 'string' && /^[0-9a-f-]{36}$/u.test(petId)) {
           useCurrentPetStore.getState().setCurrentPetId(petId, session.user.id);
@@ -188,6 +203,7 @@ export function CareTaskNotificationCoordinator() {
       subscription.remove();
     };
   }, [
+    client,
     currentFamilyId,
     familyContextError,
     familyContextPending,

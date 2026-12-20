@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -31,7 +31,7 @@ import {
   journalAvatarColors,
 } from '@/theme/home-and-tabs';
 import { normalizeComment } from './interaction-state';
-import type { Cursor } from './interaction-rpc';
+import type { Cursor, Summary } from './interaction-rpc';
 import type { Journal, LikeSession } from './use-journal-likes';
 
 type Row = Awaited<ReturnType<LikeSession['comments']>>[number];
@@ -45,160 +45,11 @@ export function PostCommentsSheet({
   post: Journal;
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const { isWide, height, fontScale } = useContentLayout('modal');
+  const { t } = useTranslation();
+  const { isWide, height } = useContentLayout('modal');
   const insets = useSafeAreaInsets();
-  const client = useQueryClient();
-  const list = useRef<FlatList<Row>>(null);
-  const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState<string>();
-  const writing = useRef(false);
-  const request = useRef<Request | null>(null);
-  const [failure, setFailure] = useState<'sendError' | 'deleteError'>();
-  const body = normalizeComment(draft);
-  const length = Array.from(body).length;
-  const canWrite = session.role === 'owner' || session.role === 'member';
-  const disabled = !!busy || !length || length > 500;
-  const query = useInfiniteQuery({
-    queryKey: session.commentsKey(post.id),
-    initialPageParam: null as Cursor | null,
-    queryFn: ({ pageParam, signal }) =>
-      session.commentPage(post, pageParam, signal),
-    getNextPageParam: (page) => page.next,
-    retry: false,
-    gcTime: 0,
-    networkMode: 'always',
-    refetchOnWindowFocus: false,
-  });
-  useEffect(
-    () =>
-      client.getQueryCache().subscribe((event) => {
-        if (event.type !== 'removed') return;
-        const key = event.query.queryKey;
-        const scope = session.commentsKey(post.id);
-        if (key.length === scope.length && scope.every((v, i) => v === key[i]))
-          onClose();
-      }),
-    [client, session, post.id, onClose],
-  );
-  useEffect(() => {
-    void session
-      .refreshCounts({ id: post.id, pet_id: post.pet_id })
-      .catch(() => undefined);
-  }, [session, post.id, post.pet_id]);
-  const rows = [
-    ...new Map(
-      query.data?.pages.flatMap((page) =>
-        page.rows.map((row) => [row.id, row] as const),
-      ),
-    ).values(),
-  ];
-  const date = new Intl.DateTimeFormat(i18n.language, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  async function submit(deleteId?: string) {
-    if (
-      writing.current ||
-      !session.isActive() ||
-      (!deleteId && (!canWrite || disabled))
-    )
-      return;
-    writing.current = true;
-    setBusy(deleteId ?? 'send');
-    setFailure(undefined);
-    try {
-      if (deleteId) {
-        await session.comment(post, { deleteId })();
-      } else {
-        // Keep the original client UUID when retrying an uncertain response.
-        if (request.current?.body !== body)
-          request.current = { body, send: session.comment(post, { body }) };
-        await request.current.send();
-        request.current = null;
-        setDraft('');
-        list.current?.scrollToOffset({ offset: 0, animated: false });
-      }
-    } catch {
-      setFailure(deleteId ? 'deleteError' : 'sendError');
-    } finally {
-      writing.current = false;
-      setBusy(undefined);
-    }
-  }
-  function confirm(id: string) {
-    Alert.alert(
-      t('posts.comments.deleteTitle'),
-      t('posts.comments.deleteMessage'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('posts.comments.remove'),
-          style: 'destructive',
-          onPress: () => void submit(id),
-        },
-      ],
-    );
-  }
-  function renderRow({ item }: { item: Row }) {
-    const name =
-      item.author_state === 'deleted'
-        ? t('common.deletedUser')
-        : item.author_state === 'former'
-          ? t('family.members.formerMember')
-          : item.display_name?.trim() || t('family.roles.member');
-    const canDelete =
-      session.role === 'owner' ||
-      (item.author_state === 'current' && item.author_id === session.userId);
-    return (
-      <View style={styles.row}>
-        <Avatar
-          name={name}
-          size={34}
-          fallbackColors={journalAvatarColors}
-          accessibilityLabel={t('family.members.avatar', { name })}
-          source={createStorageImageSource(
-            profileAvatarBucket,
-            item.avatar_path ?? '',
-            item.avatarUrl,
-          )}
-        />
-        <View style={styles.flex}>
-          <View style={styles.meta}>
-            <AppText variant="headline" style={styles.name}>
-              {name}
-            </AppText>
-            <AppText variant="footnote" style={styles.secondary}>
-              {date.format(new Date(item.created_at))}
-            </AppText>
-          </View>
-          <AppText style={styles.body}>{item.body}</AppText>
-        </View>
-        {canDelete ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('posts.comments.deleteLabel', { name })}
-            disabled={!!busy}
-            onPress={() => confirm(item.id)}
-            style={styles.action}
-          >
-            {busy === item.id ? (
-              <ActivityIndicator color={colors.secondaryText} />
-            ) : (
-              <Ionicons
-                name="trash-outline"
-                size={17}
-                color={colors.secondaryText}
-              />
-            )}
-          </Pressable>
-        ) : null}
-      </View>
-    );
-  }
+  const { list, rows, query, renderRow, footer, error, composer } =
+    usePostComments(session, post, { onClose });
   return (
     <Modal
       visible
@@ -268,111 +119,359 @@ export function PostCommentsSheet({
                 </AppText>
               ) : null
             }
-            ListFooterComponent={
-              query.isFetching && !query.isRefetching ? (
-                <ActivityIndicator
-                  style={styles.center}
-                  color={colors.secondaryText}
-                  accessibilityLabel={t('posts.comments.loading')}
-                />
-              ) : query.isError ? (
-                <View style={styles.center}>
-                  <AppText style={styles.secondary}>
-                    {t('posts.comments.error')}
-                  </AppText>
-                  <Pressable
-                    accessibilityRole="button"
-                    style={styles.action}
-                    onPress={() =>
-                      void (query.isFetchNextPageError
-                        ? query.fetchNextPage()
-                        : query.refetch())
-                    }
-                  >
-                    <AppText variant="headline" style={styles.name}>
-                      {t('common.retry')}
-                    </AppText>
-                  </Pressable>
-                </View>
-              ) : query.hasNextPage ? (
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.action}
-                  onPress={() =>
-                    void query.fetchNextPage({ cancelRefetch: false })
-                  }
-                >
-                  <AppText variant="subheadline" style={styles.secondary}>
-                    {t('posts.comments.more')}
-                  </AppText>
-                </Pressable>
-              ) : null
-            }
+            ListFooterComponent={footer}
           />
-          {failure || length > 500 ? (
-            <AppText
-              accessibilityLiveRegion="polite"
-              variant="footnote"
-              style={styles.error}
-            >
-              {length > 500
-                ? t('posts.comments.limit')
-                : failure === 'deleteError'
-                  ? t('posts.comments.deleteError')
-                  : t('posts.comments.sendError')}
-            </AppText>
-          ) : null}
-          {canWrite ? (
-            <View style={styles.composer}>
-              <TextInput
-                accessibilityLabel={t('posts.comments.placeholder')}
-                placeholder={t('posts.comments.placeholder')}
-                placeholderTextColor={colors.secondaryText}
-                multiline
-                editable={!busy}
-                value={draft}
-                onChangeText={(text) => {
-                  setDraft(text);
-                  setFailure(undefined);
-                }}
-                style={[
-                  styles.input,
-                  {
-                    maxHeight: Math.max(
-                      96,
-                      Math.min(height * 0.2, 124 * fontScale),
-                    ),
-                  },
-                ]}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('posts.comments.send')}
-                accessibilityState={{ disabled, busy: busy === 'send' }}
-                disabled={disabled}
-                onPress={() => void submit()}
-                style={styles.action}
-              >
-                <View style={[styles.send, disabled && styles.disabled]}>
-                  {busy === 'send' ? (
-                    <ActivityIndicator color={colors.secondaryText} />
-                  ) : (
-                    <Ionicons
-                      name="arrow-up"
-                      size={22}
-                      color={disabled ? colors.secondaryText : colors.surface}
-                    />
-                  )}
-                </View>
-              </Pressable>
-            </View>
-          ) : null}
+          {error}
+          {composer}
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
+
+export function usePostComments(
+  session: LikeSession | undefined,
+  post: Journal | null | undefined,
+  { onClose, onSent }: { onClose?: () => void; onSent?: () => void },
+) {
+  const inline = !onClose;
+  const { t, i18n } = useTranslation();
+  const { height, fontScale } = useContentLayout('modal');
+
+  const client = useQueryClient();
+  const list = useRef<FlatList<Row>>(null);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState<string>();
+  const writing = useRef(false);
+  const request = useRef<Request | null>(null);
+  const [failure, setFailure] = useState<'sendError' | 'deleteError'>();
+  const body = normalizeComment(draft);
+  const length = Array.from(body).length;
+  const canWrite = session?.role === 'owner' || session?.role === 'member';
+  const count = useSyncExternalStore(client.getQueryCache().subscribe, () =>
+    session && post
+      ? client.getQueryData<Summary>(session.summaryKey(post.id))?.comment_count
+      : undefined,
+  );
+  const scopeKey =
+    session && post ? session.commentsKey(post.id) : ['inactive-comments'];
+  const scopeId = JSON.stringify(scopeKey);
+  const [draftScope, setDraftScope] = useState(scopeId);
+  if (draftScope !== scopeId) {
+    setDraftScope(scopeId);
+    setDraft('');
+    setFailure(undefined);
+  }
+  useEffect(() => {
+    request.current = null;
+  }, [scopeId]);
+  const disabled = !!busy || !length || length > 500;
+  const query = useInfiniteQuery({
+    queryKey: scopeKey,
+    enabled: !!session && !!post && (!inline || count !== undefined),
+    initialPageParam: null as Cursor | null,
+    queryFn: ({ pageParam, signal }) =>
+      session!.commentPage(post!, pageParam, signal),
+    getNextPageParam: (page) => page.next,
+    retry: false,
+    gcTime: 0,
+    networkMode: 'always',
+    refetchOnWindowFocus: false,
+  });
+  useEffect(
+    () =>
+      client.getQueryCache().subscribe((event) => {
+        if (!onClose || !session || !post || event.type !== 'removed') return;
+        const key = event.query.queryKey;
+        const scope = session.commentsKey(post.id);
+        if (key.length === scope.length && scope.every((v, i) => v === key[i]))
+          onClose();
+      }),
+    [client, session, post, onClose],
+  );
+  const postId = post?.id;
+  const petId = post?.pet_id;
+  useEffect(() => {
+    if (inline || !session || !postId || !petId) return;
+    void session
+      .refreshCounts({ id: postId, pet_id: petId })
+      .catch(() => undefined);
+  }, [inline, session, postId, petId]);
+  const rows = [
+    ...new Map(
+      query.data?.pages.flatMap((page) =>
+        page.rows.map((row) => [row.id, row] as const),
+      ),
+    ).values(),
+  ];
+  const now = new Date();
+  const formatters = new Map<string, Intl.DateTimeFormat>();
+  function timestamp(value: string) {
+    const at = new Date(value);
+    const today = inline && now.toDateString() === at.toDateString();
+    const key = today
+      ? 'today'
+      : inline && at.getFullYear() === now.getFullYear()
+        ? 'recent'
+        : 'full';
+    const cached = formatters.get(key);
+    if (cached) return cached.format(at);
+    const formatter = new Intl.DateTimeFormat(i18n.language, {
+      year:
+        !inline || at.getFullYear() !== now.getFullYear()
+          ? 'numeric'
+          : undefined,
+      month: today ? undefined : 'short',
+      day: today ? undefined : 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    formatters.set(key, formatter);
+    return formatter.format(at);
+  }
+  async function submit(deleteId?: string) {
+    if (
+      !session ||
+      !post ||
+      writing.current ||
+      !session.isActive() ||
+      (!deleteId && (!canWrite || disabled))
+    )
+      return;
+    writing.current = true;
+    setBusy(deleteId ?? 'send');
+    setFailure(undefined);
+    try {
+      if (deleteId) {
+        await session.comment(post, { deleteId })();
+      } else {
+        // Keep the original client UUID when retrying an uncertain response.
+        if (request.current?.body !== body)
+          request.current = { body, send: session.comment(post, { body }) };
+        const pending = request.current;
+        await pending.send();
+        if (request.current !== pending) return;
+        request.current = null;
+        setDraft('');
+        onSent?.();
+        list.current?.scrollToOffset({ offset: 0, animated: false });
+      }
+    } catch {
+      if (session.isActive())
+        setFailure(deleteId ? 'deleteError' : 'sendError');
+    } finally {
+      writing.current = false;
+      setBusy(undefined);
+    }
+  }
+  function confirm(id: string) {
+    Alert.alert(
+      t('posts.comments.deleteTitle'),
+      t('posts.comments.deleteMessage'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('posts.comments.remove'),
+          style: 'destructive',
+          onPress: () => void submit(id),
+        },
+      ],
+    );
+  }
+  function renderRow({ item }: { item: Row }) {
+    const name =
+      item.author_state === 'deleted'
+        ? t('common.deletedUser')
+        : item.author_state === 'former'
+          ? t('family.members.formerMember')
+          : item.display_name?.trim() || t('family.roles.member');
+    const canDelete =
+      session?.role === 'owner' ||
+      (item.author_state === 'current' && item.author_id === session?.userId);
+    return (
+      <View key={item.id} style={styles.row}>
+        <Avatar
+          name={name}
+          size={34}
+          fallbackColors={journalAvatarColors}
+          accessibilityLabel={t('family.members.avatar', { name })}
+          source={createStorageImageSource(
+            profileAvatarBucket,
+            item.avatar_path ?? '',
+            item.avatarUrl,
+          )}
+        />
+        <View style={styles.flex}>
+          <View style={styles.meta}>
+            <AppText variant="headline" style={styles.name}>
+              {name}
+            </AppText>
+            <AppText variant="footnote" style={styles.secondary}>
+              {timestamp(item.created_at)}
+            </AppText>
+          </View>
+          <AppText style={styles.body}>{item.body}</AppText>
+        </View>
+        {canDelete ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('posts.comments.deleteLabel', { name })}
+            disabled={!!busy}
+            onPress={() => confirm(item.id)}
+            style={styles.action}
+          >
+            {busy === item.id ? (
+              <ActivityIndicator color={colors.secondaryText} />
+            ) : (
+              <Ionicons
+                name={inline ? 'ellipsis-horizontal' : 'trash-outline'}
+                size={17}
+                color={colors.secondaryText}
+              />
+            )}
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
+
+  const footer =
+    query.isFetching && !query.isRefetching ? (
+      <ActivityIndicator
+        style={styles.center}
+        color={colors.secondaryText}
+        accessibilityLabel={t('posts.comments.loading')}
+      />
+    ) : query.isError ? (
+      <View style={styles.center}>
+        <AppText style={styles.secondary}>{t('posts.comments.error')}</AppText>
+        <Pressable
+          accessibilityRole="button"
+          style={styles.action}
+          onPress={() =>
+            void (query.isFetchNextPageError
+              ? query.fetchNextPage()
+              : query.refetch())
+          }
+        >
+          <AppText variant="headline" style={styles.name}>
+            {t('common.retry')}
+          </AppText>
+        </Pressable>
+      </View>
+    ) : query.hasNextPage ? (
+      <Pressable
+        accessibilityRole="button"
+        style={styles.action}
+        onPress={() => void query.fetchNextPage({ cancelRefetch: false })}
+      >
+        <AppText variant="subheadline" style={styles.secondary}>
+          {t('posts.comments.more')}
+        </AppText>
+      </Pressable>
+    ) : null;
+  const error =
+    failure || length > 500 ? (
+      <AppText
+        accessibilityLiveRegion="polite"
+        variant="footnote"
+        style={styles.error}
+      >
+        {length > 500
+          ? t('posts.comments.limit')
+          : failure === 'deleteError'
+            ? t('posts.comments.deleteError')
+            : t('posts.comments.sendError')}
+      </AppText>
+    ) : null;
+  const composer = canWrite ? (
+    <View style={inline ? styles.inlineComposer : styles.composer}>
+      <TextInput
+        accessibilityLabel={t('posts.comments.placeholder')}
+        placeholder={t('posts.comments.placeholder')}
+        placeholderTextColor={colors.secondaryText}
+        multiline
+        editable={!busy}
+        value={draft}
+        onChangeText={(text) => {
+          setDraft(text);
+          setFailure(undefined);
+        }}
+        style={[
+          styles.input,
+          {
+            maxHeight: Math.max(96, Math.min(height * 0.2, 124 * fontScale)),
+          },
+        ]}
+      />
+      {!inline || draft.length > 0 || busy === 'send' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('posts.comments.send')}
+          accessibilityState={{ disabled, busy: busy === 'send' }}
+          disabled={disabled}
+          onPress={() => void submit()}
+          style={styles.action}
+        >
+          <View style={[styles.send, disabled && styles.disabled]}>
+            {busy === 'send' ? (
+              <ActivityIndicator color={colors.secondaryText} />
+            ) : (
+              <Ionicons
+                name="arrow-up"
+                size={22}
+                color={disabled ? colors.secondaryText : colors.surface}
+              />
+            )}
+          </View>
+        </Pressable>
+      ) : null}
+    </View>
+  ) : null;
+  const visible = inline && count !== undefined && session?.isActive();
+  const thread = visible ? (
+    <View style={styles.thread}>
+      <AppText
+        accessibilityRole="header"
+        variant="headline"
+        style={styles.threadTitle}
+      >
+        {t('posts.comments.count', { count })}
+      </AppText>
+      {rows.map((item) => renderRow({ item }))}
+      {footer}
+    </View>
+  ) : null;
+  return {
+    list,
+    rows,
+    query,
+    renderRow,
+    footer,
+    thread,
+    error: !inline || visible ? error : null,
+    composer: !inline || visible ? composer : null,
+  };
+}
 const styles = StyleSheet.create({
+  thread: {
+    marginTop: 18,
+    paddingTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  threadTitle: {
+    color: colors.text,
+    fontSize: 16,
+    marginHorizontal: 16,
+    marginBottom: 4,
+  },
+  inlineComposer: {
+    flex: 1,
+    minWidth: 128,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+  },
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',

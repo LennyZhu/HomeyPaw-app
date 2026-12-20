@@ -234,6 +234,12 @@ const screen = load(detail, {
   '@/features/pets/pet-dates': { formatDateOnly: (date) => date },
   './components/detail-photo-carousel': { DetailPhotoCarousel },
   './components/post-readers-modal': { PostReadersModal: 'Readers' },
+  './interactions/post-comments-sheet': {
+    usePostComments: (session) =>
+      session
+        ? { thread: jsx('Thread', {}), composer: jsx('Composer', {}) }
+        : {},
+  },
   './interactions/post-like-action': { PostLikeAction: 'PostLikeAction' },
   './interactions/use-journal-likes': {
     useJournalLikes: () => ({ session: likeSession }),
@@ -357,6 +363,9 @@ for (const result of [
   const footer = find(tree, 'DetailInteractions');
   const controls = render(footer.type, footer.props);
   assert.equal(find(controls, 'PostLikeAction').props.post.id, post.id);
+  assert.equal(find(controls, 'PostLikeAction').props.inline, true);
+  assert(find(controls, 'Composer'));
+  assert(find(find(tree, 'ScrollView'), 'Thread'));
   assert(!find(controls, 'Pressable'));
   assert(!find(controls, 'Ionicons'));
 }
@@ -682,6 +691,25 @@ assert(
     (n) => n.props.children === 'posts.likes.network',
   ),
 );
+const feedState = [];
+const feedControls = () =>
+  render(
+    PostLikeAction,
+    { ...likeProps, feed: true, readerCount: 0 },
+    feedState,
+  );
+const eye = likeButtons(feedControls()).find(
+  (b) => b.props.accessibilityLabel === '0 人已查看',
+);
+assert.equal(find(eye, 'Ionicons').props.name, 'eye-outline');
+assert(!find(feedControls(), 'FeedReaders'));
+eye.props.onPress(tap);
+assert(find(feedControls(), 'FeedReaders'));
+assert(
+  !likeButtons(render(PostLikeAction, { ...likeProps, inline: true })).some(
+    (b) => b.props.accessibilityLabel === 'posts.comments.count',
+  ),
+);
 summary = undefined;
 assert.equal(controlsFor(), null);
 
@@ -741,7 +769,7 @@ console.log(
 // Exercise comment sheet events against the same JSX harness with persistent refs.
 let commentQuery = { isPending: true, isFetching: true };
 let confirmation;
-const { PostCommentsSheet } = load(
+const { PostCommentsSheet, usePostComments } = load(
   await read('src/features/posts/interactions/post-comments-sheet.tsx'),
   {
     react: {
@@ -783,6 +811,7 @@ const commentSession = {
   userId: 'me',
   role: 'member',
   isActive: () => true,
+  summaryKey: () => ['summary'],
   commentsKey: () => ['comments'],
   comment: (_, action) => {
     actionsSent.push(action);
@@ -859,12 +888,85 @@ for (const [author_state, name] of [
   assert.equal(find(row, 'Avatar').props.name, name);
   assert(!find(row, 'Pressable'));
 }
+summary = { comment_count: 1 };
+const inlineValues = [];
+const inline = () =>
+  render(() => usePostComments(commentSession, post, {}), {}, inlineValues);
+assert(!inline().composer);
+assert.equal(
+  nodes(inline().thread).filter((n) => n.type === 'Avatar').length,
+  1,
+);
+assert.equal(
+  find(inline().thread, 'Ionicons').props.name,
+  'ellipsis-horizontal',
+);
+assert(!find(inline().thread, 'FlatList'));
+assert(!find(inline().thread, 'Modal'));
+const older = next;
+find(inline().footer, 'Pressable').props.onPress();
+assert.equal(next, older + 1);
 commentSession.role = 'owner';
 assert(find(rowTree({ author_id: 'other' }), 'Pressable'));
+commentQuery = { data: { pages: [] } };
+summary = { comment_count: 0 };
+assert(!find(inline().thread, 'Avatar'));
+find(inline().composer, 'TextInput').props.onChangeText('Inline');
+find(inline().composer, 'Pressable').props.onPress();
+await Promise.resolve();
+assert.deepEqual(actionsSent.at(-1), { body: 'Inline' });
+assert.equal(find(inline().composer, 'TextInput').props.value, '');
 assert.deepEqual(
   Object.keys(en.posts.comments),
   Object.keys(zh.posts.comments),
 );
 console.log(
   'PASS: comment sheet, role actions, history, pagination, errors, duplicate sends, retry and deletion confirmation.',
+);
+
+let batches;
+const { useFeedReaderCounts: feedReaderCounts } = load(
+  await read('src/features/posts/post-read-queries.ts'),
+  {
+    '@tanstack/react-query': {
+      ...queries,
+      useQueries: ({ queries }) => {
+        batches = queries;
+        return [
+          { isSuccess: true, data: [{ post_id: '0', reader_count: 0 }] },
+          { isSuccess: false },
+        ];
+      },
+    },
+    'expo-router': { useFocusEffect: () => {} },
+    '@/lib/supabase/client': {
+      requireSupabase: () => ({
+        rpc: (name, args) => {
+          assert.equal(name, 'get_post_reader_counts');
+          return { abortSignal: () => ({ data: args.target_post_ids }) };
+        },
+      }),
+    },
+  },
+);
+const posts = Array.from({ length: 51 }, (_, i) => ({
+  id: String(i),
+  pet_id: 'pet',
+}));
+const feed = feedReaderCounts(
+  { userId: 'me', marker: ['root', 'me', 'family', 'membership', 'pet'] },
+  [{ posts: [...posts, posts[0], { id: 'other', pet_id: 'another' }] }],
+);
+assert.equal(batches.length, 2);
+assert.deepEqual(
+  await batches[0].queryFn({}),
+  posts.slice(0, 50).map((p) => p.id),
+);
+assert.deepEqual(await batches[1].queryFn({}), ['50']);
+assert.equal(feed.counts.get('0'), 0);
+assert.equal(feed.counts.has('50'), false);
+feedReaderCounts(undefined, [{ posts }]);
+assert.equal(batches.length, 0);
+console.log(
+  'PASS: feed reader batches, scoped deduplication, zero vs failure and inline comments.',
 );

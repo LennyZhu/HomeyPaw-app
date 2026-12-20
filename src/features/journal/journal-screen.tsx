@@ -41,7 +41,10 @@ import {
 } from '@/features/posts/components/post-media-preview';
 import { PostPhotoViewer } from '@/features/posts/components/post-photo-viewer';
 import { PostVideoThumbnail } from '@/features/posts/components/post-video-thumbnail';
-import { useMarkPostRead } from '@/features/posts/post-read-queries';
+import {
+  useFeedReaderCounts,
+  useMarkPostRead,
+} from '@/features/posts/post-read-queries';
 import { PostLikeAction } from '@/features/posts/interactions/post-like-action';
 import { useJournalLikes } from '@/features/posts/interactions/use-journal-likes';
 import { isPostReadAccessError } from '@/features/posts/post-read-state';
@@ -214,13 +217,20 @@ export default function JournalScreen() {
     currentRole,
     media === 'all' ? posts : null,
   );
+  const { counts, refresh: refreshReaders } = useFeedReaderCounts(
+    media === 'all' && !feedUnavailable ? likes : undefined,
+    postsQuery.data?.pages,
+  );
   const refreshJournal = useCallback(
     () =>
       runManualRefresh(setIsManualRefreshing, () =>
         petId
           ? Promise.all([
               postsQuery.refetch().then((result) => {
-                if (result.isSuccess && media === 'all') refreshLikes();
+                if (result.isSuccess && media === 'all') {
+                  refreshLikes();
+                  refreshReaders();
+                }
                 return result;
               }),
               authorsQuery.refetch(),
@@ -234,6 +244,7 @@ export default function JournalScreen() {
       membersQuery,
       media,
       refreshLikes,
+      refreshReaders,
       petId,
       petsState,
       postsQuery,
@@ -269,6 +280,7 @@ export default function JournalScreen() {
             <PostLikeAction
               key={likes.marker.join(':')}
               feed
+              readerCount={counts.get(item.post.id)}
               session={likes}
               post={item.post}
             />

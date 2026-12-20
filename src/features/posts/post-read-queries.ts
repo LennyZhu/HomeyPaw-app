@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Journal, LikeSession } from './interactions/use-journal-likes';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -118,7 +119,7 @@ export function usePostReadReceipt(
 }
 
 export function usePostReaders(
-  post: ReadablePost | null | undefined,
+  post: Journal | null | undefined,
   enabled: boolean,
 ) {
   const { user } = useAuth();
@@ -168,4 +169,63 @@ export function usePostReaders(
     }
   }, [post, query.error, queryClient, user]);
   return query;
+}
+
+// One query per loaded feed page. Appending a page keeps earlier query keys stable.
+export function useFeedReaderCounts(
+  session: LikeSession | undefined,
+  pages: readonly { posts: readonly Journal[] }[] | undefined,
+) {
+  const client = useQueryClient();
+  const userId = session?.userId;
+  const petId = session?.marker[4];
+  const batches: string[][] = [];
+  const seen = new Set<string>();
+  if (session && pages) {
+    for (const page of pages) {
+      const ids = [];
+      for (const post of page.posts) {
+        if (post.pet_id !== petId || seen.has(post.id)) continue;
+        seen.add(post.id);
+        ids.push(post.id);
+      }
+      for (let i = 0; i < ids.length; i += 50)
+        batches.push(ids.slice(i, i + 50));
+    }
+  }
+  const results = useQueries({
+    queries: batches.map((ids) => ({
+      queryKey: [
+        'post-readers',
+        userId,
+        'counts',
+        petId,
+        session?.marker[3],
+        ids,
+      ],
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const { data, error } = await requireSupabase()
+          .rpc('get_post_reader_counts', { target_post_ids: ids })
+          .abortSignal(signal);
+        if (error) throw error;
+        return data;
+      },
+      retry: false,
+      gcTime: 0,
+    })),
+  });
+  const refresh = useCallback(() => {
+    if (session)
+      void client.invalidateQueries(
+        { queryKey: ['post-readers', userId, 'counts', petId] },
+        { cancelRefetch: false },
+      );
+  }, [client, session, userId, petId]);
+  useFocusEffect(refresh);
+  const counts = new Map<string, number>();
+  for (const result of results) {
+    if (result.isSuccess)
+      for (const row of result.data) counts.set(row.post_id, row.reader_count);
+  }
+  return { counts, refresh };
 }

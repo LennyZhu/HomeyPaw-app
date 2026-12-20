@@ -99,7 +99,7 @@
   "familyPush": {
     "permission": {
       "title": "Turn on family notifications",
-      "body": "Get notified when family sends a chat message or adds a journal entry, care record or reminder.",
+      "body": "Get notifications for family chats, new entries, likes and comments on your journal, care records and reminders.",
       "enable": "Turn On Notifications",
       "later": "Not Now"
     }

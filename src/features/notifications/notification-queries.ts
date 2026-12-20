@@ -59,7 +59,7 @@ export function useInbox(userId: string | undefined) {
   });
 }
 
-export async function readNotifications(item?: Notice) {
+export async function readNotifications(item?: Pick<Notice, 'id'>) {
   const client = requireSupabase();
   if (item) {
     const { data, error } = await client.rpc('open_my_notification', {

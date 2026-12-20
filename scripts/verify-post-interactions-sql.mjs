@@ -65,7 +65,7 @@ assert.match(version, /^\d{14}$/);
 const migrations = new URL('../supabase/migrations/', import.meta.url);
 const target = '20261214090000';
 const broadcastVersion = '20261215090000';
-assert.ok(version >= '20260929070417' && version <= '20261216090000');
+assert.ok(version >= '20260929070417' && version <= '20261218090000');
 const schema = docker([
   'pg_dump',
   '-U',
@@ -428,6 +428,38 @@ try {
         'utf8',
       ),
     );
+  if (version < '20261217090000')
+    sql(
+      readFileSync(
+        new URL('20261217090000_journal_interaction_push.sql', migrations),
+        'utf8',
+      ),
+    );
+  if (version < '20261218090000')
+    sql(
+      readFileSync(
+        new URL('20261218090000_post_reader_counts.sql', migrations),
+        'utf8',
+      ),
+    );
+  const counts = `public.get_post_reader_counts(array['${post}','${post}','${second}','${foreignPost}']::uuid[])`;
+  assert.equal(
+    call(owner, `select count(*),sum(reader_count) from ${counts};`),
+    '2|0',
+  );
+  assert.equal(call(outsider, `select post_id from ${counts};`), foreignPost);
+  assert.equal(sql('select count(*) from public.post_read_states;'), '0');
+  assert.equal(
+    sql(`begin; ${asUser(owner)} do $$begin perform public.mark_post_read('${post}'); end$$;
+    select reader_count,(select count(*) from public.get_post_readers('${post}')) from ${counts} where post_id='${post}'; rollback;`),
+    '1|1',
+  );
+  assert.equal(
+    sql(
+      "select has_function_privilege('anon','public.get_post_reader_counts(uuid[])','execute')",
+    ),
+    'f',
+  );
   const countInbox = 'select public.get_my_notification_unread_count();';
   const notices = 'public.get_my_notifications()';
   denied(member, 'select * from private.journal_notifications;');
@@ -520,6 +552,89 @@ try {
   assert.equal(call(member, countInbox), '2');
   assert.equal(call(owner, countInbox), '0');
   assert.equal(call(outsider, countInbox), '0');
+  // All queue claims and fake Expo registrations run exclusively in the scratch DB.
+  const register = (suffix, modern = true) =>
+    `select public.register_push_device('installation-0000-${suffix}','ExpoPushToken[social0000${suffix}]','ios','1.4.1',true${modern ? ',true' : ''});`;
+  const device = call(member, register('author'));
+  const oldDevice = call(member, register('old', false));
+  const senderDevice = call(owner, register('sender'));
+  const strangerDevice = call(outsider, register('other'));
+  const eligible = (deviceId, recipient, kind = 'journal_comment') =>
+    `select private.is_family_notification_recipient(id,'${deviceId}','${recipient}') from private.family_notification_outbox where event_type='${kind}' and journal_post_id='${post}';`;
+  assert.equal(sql(eligible(device, member)), 't');
+  assert.equal(sql(eligible(device, member, 'journal_like')), 't');
+  assert.equal(sql(eligible(oldDevice, member)), 'f');
+  assert.equal(sql(eligible(senderDevice, owner)), 'f');
+  assert.equal(sql(eligible(strangerDevice, outsider)), 'f');
+  assert.equal(
+    sql(
+      `begin; update public.family_members set role='viewer' where user_id='${member}';${eligible(device, member)}rollback;`,
+    ),
+    'f',
+  );
+  assert.equal(
+    sql(
+      `begin; ${asUser(owner)} ${like(post, false)} ${remove(theirs)} reset role; ${eligible(device, member)} ${eligible(device, member, 'journal_like')} rollback;`,
+    )
+      .split('\n')
+      .slice(-2)
+      .join(','),
+    'f,f',
+  );
+  assert.equal(call(member, register('author', false)), device);
+  assert.equal(sql(eligible(device, member)), 'f');
+  assert.equal(call(member, register('author')), device);
+  const worker =
+    "set request.jwt.claim.role='service_role';set role service_role;";
+  const existingPush = sql(String.raw`begin;
+    update private.family_notification_outbox set available_at=now()+interval '1 hour';
+    ${asUser(owner)}
+    select id as message_id from public.send_family_chat_message('${family}',gen_random_uuid(),'Chat fixture') \gset
+    reset role; reset request.headers; reset request.jwt.claim.role; reset request.jwt.claim.sub;
+    insert into private.family_notification_outbox(event_type,activity_kind,actor_user_id,source_id,pet_id)
+      values ('care_log_created','care','${owner}',gen_random_uuid(),'${pet}'),
+             ('reminder_created','reminder','${owner}',gen_random_uuid(),'${pet}');
+    ${worker}
+    do $$ declare event record; target record; total int;
+    begin
+      for i in 1..3 loop
+        select * into strict event from public.claim_family_notification_event();
+        if event.event_type not in ('chat_message','care_log_created','reminder_created') then raise exception 'unexpected event';end if;
+        total:=0;
+        for target in select * from public.claim_family_notification_targets(event.event_id) loop
+          if target.push_device_id not in ('${oldDevice}','${device}') or not public.validate_family_notification_delivery(target.delivery_id) then raise exception 'wrong device'; end if;
+          total:=total+1;
+        end loop;
+        if total<>2 then raise exception 'incorrect recipients';end if;
+      end loop;
+    end $$;
+    reset role;
+    select string_agg(distinct event_type,',' order by event_type) from private.family_notification_outbox where status='processing';
+    rollback;`);
+  assert.equal(existingPush, 'care_log_created,chat_message,reminder_created');
+  console.log(
+    'PASS: existing Chat, Care and Reminder deliveries on both pre-SOCIAL-08 and new devices.',
+  );
+  const claim = sql(String.raw`begin;
+    update private.family_notification_outbox set available_at=now()+interval '1 hour' where event_type<>'journal_comment';
+    ${worker}
+    select event_id as eid from public.claim_family_notification_event() \gset
+    select delivery_id as did from public.claim_family_notification_targets(:'eid') \gset
+    select public.validate_family_notification_delivery(:'did');
+    reset role; ${asUser(member)} select public.mark_all_my_notifications_read();
+    reset role; ${worker}
+    select public.validate_family_notification_delivery(:'did');
+    rollback;`);
+  assert.deepEqual(claim.split('\n').filter(Boolean), ['t', 'f']);
+  assert.equal(
+    sql(
+      `select count(*) from private.family_notification_outbox where event_type in ('journal_like','journal_comment');`,
+    ),
+    '2',
+  );
+  console.log(
+    'PASS: interaction Push recipient, capabilities, legacy downgrade, cancellation, claim and pre-send read check',
+  );
   // Rolled back Plus fixture for three active members, matching post-read tests.
   const [customer, intent, sub, third] = Array.from({ length: 4 }, () =>
     randomUUID(),
@@ -538,6 +653,10 @@ values('${family}','plus',now()-interval '1 day',now()+interval '2 hours',false,
   insert into auth.users(id,raw_user_meta_data) values('${third}','{"display_name":"Third"}');
   insert into public.family_members(family_id,user_id,role) values('${family}','${third}','member');
   insert into public.post_likes(post_id,user_id) values('${post}','${third}');
+  insert into private.push_devices(user_id,installation_id,expo_push_token,platform,app_version,interaction_push_v1)
+  values('${third}','installation-0000-third','ExpoPushToken[social0000third]','ios','1.4.1',true);
+  select count(*) from private.family_notification_outbox e cross join private.push_devices d
+    where d.user_id='${third}' and e.journal_post_id='${post}' and private.is_family_notification_recipient(e.id,d.id,d.user_id);
   ${asUser(member)}
   select actor_count,unread from ${notices} where kind='like';
   select public.open_my_notification('${oldLike}');
@@ -547,6 +666,7 @@ values('${family}','plus',now()-interval '1 day',now()+interval '2 hours',false,
   reset role; reset request.headers; reset request.jwt.claim.role; reset request.jwt.claim.sub;
   insert into public.post_comments(post_id,author_id,client_comment_id,body)
     select '${post}','${third}',gen_random_uuid(),'pagination' from generate_series(1,21);
+  select count(*) from private.family_notification_outbox where journal_post_id='${post}';
   ${asUser(member)}
   with page as (select * from ${notices}), cursor_row as
     (select * from page order by created_at,id limit 1)
@@ -562,11 +682,13 @@ values('${family}','plus',now()-interval '1 day',now()+interval '2 hours',false,
     where actor_state='former' and actor_name is null and avatar_path is null;
   rollback;`);
   assert.deepEqual(grouped.split('\n'), [
+    '0',
     '2|t',
     post,
     '2',
     post,
     '1',
+    '3',
     '23',
     '21',
   ]);
