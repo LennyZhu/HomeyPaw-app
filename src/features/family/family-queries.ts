@@ -237,6 +237,7 @@ export function removeFamilyQueries(
   userId: string,
   familyId?: string,
 ) {
+  queryClient.removeQueries({ queryKey: ['journal-inbox', userId] });
   queryClient.removeQueries({
     queryKey: familyId
       ? ['post-interactions', userId, familyId]
@@ -666,6 +667,9 @@ export function useRemovePetMember(petId: string) {
         null,
       );
       await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['journal-inbox', user?.id],
+        }),
         refreshMemberCapacity(queryClient, user?.id),
         queryClient.invalidateQueries({
           queryKey: result.familyId
@@ -734,6 +738,9 @@ export function useRemoveFamilyMember(familyId: string) {
         queryKey: ['post-interactions', user?.id, familyId],
       });
       await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['journal-inbox', user?.id],
+        }),
         refreshMemberCapacity(queryClient, user?.id),
         queryClient.invalidateQueries({
           queryKey: ['family', user?.id, 'invite'],

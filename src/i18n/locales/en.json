@@ -111,6 +111,19 @@
     "chat": "Chat",
     "profile": "Me"
   },
+  "inbox": {
+    "title": "Notifications",
+    "all": "Mark all as read",
+    "unread": "Unread",
+    "badge_one": "Notifications, {{count}} unread",
+    "badge_other": "Notifications, {{count}} unread",
+    "like": "{{name}} liked your entry about {{pet}}",
+    "likes": "{{name}} and others liked your entry about {{pet}} ({{count}} total)",
+    "comment": "{{name}} commented on your entry about {{pet}}",
+    "empty": "No notifications yet",
+    "gone": "This notification or entry is no longer available.",
+    "failed": "Couldn’t update notifications. Please try again."
+  },
   "home": {
     "switchCurrentPet": "Switch pet. Current pet: {{name}}, {{summary}}",
     "loading": "Loading home",
@@ -152,7 +165,7 @@
     "latestJournal": "Latest journal",
     "latestJournalDate": "18 Aug",
     "latestJournalTitle": "Our walk was a little longer today",
-    "notifications": "View reminders",
+    "notifications": "View notifications",
     "changePet": "Switch pet",
     "petAvatar": "Doudou's avatar",
     "memoryPhoto": "A memory of Doudou walking by the harbour",

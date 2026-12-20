@@ -111,6 +111,19 @@
     "chat": "聊天",
     "profile": "我的"
   },
+  "inbox": {
+    "title": "通知中心",
+    "all": "全部已讀",
+    "unread": "未讀",
+    "badge_one": "通知中心，{{count}} 則未讀",
+    "badge_other": "通知中心，{{count}} 則未讀",
+    "like": "{{name}} 讚好了 {{pet}} 的日記",
+    "likes": "{{name}} 等 {{count}} 人讚好了 {{pet}} 的日記",
+    "comment": "{{name}} 在 {{pet}} 的日記留言",
+    "empty": "暫時沒有通知",
+    "gone": "通知已失效或日記無法查看。",
+    "failed": "未能更新通知，請重試。"
+  },
   "home": {
     "switchCurrentPet": "切換毛孩。目前是 {{name}}，{{summary}}",
     "loading": "正在載入首頁",
@@ -152,7 +165,7 @@
     "latestJournal": "最近日記",
     "latestJournalDate": "8月18日",
     "latestJournalTitle": "今天的散步比平時久一點",
-    "notifications": "查看提醒",
+    "notifications": "查看通知",
     "changePet": "切換毛孩",
     "petAvatar": "豆豆的頭像",
     "memoryPhoto": "豆豆在海旁散步的回憶相片",

@@ -153,6 +153,7 @@ function RootNavigator() {
           <Stack.Screen name="privacy-policy" />
           <Stack.Screen name="terms-of-service" />
           <Stack.Screen name="join-family" />
+          <Stack.Screen name="notifications" />
           <Stack.Screen name="reminders" />
           <Stack.Screen name="pets" />
           <Stack.Screen name="families" />

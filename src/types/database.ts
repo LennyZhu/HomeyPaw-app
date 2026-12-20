@@ -836,6 +836,34 @@ export type Database = {
           member_user_id: string;
         }[];
       };
+      get_my_notifications: {
+        Args: { before_at?: string; before_id?: string };
+        Returns: {
+          id: string;
+          post_id: string;
+          kind: 'like' | 'comment';
+          pet_name: string;
+          actor_name: string | null;
+          avatar_path: string | null;
+          actor_state: 'current' | 'former' | 'deleted';
+          preview: string | null;
+          actor_count: number;
+          created_at: string;
+          unread: boolean;
+        }[];
+      };
+      get_my_notification_unread_count: {
+        Args: Record<never, never>;
+        Returns: number;
+      };
+      open_my_notification: {
+        Args: { target_id: string };
+        Returns: string | null;
+      };
+      mark_all_my_notifications_read: {
+        Args: Record<never, never>;
+        Returns: undefined;
+      };
       get_post_interaction_summaries: {
         Args: { target_post_ids: string[] };
         Returns: (PostInteractionSummary & { membership_id: string })[];

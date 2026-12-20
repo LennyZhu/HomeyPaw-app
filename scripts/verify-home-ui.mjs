@@ -229,6 +229,7 @@ const overdueReminder = {
   completion_id: null,
   scheduled_for: '2000-01-01T00:00:00Z',
 };
+let inboxCount = 1;
 let reminderOccurrences = [
   overdueReminder,
   { ...overdueReminder, completion_id: 'done' },
@@ -266,6 +267,9 @@ const Home = load('src/features/home/home-screen.tsx', {
   },
   '@/features/family/use-current-family': {
     useCurrentFamily: () => ({ currentMembership: role ? { role } : null }),
+  },
+  '@/features/notifications/notification-queries': {
+    useUnreadNotifications: () => query('inbox', inboxCount),
   },
   '@/features/home/next-reminder': {
     useLaterReminder: () => query('later', null),
@@ -415,14 +419,11 @@ const reminder = named(home, 'Pressable').find(
 assert(reminder);
 assert.equal(reminder, topReminder);
 assert.equal(reminder.props.accessibilityRole, 'button');
-assert.equal(
-  reminder.props.accessibilityLabel,
-  'reminders.badgeAccessibility 1',
-);
+assert.equal(reminder.props.accessibilityLabel, 'inbox.badge 1');
 assert.equal(reminder.props.style({ pressed: false })[0].width, 44);
 assert.equal(reminder.props.style({ pressed: false })[0].height, 44);
 reminder.props.onPress();
-assert.equal(routes.pop(), '/reminders');
+assert.equal(routes.pop(), '/notifications');
 assert.equal(only(renderHome(), 'PetSwitcherModal').props.visible, false);
 const initialOccurrences = reminderOccurrences;
 const nextDay = {
@@ -437,13 +438,18 @@ assert.equal(summary.props.todos.props.next, nextDay);
 reminderOccurrences = [initialOccurrences[1], nextDay];
 assert.equal(only(renderHome(), 'CareHero').props.pendingCount, 0);
 reminderOccurrences = Array(10).fill(overdueReminder);
+assert.equal(only(renderHome(), 'CareHero').props.pendingCount, 10);
+assert.equal(
+  renderHome().props.children[0].props.children[1].props.accessibilityValue
+    .text,
+  '1',
+);
+inboxCount = 10;
 const crowdedReminder = renderHome().props.children[0].props.children[1];
 assert.equal(crowdedReminder.props.accessibilityValue.text, '10');
-assert.equal(
-  crowdedReminder.props.accessibilityLabel,
-  'reminders.badgeAccessibility 10',
-);
+assert.equal(crowdedReminder.props.accessibilityLabel, 'inbox.badge 10');
 assert.equal(only(crowdedReminder, 'AppText').props.children.join(''), '9+');
+inboxCount = 0;
 reminderOccurrences = initialOccurrences;
 assert.equal(only(home, 'HomeScheduleCard').props.petId, 'pet-a');
 assert(contains(home, 'home.familyCount 2'));
@@ -771,7 +777,7 @@ assert.equal(emptyReminder.props.accessibilityLabel, 'home.notifications');
 assert.equal(emptyReminder.props.accessibilityValue.text, '0');
 assert.equal(named(emptyReminder, 'AppText').length, 0);
 emptyReminder.props.onPress();
-assert.equal(routes.pop(), '/reminders');
+assert.equal(routes.pop(), '/notifications');
 assert.equal(
   only(home, 'EmptyState').props.body,
   'pets.empty.noFamilyHomeBody',
@@ -1534,5 +1540,76 @@ console.log(
   assert.equal(later.scheduled_for, '2027-02-28T12:00:00.000Z');
   console.log(
     'PASS: Home todos, navigation, role gates, due time, double tap, walk details, error, empty and next birthday.',
+  );
+}
+
+{
+  const writes = [];
+  const messages = [];
+  const notice = {
+    id: 'comment',
+    post_id: 'entry',
+    kind: 'comment',
+    unread: true,
+  };
+  const inbox = { refetch: noOp, data: { pages: [[notice]] }, isError: false };
+  let destination = notice.post_id;
+  const screen = load('src/features/notifications/notification-screen.tsx', {
+    ...appText,
+    'react-native': { ...mocks['react-native'], FlatList: 'FlatList' },
+    'react-native-safe-area-context': direct('SafeAreaView'),
+    'expo-router': { ...mocks['expo-router'], useFocusEffect: (fn) => fn() },
+    '@tanstack/react-query': {
+      useQueryClient: () => ({ invalidateQueries: noOp }),
+    },
+    '@/components/avatar': direct('Avatar'),
+    '@/components/content-container': { contentStyles: {} },
+    '@/components/icon-button': direct('IconButton'),
+    '@/components/feedback-provider': {
+      useFeedback: () => ({
+        showFeedback: (message) => messages.push(message),
+      }),
+    },
+    '@/features/auth/auth-context': { useAuth },
+    '@/features/media/storage-signed-url': {},
+    '@/features/profile/profile-avatar': {},
+    '@/theme/home-and-tabs': tokens,
+    './notification-queries': {
+      useInbox: () => inbox,
+      useUnreadNotifications: () => ({ data: 1 }),
+      inboxKey: (id) => [id],
+      readNotifications: async (item) => {
+        writes.push(item?.id ?? 'all');
+        return destination;
+      },
+    },
+  }).default;
+  const account = render(screen).tree;
+  const show = () => render(account.type, account.props).tree;
+  const page = show();
+  const open = only(page, 'FlatList').props.renderItem({
+    item: notice,
+    index: 0,
+  }).props.onOpen;
+  assert.equal(writes.length, 0);
+  open();
+  open();
+  await new Promise(setImmediate);
+  assert.deepEqual(writes, ['comment']);
+  assert.equal(routes.pop(), '/posts/entry');
+  destination = null;
+  open();
+  await new Promise(setImmediate);
+  assert.deepEqual(messages, ['inbox.gone']);
+  only(page, 'Pressable').props.onPress();
+  await new Promise(setImmediate);
+  assert.equal(writes.at(-1), 'all');
+  inbox.isError = true;
+  assert.equal(only(show(), 'FlatList').props.data.length, 0);
+  assert(
+    contains(only(show(), 'FlatList').props.ListEmptyComponent, 'inbox.failed'),
+  );
+  console.log(
+    'PASS: notification list does not mark on mount, duplicate taps, authorized routing, unavailable target, mark all and failed refresh.',
   );
 }

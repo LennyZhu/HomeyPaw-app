@@ -33,6 +33,7 @@ import { TodayTodos } from '@/features/home/components/today-todos';
 import { HomeAvatar } from '@/features/home/components/home-avatar';
 import { HomeSectionHeader } from '@/features/home/components/home-section-header';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
+import { useUnreadNotifications } from '@/features/notifications/notification-queries';
 import { petAvatarBucket } from '@/features/pets/pet-avatar';
 import { PetSwitcherModal } from '@/features/pets/components/pet-switcher-modal';
 import {
@@ -210,9 +211,8 @@ export default function HomeScreen() {
     reminderWindow.end,
     needsLater,
   );
-  const reminderAttentionCount = pending.filter(
-    (item) => new Date(item.scheduled_for) <= currentTime,
-  ).length;
+  const inbox = useUnreadNotifications(user?.id);
+  const unreadCount = inbox.data ?? 0;
 
   const refreshHome = async () => {
     if (!petId) return;
@@ -226,6 +226,7 @@ export default function HomeScreen() {
         authorsQuery.refetch(),
         todayCareQuery.refetch(),
         carePerformersQuery.refetch(),
+        inbox.refetch(),
         reminderQuery.refetch(),
         needsLater && later.refetch(),
         invalidateCareSchedule(queryClient, user?.id, petId),
@@ -319,17 +320,17 @@ export default function HomeScreen() {
         ) : null}
         <Pressable
           accessibilityLabel={
-            reminderAttentionCount > 0
-              ? t('reminders.badgeAccessibility', {
-                  count: reminderAttentionCount,
+            unreadCount > 0
+              ? t('inbox.badge', {
+                  count: unreadCount,
                 })
               : t('home.notifications')
           }
           accessibilityRole="button"
-          accessibilityValue={{ text: String(reminderAttentionCount) }}
-          onPress={() => router.push('/reminders')}
+          accessibilityValue={{ text: String(unreadCount) }}
+          onPress={() => router.push('/notifications' as Href)}
           style={({ pressed }) => [
-            styles.reminderButton,
+            styles.inboxButton,
             pressed && styles.pressed,
           ]}
         >
@@ -339,15 +340,15 @@ export default function HomeScreen() {
             name="notifications-outline"
             size={25}
           />
-          {reminderAttentionCount > 0 ? (
-            <View style={styles.reminderBadge}>
+          {unreadCount > 0 ? (
+            <View style={styles.inboxBadge}>
               <AppText
                 maxFontSizeMultiplier={1.3}
                 style={styles.badgeText}
                 variant="caption"
               >
-                {Math.min(reminderAttentionCount, 9)}
-                {reminderAttentionCount > 9 ? '+' : ''}
+                {Math.min(unreadCount, 9)}
+                {unreadCount > 9 ? '+' : ''}
               </AppText>
             </View>
           ) : null}
@@ -1011,14 +1012,14 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 12,
   },
-  reminderButton: {
+  inboxButton: {
     width: 44,
     height: 44,
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  reminderBadge: {
+  inboxBadge: {
     position: 'absolute',
     top: 0,
     right: 0,

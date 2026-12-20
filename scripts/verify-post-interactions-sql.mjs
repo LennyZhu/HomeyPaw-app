@@ -65,7 +65,7 @@ assert.match(version, /^\d{14}$/);
 const migrations = new URL('../supabase/migrations/', import.meta.url);
 const target = '20261214090000';
 const broadcastVersion = '20261215090000';
-assert.ok(version >= '20260929070417' && version <= broadcastVersion);
+assert.ok(version >= '20260929070417' && version <= '20261216090000');
 const schema = docker([
   'pg_dump',
   '-U',
@@ -421,6 +421,23 @@ try {
         'utf8',
       ),
     );
+  if (version < '20261216090000')
+    sql(
+      readFileSync(
+        new URL('20261216090000_journal_notifications.sql', migrations),
+        'utf8',
+      ),
+    );
+  const countInbox = 'select public.get_my_notification_unread_count();';
+  const notices = 'public.get_my_notifications()';
+  denied(member, 'select * from private.journal_notifications;');
+  assert.equal(
+    sql(
+      "select has_function_privilege('anon','public.get_my_notifications(timestamptz,uuid)','execute')",
+    ),
+    'f',
+  );
+  assert.equal(call(member, countInbox), '0');
   const epochQuery = (role) =>
     `select public.get_journal_channel_version('${family}',current_setting('test.membership')::uuid,'${role}');`;
   const epoch = call(member, epochQuery('member'));
@@ -500,6 +517,92 @@ try {
   const theirs = call(owner, add('Owner comment'));
   assert.equal(call(member, summary), '2|3|t');
   assert.equal(call(member, `select count(*) from ${likers};`), '2');
+  assert.equal(call(member, countInbox), '2');
+  assert.equal(call(owner, countInbox), '0');
+  assert.equal(call(outsider, countInbox), '0');
+  // Rolled back Plus fixture for three active members, matching post-read tests.
+  const [customer, intent, sub, third] = Array.from({ length: 4 }, () =>
+    randomUUID(),
+  );
+  const oldLike = call(member, `select id from ${notices} where kind='like';`);
+  const grouped = sql(`begin;
+  insert into private.family_billing_config(monthly_product_id) values('synthetic.monthly');
+insert into private.family_billing_customers(id,user_id) values('${customer}','${owner}');
+insert into private.family_billing_intents(id,family_id,customer_id,product_id,status)
+values('${intent}','${family}','${customer}','synthetic.monthly','fulfilled');
+insert into private.family_store_subscriptions(id,environment,store,original_transaction_id,rc_subscription_id,customer_id,family_id,intent_id,product_id,status,gives_access,auto_renewal_status,started_at,access_until,last_generation,checked_at)
+values('${sub}','SANDBOX','APP_STORE','synthetic-chain','synthetic-sub','${customer}','${family}','${intent}','synthetic.monthly','in_grace_period',true,'will_renew',now()-interval '1 day',now()+interval '2 hours',1,now());
+insert into private.family_media_entitlements(family_id,tier,starts_at,ends_at,ends_inclusive,source_reference,billing_subscription_id,billing_environment)
+values('${family}','plus',now()-interval '1 day',now()+interval '2 hours',false,'synthetic-linked-grant','${sub}','SANDBOX');
+
+  insert into auth.users(id,raw_user_meta_data) values('${third}','{"display_name":"Third"}');
+  insert into public.family_members(family_id,user_id,role) values('${family}','${third}','member');
+  insert into public.post_likes(post_id,user_id) values('${post}','${third}');
+  ${asUser(member)}
+  select actor_count,unread from ${notices} where kind='like';
+  select public.open_my_notification('${oldLike}');
+  ${countInbox}
+  select public.open_my_notification(id) from ${notices} where kind='like';
+  ${countInbox}
+  reset role; reset request.headers; reset request.jwt.claim.role; reset request.jwt.claim.sub;
+  insert into public.post_comments(post_id,author_id,client_comment_id,body)
+    select '${post}','${third}',gen_random_uuid(),'pagination' from generate_series(1,21);
+  ${asUser(member)}
+  with page as (select * from ${notices}), cursor_row as
+    (select * from page order by created_at,id limit 1)
+  select count(distinct id) from (select id from page union all
+    select n.id from cursor_row c cross join lateral public.get_my_notifications(c.created_at,c.id) n) pages;
+  reset role; reset request.headers; reset request.jwt.claim.role; reset request.jwt.claim.sub;
+  delete from public.family_members where user_id='${third}';
+  ${asUser(member)}
+  with page as (select * from ${notices}), cursor_row as
+    (select * from page order by created_at,id limit 1)
+  select count(distinct id) from (select * from page union all
+    select n.* from cursor_row c cross join lateral public.get_my_notifications(c.created_at,c.id) n) pages
+    where actor_state='former' and actor_name is null and avatar_path is null;
+  rollback;`);
+  assert.deepEqual(grouped.split('\n'), [
+    '2|t',
+    post,
+    '2',
+    post,
+    '1',
+    '23',
+    '21',
+  ]);
+  console.log(
+    'PASS: grouped likes, concurrent unread preservation, two pages and historical privacy',
+  );
+  const notice = call(
+    member,
+    `select id from ${notices} where kind='comment';`,
+  );
+  assert.match(notice, /^[0-9a-f-]{36}$/);
+  const open = `select public.open_my_notification('${notice}');`;
+  assert.equal(call(outsider, open), '');
+  assert.equal(call(member, countInbox), '2');
+  assert.equal(call(member, open), post);
+  assert.equal(call(member, countInbox), '1');
+  call(member, 'select public.mark_all_my_notifications_read();');
+  assert.equal(call(member, countInbox), '0');
+  assert.equal(call(member, `select count(*) from ${notices};`), '2');
+  assert.equal(
+    sql(
+      `begin; ${asUser(owner)} ${like(post, false)} ${remove(theirs)} reset role; ${asUser(member)} select count(*) from ${notices}; rollback;`,
+    )
+      .split('\n')
+      .at(-1),
+    '0',
+  );
+  assert.equal(
+    sql(
+      `begin; delete from public.family_members where user_id='${member}'; select count(*) from private.journal_notifications where recipient='${member}'; rollback;`,
+    ),
+    '0',
+  );
+  console.log(
+    'PASS: recipient isolation, no self alerts, mark one/all, unlike, deletion and revocation',
+  );
   denied(member, remove(theirs));
   denied(outsider, remove(first));
   for (const [table, rpc, count] of [
