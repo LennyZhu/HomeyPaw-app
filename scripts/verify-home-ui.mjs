@@ -267,6 +267,10 @@ const Home = load('src/features/home/home-screen.tsx', {
   '@/features/family/use-current-family': {
     useCurrentFamily: () => ({ currentMembership: role ? { role } : null }),
   },
+  '@/features/home/next-reminder': {
+    useLaterReminder: () => query('later', null),
+  },
+  '@/features/home/components/today-todos': direct('TodayTodos'),
   '@/features/home/care-cover-assets': coverAssets,
   '@/features/home/components/home-avatar': direct('HomeAvatar'),
   '@/features/home/components/home-section-header': direct('HomeSectionHeader'),
@@ -421,6 +425,17 @@ reminder.props.onPress();
 assert.equal(routes.pop(), '/reminders');
 assert.equal(only(renderHome(), 'PetSwitcherModal').props.visible, false);
 const initialOccurrences = reminderOccurrences;
+const nextDay = {
+  task_id: 'future',
+  scheduled_for: new Date(2026, 11, 13).toISOString(),
+  completion_id: null,
+};
+reminderOccurrences = [...initialOccurrences, nextDay];
+const summary = only(renderHome(), 'CareHero');
+assert.equal(summary.props.pendingCount, 1);
+assert.equal(summary.props.todos.props.next, nextDay);
+reminderOccurrences = [initialOccurrences[1], nextDay];
+assert.equal(only(renderHome(), 'CareHero').props.pendingCount, 0);
 reminderOccurrences = Array(10).fill(overdueReminder);
 const crowdedReminder = renderHome().props.children[0].props.children[1];
 assert.equal(crowdedReminder.props.accessibilityValue.text, '10');
@@ -590,6 +605,13 @@ careResult = query('care', [
 home = renderHome();
 hero = renderHero(home);
 assert(contains(hero, 'home.careCount 2'));
+const detailsState = [];
+hero = renderHero(home, detailsState);
+assert.equal(named(hero, 'TodayCareRow').length, 0);
+named(hero, 'Pressable')
+  .find((button) => button.props.accessibilityState?.expanded === false)
+  .props.onPress();
+hero = renderHero(home, detailsState);
 const careRows = named(hero, 'TodayCareRow');
 assert.equal(careRows.length, 2);
 assert(
@@ -1363,5 +1385,154 @@ console.log(
   }
   console.log(
     'PASS: pet selection by ID, active row, cancel, avatars, owner gate and family actions.',
+  );
+}
+
+{
+  const recurrence = load('src/features/reminders/care-task-recurrence.ts');
+  const utcDay = new Date().toISOString().slice(0, 10);
+  const records = Array.from({ length: 103 }, (_, index) => ({
+    id: index,
+    time_zone: 'UTC',
+    local_date: index === 102 ? '2000-01-01' : utcDay,
+  }));
+  const pages = [];
+  const logsQuery = {
+    select: () => logsQuery,
+    eq: (column, value) => {
+      assert.equal(column, 'pet_id');
+      assert.equal(value, 'pet-a');
+      return logsQuery;
+    },
+    gte: () => logsQuery,
+    lte: () => logsQuery,
+    order: () => logsQuery,
+    range: (a, b) => {
+      pages.push(a);
+      return { data: records.slice(a, b + 1) };
+    },
+  };
+  const { useTodayCare } = load('src/features/care/care-queries.ts', {
+    '@tanstack/react-query': { useQuery: (options) => options },
+    '@/features/auth/auth-context': { useAuth },
+    '@/features/reminders/care-task-recurrence': recurrence,
+    './care-date': {},
+    '@/lib/supabase/client': {
+      requireSupabase: () => ({
+        rpc: () => ({ data: records.slice(0, 20) }),
+        from: () => logsQuery,
+      }),
+    },
+  });
+  assert.equal((await useTodayCare('pet-a', utcDay).queryFn()).length, 102);
+  assert.deepEqual(pages, [0, 100]);
+  const calls = [];
+  const { TodayTodos } = load('src/features/home/components/today-todos.tsx', {
+    ...appText,
+    '@expo/vector-icons/MaterialCommunityIcons': {
+      __esModule: true,
+      default: 'MaterialCommunityIcons',
+    },
+    '@/components/feedback-provider': {
+      useFeedback: () => ({ showFeedback: assert.fail }),
+    },
+    '@/features/care/check-in-appearance': carePalette,
+    '@/features/reminders/care-task-display': load(
+      'src/features/reminders/care-task-display.ts',
+      { './care-task-recurrence': recurrence },
+    ),
+    '@/features/reminders/care-task-queries': {
+      useCompleteCareTask: () => ({
+        mutateAsync: async (input) => calls.push(input),
+      }),
+    },
+    '@/features/reminders/components/task-completion-modal': direct(
+      'TaskCompletionModal',
+    ),
+    '@/theme/home-and-tabs': tokens,
+  });
+  const items = ['feeding', 'walk', 'bath', 'other'].map((kind, i) => ({
+    task_id: String(i),
+    care_type: kind,
+    title: kind,
+    time_zone: 'UTC',
+    scheduled_for: today + 'T0' + (6 + i) + ':00:00Z',
+  }));
+  const props = {
+    pending: items,
+    now: new Date(today + 'T07:30:00Z'),
+    canWrite: true,
+  };
+  const previous = [];
+  const show = (changes = {}) =>
+    render(TodayTodos, { ...props, ...changes }, previous).tree;
+  const buttons = (tree) =>
+    named(tree, 'Pressable').filter((button) =>
+      button.props.accessibilityLabel?.startsWith('reminders.complete.action'),
+    );
+  const list = show();
+  assert.equal(buttons(list).length, 3);
+  assert(!contains(list, 'other'));
+  assert.equal(buttons(list)[2].props.disabled, true);
+  const [all, add, detail] = named(list, 'Pressable');
+  all.props.onPress();
+  add.props.onPress();
+  detail.props.onPress();
+  assert.deepEqual(routes.splice(-3), [
+    '/reminders',
+    '/reminders/new',
+    '/reminders/0',
+  ]);
+  buttons(list)[0].props.onPress();
+  buttons(list)[0].props.onPress();
+  await new Promise(setImmediate);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].scheduledFor, items[0].scheduled_for);
+  buttons(list)[1].props.onPress();
+  await only(show(), 'TaskCompletionModal').props.onComplete({
+    durationMinutes: 15,
+    note: null,
+  });
+  assert.equal(calls[1].durationMinutes, 15);
+  assert.equal(calls[1].taskId, '1');
+  assert.equal(buttons(show({ canWrite: false })).length, 0);
+  assert.equal(
+    named(show({ canWrite: false, pending: [] }), 'Pressable').length,
+    1,
+  );
+  assert(contains(show({ pending: [] }), 'reminders.todayEmpty'));
+  assert(
+    contains(show({ pending: [], next: items[0] }), 'reminders.nextOccurrence'),
+  );
+  assert(contains(show({ failed: true }), 'reminders.errors.load'));
+  assert(!contains(show({ failed: true }), 'reminders.todayEmpty'));
+  const tasks = [
+    {
+      id: 'birthday',
+      title: 'Birthday',
+      schedule_type: 'yearly',
+      time_zone: 'UTC',
+      starts_on: '2024-02-29',
+      local_time: '12:00',
+    },
+    { id: 'once', schedule_type: 'once', scheduled_at: '2027-05-01T00:00:00Z' },
+  ];
+  const builder = { select: () => builder, eq: () => builder, data: tasks };
+  const { useLaterReminder } = load('src/features/home/next-reminder.ts', {
+    '@tanstack/react-query': { useQuery: (options) => options },
+    '@/features/reminders/care-task-recurrence': recurrence,
+    '@/lib/supabase/client': {
+      requireSupabase: () => ({ from: () => builder }),
+    },
+  });
+  const later = await useLaterReminder(
+    'user',
+    'pet',
+    new Date(now),
+    true,
+  ).queryFn();
+  assert.equal(later.scheduled_for, '2027-02-28T12:00:00.000Z');
+  console.log(
+    'PASS: Home todos, navigation, role gates, due time, double tap, walk details, error, empty and next birthday.',
   );
 }

@@ -6,6 +6,7 @@ import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -27,6 +28,8 @@ import {
 import { resolveHistoricalActorDisplayName } from '@/features/family/historical-actor';
 import { useCurrentFamily } from '@/features/family/use-current-family';
 import { getCareCoverAssets } from '@/features/home/care-cover-assets';
+import { useLaterReminder } from '@/features/home/next-reminder';
+import { TodayTodos } from '@/features/home/components/today-todos';
 import { HomeAvatar } from '@/features/home/components/home-avatar';
 import { HomeSectionHeader } from '@/features/home/components/home-section-header';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
@@ -79,9 +82,9 @@ export default function HomeScreen() {
   const reminderWindow = useMemo(() => {
     const [year = 1970, month = 1, day = 1] = localToday.split('-').map(Number);
     const start = new Date(year, month - 1, day);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
-    return { end, start };
+    const tomorrow = new Date(year, month - 1, day + 1);
+    const end = new Date(year, month - 1, day + 31);
+    return { end, start, tomorrow };
   }, [localToday]);
   const reminderQuery = useCareTaskOccurrences(
     petId,
@@ -183,15 +186,33 @@ export default function HomeScreen() {
       ),
     [carePerformersQuery.data],
   );
-  const reminderAttentionCount = useMemo(
+  // The occurrence RPC already unifies linked shifts by task and scheduled instant.
+  const pending = useMemo(
     () =>
       (reminderQuery.data ?? []).filter(
-        (occurrence) =>
-          !occurrence.completion_id &&
-          new Date(occurrence.scheduled_for) <= currentTime,
-      ).length,
-    [currentTime, reminderQuery.data],
+        (item) =>
+          !item.completion_id &&
+          new Date(item.scheduled_for) < reminderWindow.tomorrow,
+      ),
+    [reminderQuery.data, reminderWindow],
   );
+  const next = reminderQuery.data?.find(
+    (item) =>
+      !item.completion_id &&
+      new Date(item.scheduled_for) >= reminderWindow.tomorrow,
+  );
+  const needsLater = Boolean(
+    reminderQuery.data && !reminderQuery.isError && !pending.length && !next,
+  );
+  const later = useLaterReminder(
+    user?.id,
+    petId,
+    reminderWindow.end,
+    needsLater,
+  );
+  const reminderAttentionCount = pending.filter(
+    (item) => new Date(item.scheduled_for) <= currentTime,
+  ).length;
 
   const refreshHome = async () => {
     if (!petId) return;
@@ -206,6 +227,7 @@ export default function HomeScreen() {
         todayCareQuery.refetch(),
         carePerformersQuery.refetch(),
         reminderQuery.refetch(),
+        needsLater && later.refetch(),
         invalidateCareSchedule(queryClient, user?.id, petId),
       ]),
     );
@@ -221,8 +243,18 @@ export default function HomeScreen() {
   );
 
   useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 60_000);
-    return () => clearInterval(timer);
+    const tick = () => {
+      setCurrentTime(new Date());
+      setLocalToday(getLocalDateOnly());
+    };
+    const timer = setInterval(tick, 30_000);
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') tick();
+    });
+    return () => {
+      clearInterval(timer);
+      listener.remove();
+    };
   }, []);
 
   return (
@@ -370,7 +402,33 @@ export default function HomeScreen() {
       {pet ? (
         <>
           <CareHero
-            key={pet.id}
+            key={pet.id + localToday}
+            pendingCount={
+              reminderQuery.isError || !reminderQuery.data
+                ? null
+                : pending.length
+            }
+            todos={
+              <TodayTodos
+                pending={pending}
+                next={
+                  next ?? (needsLater ? (later.data ?? undefined) : undefined)
+                }
+                now={currentTime}
+                canWrite={
+                  petId === pet.id &&
+                  (currentMembership?.role === 'owner' ||
+                    currentMembership?.role === 'member')
+                }
+                loading={
+                  reminderQuery.isPending || (needsLater && later.isPending)
+                }
+                failed={reminderQuery.isError || (needsLater && later.isError)}
+                onRetry={() =>
+                  void (needsLater ? later : reminderQuery).refetch()
+                }
+              />
+            }
             count={todayCareQuery.data?.length ?? 0}
             isError={todayCareQuery.isError}
             isPending={todayCareQuery.isPending}
@@ -512,7 +570,6 @@ export default function HomeScreen() {
 
           {authorsQuery.isError ||
           carePerformersQuery.isError ||
-          reminderQuery.isError ||
           petQuery.isError ||
           (membersQuery.isError && membersQuery.data) ? (
             <HomeError
@@ -591,6 +648,8 @@ function HomeError({ text, onRetry }: { text: string; onRetry: () => void }) {
 function CareHero({
   children,
   count,
+  pendingCount,
+  todos,
   isError,
   isPending,
   onHistory,
@@ -600,6 +659,8 @@ function CareHero({
 }: {
   children: ReactNode;
   count: number;
+  pendingCount: number | null;
+  todos: ReactNode;
   isError: boolean;
   isPending: boolean;
   onHistory: () => void;
@@ -608,6 +669,7 @@ function CareHero({
   species: string | null | undefined;
 }) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
   const [failedCovers, setFailedCovers] = useState<number[]>([]);
   const localCover = getCareCoverAssets(species).find(
     (asset) => !failedCovers.includes(asset),
@@ -671,19 +733,43 @@ function CareHero({
             </Pressable>
           </View>
           <View style={styles.photoCopy}>
-            <AppText
-              accessibilityLiveRegion="polite"
-              style={styles.heroStatus}
-              variant="subheadline"
-            >
-              {isPending
-                ? t('home.loadingCare')
-                : isError
-                  ? t('home.errors.care')
-                  : count > 0
-                    ? t('home.careCount', { count })
-                    : t('home.noCare')}
-            </AppText>
+            <View style={styles.summary}>
+              {count > 0 && !isError && !isPending ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded }}
+                  hitSlop={6}
+                  style={styles.summaryLink}
+                  onPress={() => setExpanded((value) => !value)}
+                >
+                  <AppText style={styles.heroStatus} variant="subheadline">
+                    {t('home.careCount', { count })}
+                  </AppText>
+                  <Ionicons
+                    name={expanded ? 'chevron-up' : 'chevron-down'}
+                    size={14}
+                    color={homeColors.surface}
+                  />
+                </Pressable>
+              ) : (
+                <AppText style={styles.heroStatus} variant="subheadline">
+                  {isPending
+                    ? t('home.loadingCare')
+                    : isError
+                      ? t('home.errors.care')
+                      : t('home.noCare')}
+                </AppText>
+              )}
+              {pendingCount !== null ? (
+                <AppText
+                  accessibilityLiveRegion="polite"
+                  style={styles.heroStatus}
+                  variant="subheadline"
+                >
+                  · {t('home.pendingCount', { count: pendingCount })}
+                </AppText>
+              ) : null}
+            </View>
             <HomeAction
               label={t('care.home.add')}
               onPress={onRecord}
@@ -692,14 +778,15 @@ function CareHero({
           </View>
         </View>
       </View>
-      {count > 0 || isError ? (
+      {(expanded && count > 0) || isError ? (
         <View style={styles.careDetails}>
-          {children}
+          {expanded && !isError ? children : null}
           {isError ? (
             <HomeAction label={t('common.retry')} onPress={onRetry} />
           ) : null}
         </View>
       ) : null}
+      {todos}
     </View>
   );
 }
@@ -1005,7 +1092,19 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
   },
-  photoCopy: { alignSelf: 'flex-start', maxWidth: '58%', gap: 6 },
+  photoCopy: { alignSelf: 'flex-start', maxWidth: '72%', gap: 8 },
+  summary: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 5,
+  },
+  summaryLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    maxWidth: '100%',
+  },
   careHistoryLink: {
     minHeight: 44,
     minWidth: 44,
@@ -1035,7 +1134,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     maxWidth: '58%',
   },
-  heroStatus: { color: homeColors.surface },
+  heroStatus: { color: homeColors.surface, flexShrink: 1 },
   careDetails: { gap: 10, padding: homeLayout.cardPadding },
   careRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   careCopy: { flex: 1, gap: 2 },
