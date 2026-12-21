@@ -178,10 +178,21 @@ assert.equal(
   postContract.getPostSelect('FAMILY_MULTI_PET'),
   '*, post_media(*), post_videos(*)',
 );
-assert.equal(
-  (postQueries.match(/\.select\(getPostSelect\(capability\)\)/g) ?? []).length,
-  2,
-  'Journal list and post detail must both select by backend capability',
+const pageSource = postQueries.slice(
+  postQueries.indexOf('function fetchPostPage('),
+  postQueries.indexOf('function fetchPost('),
+);
+assert.match(
+  pageSource,
+  /\.select\(journalMediaSelect\(getPostSelect\(capability\), filter\?\.media\)\)/,
+);
+assert.match(
+  pageSource,
+  /capability === 'LEGACY_PET' && filter\?\.media === 'videos'/,
+);
+assert.match(
+  postQueries.slice(postQueries.indexOf('function fetchPost(')),
+  /\.select\(getPostSelect\(capability\)\)/,
 );
 assert.match(
   postQueries,
@@ -197,8 +208,18 @@ assert.match(
   home,
   /postsQuery\.isError \? \(\s*<HomeError\b[\s\S]*?onRetry=\{\(\) => void postsQuery\.refetch\(\)\}/u,
 );
-assert.match(journal, /const postsQuery = usePosts\(petId, dateRange\)/);
-assert.match(journal, /petsState\.isError \|\| postsQuery\.isError/);
+assert.match(
+  journal,
+  /const postsQuery = usePosts\(petId, dateRange, filter\)/,
+);
+assert.match(
+  journal,
+  /const feedUnavailable =\s*petsState\.isError \|\|[\s\S]*?isPostReadAccessError\(postsQuery\.error\)/,
+);
+assert.match(
+  journal,
+  /feedUnavailable \|\|\s*postsQuery\.isError \|\|\s*missingMembership \? \(\s*<JournalMessage[\s\S]*?void postsQuery\.refetch\(\)/,
+);
 console.log(
   'PASS: legacy Journal/Home use the 1.1.1 Pet-scoped posts relation, while new backend video joins remain unchanged.',
 );
@@ -248,14 +269,18 @@ assert.match(pets, /backendCapability === 'LEGACY_PET'/);
 assert.match(familyScreen, /backendCapability === 'LEGACY_PET'/);
 for (const edge of [postEdge, petEdge, accountEdge])
   assert.match(edge, /checkAppReleaseGate/);
+const chat = source('src/features/chat/chat-screen.tsx');
+assert.match(chat, /const familyState = useCurrentFamily\(\)/);
+assert.match(chat, /const familyId = familyState.currentFamilyId/);
+assert.match(chat, /useSendChatMessage\(familyId/);
+assert.doesNotMatch(chat, /useCurrentPet/);
 for (const screen of [
   'src/features/home/home-screen.tsx',
   'src/features/journal/journal-screen.tsx',
   'src/features/care/care-history-screen.tsx',
-  'src/features/chat/chat-screen.tsx',
   'src/features/schedule/schedule-screen.tsx',
 ])
   assert.match(source(screen), /useCurrentPet/);
 console.log(
-  'PASS: shared Home/Journal/Care/Chat/Schedule Pet path, guarded Family UI, legacy and canonical mutations, and Edge contracts.',
+  'PASS: Family-scoped Chat, shared Home/Journal/Care/Schedule Pet path, guarded Family UI, legacy and canonical mutations, and Edge contracts.',
 );

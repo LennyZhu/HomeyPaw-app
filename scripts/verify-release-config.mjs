@@ -17,8 +17,8 @@ const eas = JSON.parse(read('eas.json'));
 const pkg = JSON.parse(read('package.json'));
 const lock = JSON.parse(read('package-lock.json'));
 const production = eas.build.production;
-assert.equal(expo.version, '1.4.1');
-assert.equal(expo.ios.buildNumber, '15');
+assert.equal(expo.version, '1.5.0');
+assert.equal(expo.ios.buildNumber, '16');
 assert.equal(expo.ios.version ?? expo.version, expo.version);
 assert.equal(pkg.version, expo.version);
 assert.equal(lock.version, pkg.version);
@@ -31,7 +31,7 @@ assert.equal(
   eas.build['billing-rc-sandbox'].env.HOMEYPAW_IOS_BUILD_NUMBER,
   '11',
 );
-assert.equal(production.env.HOMEYPAW_IOS_BUILD_NUMBER, '15');
+assert.equal(production.env.HOMEYPAW_IOS_BUILD_NUMBER, '16');
 assert.equal(production.env.HOMEYPAW_IOS_BUILD_NUMBER, expo.ios.buildNumber);
 assert.equal(production.autoIncrement, false);
 assert.equal(production.environment, 'production');
@@ -124,7 +124,7 @@ for (const name of ['billing-rc-sandbox', 'production']) {
   assert.equal(resolved.extra.eas.projectId, expo.extra.eas.projectId);
   assert.equal(
     resolved._internal.modResults.ios.infoPlist.CFBundleShortVersionString,
-    '1.4.1',
+    '1.5.0',
   );
   assert.equal(
     resolved._internal.modResults.ios.infoPlist.CFBundleVersion,
@@ -157,7 +157,7 @@ for (const key of [
 assert.equal(ios.entitlements['aps-environment'], 'development');
 assert.ok(!ios.infoPlist.UIBackgroundModes?.includes('remote-notification'));
 console.log(
-  'PASS: 1.4.1 (15 Production/default / 11 isolated RC), package/lock alignment, local EAS store profile, Production target and isolated review entry, CNG version/permissions/APNs generation and pawday scheme. Remote EAS variables, ASC build availability and signed archive are not checked.',
+  'PASS: 1.5.0 (16 Production/default / 11 isolated RC), package/lock alignment, local EAS store profile, Production target and isolated review entry, CNG version/permissions/APNs generation and pawday scheme. Remote EAS variables, ASC build availability and signed archive are not checked.',
 );
 // Build preparation can stop after static configuration introspection, without
 // running the unrelated startup-policy and push-registration Mock cases below.
@@ -273,6 +273,7 @@ console.log(
 // Execute real registration in a non-DEV runtime with in-memory adapters.
 let permission = 'granted';
 const calls = [];
+let registrationError;
 const installationId = '11111111-1111-4111-8111-111111111111';
 const storage = new Map([['homeypaw-push-installation-id-v1', installationId]]);
 const device = load(
@@ -294,7 +295,9 @@ const device = load(
       requireSupabase: () => ({
         rpc: async (name, args) => {
           calls.push({ name, args });
-          return { data: true, error: null };
+          const error = registrationError;
+          registrationError = undefined;
+          return { data: !error, error };
         },
       }),
     },
@@ -322,7 +325,10 @@ await device.registerFamilyPushDevice();
 assert.equal(calls.length, 2);
 for (const { name, args } of calls) {
   assert.equal(name, 'register_push_device');
-  assert.equal(Object.keys(args).length, 5);
+  assert.equal(Object.keys(args).length, 6);
+  assert.equal(args.device_interaction_push_v1, true);
+  assert.equal(args.device_platform, 'ios');
+  assert.equal(args.device_expo_push_token, 'ExpoPushToken[fixture0000]');
   assert.equal(args.device_installation_id, installationId);
   assert.equal(args.device_app_version, expo.version);
   assert.equal(args.device_chat_push_v1, true);
@@ -330,6 +336,28 @@ for (const { name, args } of calls) {
 permission = 'denied';
 assert.equal(await device.registerFamilyPushDevice(), false);
 assert.equal(calls.length, 2, 'Permission denial never registers');
+permission = 'granted';
+registrationError = {
+  code: 'PGRST202',
+  message: 'register_push_device device_interaction_push_v1',
+};
+assert.equal(await device.registerFamilyPushDevice(), true);
+assert.equal(calls.length, 4);
+const { device_interaction_push_v1, ...legacyArgs } = calls[2].args;
+assert.equal(device_interaction_push_v1, true);
+assert.equal(Object.keys(legacyArgs).length, 5);
+assert.equal(legacyArgs.device_chat_push_v1, true);
+assert.equal(calls[3].name, 'register_push_device');
+assert.deepEqual({ ...calls[3].args }, legacyArgs);
+for (const error of [
+  { code: '42501', message: 'register_push_device device_interaction_push_v1' },
+  { code: 'PGRST202', message: 'other function' },
+]) {
+  const before = calls.length;
+  registrationError = error;
+  await assert.rejects(device.registerFamilyPushDevice(), (e) => e === error);
+  assert.equal(calls.length, before + 1);
+}
 const coordinator = read('src/features/reminders/family-push-coordinator.tsx');
 assert.doesNotMatch(coordinator, /__DEV__/u);
 assert.match(coordinator, /void refresh\(\)/u);
@@ -349,5 +377,5 @@ for (const path of [
 ])
   assert.doesNotMatch(read(path), /__DEV__/u);
 console.log(
-  'PASS: actual release registration uses five args/capability true, reuses installation, dedupes concurrent calls and skips denied permission; startup/session/foreground/token-refresh wiring and legacy false/upsert contracts remain. Recurrence/receipts are not DEV-gated.',
+  'PASS: actual release registration uses six args and only falls back to five on missing interaction support, reuses installation, dedupes concurrent calls and skips denied permission; startup/session/foreground/token-refresh wiring and legacy false/upsert contracts remain. Recurrence/receipts are not DEV-gated.',
 );

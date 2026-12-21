@@ -285,8 +285,23 @@ assert.ok(
   ),
   'Privacy uses its explicit update date',
 );
-assert.equal(en.about.privacyUpdated, 'Updated October 23, 2026');
-assert.equal(zh.about.privacyUpdated, '更新日期：2026 年 10 月 23 日');
+const policyDate = (await read('docs/PRIVACY_POLICY.md')).match(
+  /^REL-\d+ · (\d{4}-\d{2}-\d{2}) ·/mu,
+)?.[1];
+assert.ok(policyDate, 'The reviewed privacy policy must specify its date');
+const date = new Date(policyDate);
+assert.equal(date.toISOString().slice(0, 10), policyDate);
+const englishDate = date.toLocaleDateString('en-US', {
+  dateStyle: 'long',
+  timeZone: 'UTC',
+});
+const chineseDate = `${date.getUTCFullYear()} 年 ${date.getUTCMonth() + 1} 月 ${date.getUTCDate()} 日`;
+assert.equal(en.about.privacyUpdated, `Updated ${englishDate}`);
+assert.equal(zh.about.privacyUpdated, `更新日期：${chineseDate}`);
+const { en: siteEn } = await import('../website/src/i18n/en.ts');
+const { zhHK: siteZh } = await import('../website/src/i18n/zh-HK.ts');
+assert.equal(siteEn.privacy.lastUpdated, `Last updated: ${englishDate}`);
+assert.equal(siteZh.privacy.lastUpdated, `最後更新：${chineseDate}`);
 for (const copy of [en.about.privacyBody, zh.about.privacyBody]) {
   assert.match(copy, /RevenueCat/u);
   assert.match(copy, /Apple/u);
