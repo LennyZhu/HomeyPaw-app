@@ -18,7 +18,7 @@ const pkg = JSON.parse(read('package.json'));
 const lock = JSON.parse(read('package-lock.json'));
 const production = eas.build.production;
 assert.equal(expo.version, '1.5.0');
-assert.equal(expo.ios.buildNumber, '16');
+assert.equal(expo.ios.buildNumber, '17');
 assert.equal(expo.ios.version ?? expo.version, expo.version);
 assert.equal(pkg.version, expo.version);
 assert.equal(lock.version, pkg.version);
@@ -31,7 +31,7 @@ assert.equal(
   eas.build['billing-rc-sandbox'].env.HOMEYPAW_IOS_BUILD_NUMBER,
   '11',
 );
-assert.equal(production.env.HOMEYPAW_IOS_BUILD_NUMBER, '16');
+assert.equal(production.env.HOMEYPAW_IOS_BUILD_NUMBER, '17');
 assert.equal(production.env.HOMEYPAW_IOS_BUILD_NUMBER, expo.ios.buildNumber);
 assert.equal(production.autoIncrement, false);
 assert.equal(production.environment, 'production');
@@ -157,7 +157,7 @@ for (const key of [
 assert.equal(ios.entitlements['aps-environment'], 'development');
 assert.ok(!ios.infoPlist.UIBackgroundModes?.includes('remote-notification'));
 console.log(
-  'PASS: 1.5.0 (16 Production/default / 11 isolated RC), package/lock alignment, local EAS store profile, Production target and isolated review entry, CNG version/permissions/APNs generation and pawday scheme. Remote EAS variables, ASC build availability and signed archive are not checked.',
+  'PASS: 1.5.0 (17 Production/default / 11 isolated RC), package/lock alignment, local EAS store profile, Production target and isolated review entry, CNG version/permissions/APNs generation and pawday scheme. Remote EAS variables, ASC build availability and signed archive are not checked.',
 );
 // Build preparation can stop after static configuration introspection, without
 // running the unrelated startup-policy and push-registration Mock cases below.
