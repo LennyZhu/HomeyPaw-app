@@ -280,7 +280,7 @@ const copies = (nodes) =>
       ? [JSON.parse(n.props.children)]
       : [],
   );
-for (const [count, plus, disabled] of [
+for (const [count, plus, full] of [
   [1, false, false],
   [2, false, true],
   [5, false, true],
@@ -288,7 +288,18 @@ for (const [count, plus, disabled] of [
   [10, true, true],
 ]) {
   const tree = page(count, plus);
-  assert.equal(button(tree, 'family.invite.create').props.disabled, disabled);
+  if (full) {
+    assert.equal(button(tree, 'family.invite.create'), undefined);
+    assert.ok(
+      copies(tree).some(
+        (c) =>
+          c.key ===
+          (plus ? 'family.invite.memberLimit' : 'family.invite.freeLimit'),
+      ),
+    );
+  } else {
+    assert.equal(button(tree, 'family.invite.create').props.disabled, false);
+  }
   assert.equal(
     tree.filter((n) => n.type === 'avatar').length,
     count,
@@ -306,12 +317,47 @@ assert.equal(
   true,
 );
 const old = page(3, false, true, false, true);
-assert.equal(button(old, 'family.invite.regenerate').props.disabled, true);
-assert.ok(
-  button(old, 'family.invite.revoke'),
-  'Legacy invitations remain manageable',
+const expiredInvite = {
+  invite: {
+    id: 'expired',
+    expires_at: new Date(serverTime - 1000).toISOString(),
+    max_uses: 1,
+    used_count: 0,
+  },
+};
+for (const full of [
+  old,
+  page(2, false, true, false, false, expiredInvite),
+  page(10, true, true, false, false, expiredInvite),
+]) {
+  for (const key of ['create', 'regenerate', 'revoke', 'copy', 'share']) {
+    assert.equal(button(full, 'family.invite.' + key), undefined);
+  }
+  assert.ok(
+    !copies(full).some((c) =>
+      [
+        'family.invite.expired',
+        'family.invite.fixedRules',
+        'family.invite.legacy',
+        'family.invite.reserved',
+      ].includes(c.key),
+    ),
+  );
+}
+const available = page(1, false, true, false, false, expiredInvite);
+assert.ok(copies(available).some((c) => c.key === 'family.invite.expired'));
+assert.equal(
+  button(available, 'family.invite.regenerate').props.disabled,
+  false,
 );
-assert.ok(copies(old).some((c) => c.key === 'family.invite.legacy'));
+const legacyWithSpace = page(3, true, true, false, true);
+assert.ok(
+  button(legacyWithSpace, 'family.invite.revoke'),
+  'Legacy invitations remain manageable when space is available',
+);
+assert.ok(
+  copies(legacyWithSpace).some((c) => c.key === 'family.invite.legacy'),
+);
 
 const removable = (tree) =>
   tree.filter(

@@ -257,7 +257,10 @@ export default function PetMembersScreen() {
         )
       : undefined;
   const invitationAction =
-    action && action.kind !== 'remove' && action.inviteId === invite?.id
+    !capacity?.full &&
+    action &&
+    action.kind !== 'remove' &&
+    action.inviteId === invite?.id
       ? action.kind
       : null;
   const shareable =
@@ -380,7 +383,24 @@ export default function PetMembersScreen() {
           ))}
         </View>
       </View>
-      {isOwner ? (
+      {isOwner && capacity?.full ? (
+        <View style={styles.inviteCard}>
+          <AppText style={styles.secondary}>
+            {capacity.plus
+              ? t('family.invite.memberLimit', { maximum: capacity.limit })
+              : t('family.invite.freeLimit')}
+          </AppText>
+          {!capacity.plus ? (
+            <AppButton
+              style={styles.secondaryButton}
+              label={t('family.invite.upgrade')}
+              onPress={() => router.push('/family-plus')}
+              variant="secondary"
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {isOwner && !capacity?.full ? (
         <View style={styles.section}>
           <AppText accessibilityRole="header" style={styles.sectionTitle}>
             {t('family.invite.title', { name: pet.name })}
@@ -463,23 +483,6 @@ export default function PetMembersScreen() {
             <AppText style={styles.note}>
               {t('family.invite.legacy', { count: capacity.legacyRemaining })}
             </AppText>
-          ) : null}
-          {capacity?.full ? (
-            <View style={styles.inviteCard}>
-              <AppText style={styles.secondary}>
-                {capacity.plus
-                  ? t('family.invite.memberLimit', { maximum: capacity.limit })
-                  : t('family.invite.freeLimit')}
-              </AppText>
-              {!capacity.plus ? (
-                <AppButton
-                  style={styles.secondaryButton}
-                  label={t('family.invite.upgrade')}
-                  onPress={() => router.push('/family-plus')}
-                  variant="secondary"
-                />
-              ) : null}
-            </View>
           ) : null}
           {!capacity ? (
             <View style={styles.inviteCard}>
