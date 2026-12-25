@@ -283,6 +283,7 @@
     "comments": {
       "reply": "Reply",
       "replying": "Replying to {{name}}",
+      "replyUnavailable": "Original comment deleted. Cancel reply to post as a comment.",
       "removedParent": "Original comment deleted",
       "title": "Comments",
       "count_one": "{{count}} comment",
@@ -1221,6 +1222,25 @@
     }
   },
   "care": {
+    "smart": {
+      "last": "Last record",
+      "near": "Similar time already logged",
+      "now": "Just now",
+      "minutes_one": "{{count}} min ago",
+      "minutes_other": "{{count}} min ago",
+      "hours_one": "{{count}} hr ago",
+      "hours_other": "{{count}} hrs ago",
+      "medicine": "Check the medication name and dose first.",
+      "confirm": "{{type}} already logged around this time",
+      "manual": "Was this a separate care activity?",
+      "reminder": "Completing this reminder adds another care record. Continue?",
+      "schedule": "Completing this shift task adds another care record. Continue?",
+      "save": "Save anyway",
+      "complete": "Complete anyway",
+      "unavailable": "Couldn’t check recent records",
+      "verify": "Check with your family to avoid a duplicate. Continue?",
+      "already": "Already completed. No duplicate record was added."
+    },
     "types": {
       "feeding": "Feeding",
       "walk": "Walk",

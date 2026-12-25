@@ -1,3 +1,4 @@
+import { useCareCheck } from '@/features/care/recent-care';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
@@ -83,6 +84,7 @@ export default function CareTaskDetailScreen() {
   const petQuery = usePet(task?.pet_id ?? '');
   const membersQuery = usePetMembers(task?.pet_id ?? null);
   const deactivateTask = useDeactivateCareTask();
+  const check = useCareCheck(task?.pet_id);
   const completeTask = useCompleteCareTask();
   const undoCompletion = useUndoCareTaskCompletion();
   const [completionTarget, setCompletionTarget] =
@@ -200,12 +202,22 @@ export default function CareTaskDetailScreen() {
   ) => {
     if (!target) return;
     try {
-      await completeTask.mutateAsync({
+      if (
+        !(await check.confirm({
+          petId: target.pet_id,
+          type: target.task_category === 'birthday' ? null : target.care_type,
+          source: 'reminder',
+        }))
+      )
+        return;
+      const result = await completeTask.mutateAsync({
         ...input,
         scheduledFor: target.scheduled_for,
         taskId: target.task_id,
       });
       setCompletionTarget(null);
+      if (result?.completion_status === 'already_completed')
+        showFeedback(t('care.smart.already'), 'info');
     } catch {
       if (completionTarget) return t('reminders.errors.complete');
       showFeedback(t('reminders.errors.complete'), 'error');
@@ -347,7 +359,7 @@ export default function CareTaskDetailScreen() {
             <EditorAction
               tone="save"
               label={t('reminders.complete.action')}
-              loading={completeTask.isPending}
+              loading={check.checking || completeTask.isPending}
               onPress={completeNow}
             />
           ) : null}
@@ -418,8 +430,13 @@ export default function CareTaskDetailScreen() {
       </ScrollView>
       {completionTarget ? (
         <TaskCompletionModal
+          petId={
+            completionTarget.task_category === 'birthday'
+              ? undefined
+              : completionTarget.pet_id
+          }
           careType={completionTarget.care_type}
-          isCompleting={completeTask.isPending}
+          isCompleting={check.checking || completeTask.isPending}
           onClose={() => setCompletionTarget(null)}
           onComplete={complete}
           title={completionTarget.title}

@@ -146,6 +146,7 @@ export function usePostComments(
   const list = useRef<FlatList<Row>>(null);
   const input = useRef<TextInput>(null);
   const [replyTo, setReplyTo] = useState<string>();
+  const [rejectedParent, setRejectedParent] = useState<string>();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState<string>();
   const writing = useRef(false);
@@ -165,6 +166,7 @@ export function usePostComments(
   const [draftScope, setDraftScope] = useState(scopeId);
   if (draftScope !== scopeId) {
     setDraftScope(scopeId);
+    setRejectedParent(undefined);
     setReplyTo(undefined);
     setDraft('');
     setFailure(undefined);
@@ -172,7 +174,6 @@ export function usePostComments(
   useEffect(() => {
     request.current = null;
   }, [scopeId]);
-  const disabled = !!busy || !length || length > 500;
   const query = useInfiniteQuery({
     queryKey: scopeKey,
     enabled: !!session && !!post && (!inline || count !== undefined),
@@ -212,6 +213,12 @@ export function usePostComments(
     ).values(),
   ];
   const target = rows.find((row) => row.id === replyTo);
+  // A paged refresh can move a valid parent outside the loaded pages.
+  const parentRemoved =
+    !!replyTo &&
+    (rejectedParent === replyTo ||
+      (!target && query.isSuccess && !query.isFetching && !query.hasNextPage));
+  const disabled = !!busy || !length || length > 500 || parentRemoved;
   function authorName(item: Row) {
     return item.author_state === 'deleted'
       ? t('common.deletedUser')
@@ -279,9 +286,24 @@ export function usePostComments(
         onSent?.();
         list.current?.scrollToOffset({ offset: 0, animated: false });
       }
-    } catch {
-      if (session.isActive())
-        setFailure(deleteId ? 'deleteError' : 'sendError');
+    } catch (error) {
+      if (!session.isActive()) return;
+      if (
+        !deleteId &&
+        replyTo &&
+        request.current?.replyTo === replyTo &&
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === '22023' &&
+        'message' in error &&
+        error.message === 'invalid reply target'
+      ) {
+        setRejectedParent(replyTo);
+        request.current = null;
+        return;
+      }
+      setFailure(deleteId ? 'deleteError' : 'sendError');
     } finally {
       writing.current = false;
       setBusy(undefined);
@@ -442,13 +464,16 @@ export function usePostComments(
       {replyTo ? (
         <View style={styles.replyHeader}>
           <AppText
+            accessibilityLiveRegion="polite"
             style={[styles.secondary, styles.flex]}
-            numberOfLines={1}
+            numberOfLines={parentRemoved ? undefined : 1}
             variant="footnote"
           >
-            {t('posts.comments.replying', {
-              name: target ? authorName(target) : t('family.roles.member'),
-            })}
+            {parentRemoved
+              ? t('posts.comments.replyUnavailable')
+              : t('posts.comments.replying', {
+                  name: target ? authorName(target) : t('family.roles.member'),
+                })}
           </AppText>
           <Pressable
             accessibilityRole="button"

@@ -1433,6 +1433,7 @@ console.log(
   assert.equal((await useTodayCare('pet-a', utcDay).queryFn()).length, 102);
   assert.deepEqual(pages, [0, 100]);
   const calls = [];
+  let allowCare = false;
   const { TodayTodos } = load('src/features/home/components/today-todos.tsx', {
     ...appText,
     '@expo/vector-icons/MaterialCommunityIcons': {
@@ -1447,6 +1448,9 @@ console.log(
       'src/features/reminders/care-task-display.ts',
       { './care-task-recurrence': recurrence },
     ),
+    '@/features/care/recent-care': {
+      useCareCheck: () => ({ confirm: async () => allowCare }),
+    },
     '@/features/reminders/care-task-queries': {
       useCompleteCareTask: () => ({
         mutateAsync: async (input) => calls.push(input),
@@ -1489,6 +1493,14 @@ console.log(
     '/reminders/new',
     '/reminders/0',
   ]);
+  buttons(list)[0].props.onPress();
+  await new Promise(setImmediate);
+  assert.equal(
+    calls.length,
+    0,
+    'Cancelling a recent-care prompt must not finish a reminder.',
+  );
+  allowCare = true;
   buttons(list)[0].props.onPress();
   buttons(list)[0].props.onPress();
   await new Promise(setImmediate);

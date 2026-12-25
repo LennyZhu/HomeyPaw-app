@@ -1,3 +1,4 @@
+import { useCareCheck } from '@/features/care/recent-care';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -105,6 +106,7 @@ export default function RemindersScreen() {
     window.end,
   );
   const activeTasksQuery = useActiveCareTaskCount(pet?.id ?? null);
+  const check = useCareCheck(pet?.id);
   const completeTask = useCompleteCareTask();
   const undoCompletion = useUndoCareTaskCompletion();
   const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
@@ -183,12 +185,25 @@ export default function RemindersScreen() {
     },
   ) => {
     try {
-      await completeTask.mutateAsync({
+      if (
+        !(await check.confirm({
+          petId: occurrence.pet_id,
+          type:
+            occurrence.task_category === 'birthday'
+              ? null
+              : occurrence.care_type,
+          source: 'reminder',
+        }))
+      )
+        return;
+      const result = await completeTask.mutateAsync({
         ...input,
         scheduledFor: occurrence.scheduled_for,
         taskId: occurrence.task_id,
       });
       setCompletionTarget(null);
+      if (result?.completion_status === 'already_completed')
+        showFeedback(t('care.smart.already'), 'info');
     } catch {
       if (completionTarget) return t('reminders.errors.complete');
       showFeedback(t('reminders.errors.complete'), 'error');
@@ -434,6 +449,7 @@ export default function RemindersScreen() {
         }
         renderItem={({ item, index, section }) => (
           <OccurrenceRow
+            completing={check.checking || completeTask.isPending}
             members={members}
             onToggle={toggleSeries}
             first={index === 0}
@@ -467,8 +483,13 @@ export default function RemindersScreen() {
 
       {completionTarget ? (
         <TaskCompletionModal
+          petId={
+            completionTarget.task_category === 'birthday'
+              ? undefined
+              : completionTarget.pet_id
+          }
           careType={completionTarget.care_type}
-          isCompleting={completeTask.isPending}
+          isCompleting={check.checking || completeTask.isPending}
           onClose={() => setCompletionTarget(null)}
           onComplete={(input) => complete(completionTarget, input)}
           title={completionTarget.title}
@@ -524,6 +545,7 @@ function OccurrenceRow({
   currentTime,
   locale,
   occurrence,
+  completing,
   onComplete,
   onPress,
   onUndo,
@@ -537,6 +559,7 @@ function OccurrenceRow({
   currentTime: Date;
   locale: string;
   occurrence: ReminderListItem;
+  completing: boolean;
   onComplete: () => void;
   onPress: () => void;
   onUndo: () => void;
@@ -743,6 +766,7 @@ function OccurrenceRow({
           <Pressable
             accessibilityLabel={[action, occurrence.title, time].join(', ')}
             accessibilityRole="button"
+            disabled={canComplete && completing}
             onPress={canComplete ? onComplete : onUndo}
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >

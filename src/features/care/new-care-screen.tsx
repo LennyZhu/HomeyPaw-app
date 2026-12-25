@@ -1,3 +1,4 @@
+import { useCareCheck } from '@/features/care/recent-care';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import { useCallback, useState } from 'react';
@@ -48,6 +49,7 @@ export default function NewCareScreen() {
   const router = useRouter();
   const { showFeedback } = useFeedback();
   const petsState = useCurrentPet();
+  const check = useCareCheck(petsState.currentPet?.id);
   const createCare = useCreateCareLog();
   const [session, setSession] = useState(createCareSession);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -141,6 +143,7 @@ export default function NewCareScreen() {
           onSwitch={switchable ? () => setIsSwitcherOpen(true) : undefined}
         />
         <CareForm
+          newCarePetId={pet.id}
           checkInHeader={
             <CareActivityHeader
               appearance={appearance}
@@ -155,6 +158,16 @@ export default function NewCareScreen() {
           onSubmit={async (values) => {
             setSubmitError(null);
             try {
+              if (
+                !(await check.confirm({
+                  petId: pet.id,
+                  type,
+                  careId: session.careId,
+                  occurredAt: values.occurredAt,
+                  source: 'manual',
+                }))
+              )
+                return;
               await createCare.mutateAsync({
                 careId: session.careId,
                 careType: type,

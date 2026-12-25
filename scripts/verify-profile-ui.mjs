@@ -160,7 +160,12 @@ console.log(
 assert(profileScreen.includes('const profileEmail ='));
 assert(profileScreen.includes('accessibilityLabel={profileEmail}'));
 assert(profileScreen.includes('profile.display_name'));
-assert(profileScreen.includes('profileLanguage'));
+assert(!profileScreen.includes('profileLanguage'));
+assert(
+  profileScreen.includes(
+    'accessibilityLabel={`${profile.display_name}, ${profileEmail}`}',
+  ),
+);
 assert(profileScreen.includes('ellipsizeMode="tail"'));
 assert(profileScreen.includes('numberOfLines={1}'));
 assert(profileScreen.includes('minWidth: 0'));

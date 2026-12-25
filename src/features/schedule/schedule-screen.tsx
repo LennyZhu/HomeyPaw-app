@@ -1,3 +1,4 @@
+import { useCareCheck } from '@/features/care/recent-care';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Crypto from 'expo-crypto';
 import { useQueryClient } from '@tanstack/react-query';
@@ -115,6 +116,7 @@ export default function ScheduleScreen() {
     scheduleQuery.isFetching &&
     !isManualRefreshing;
   const claimShift = useClaimCareShift(petId ?? '');
+  const check = useCareCheck(petId);
   const completeTask = useCompleteCareShiftTask(petId ?? '');
   const role = getScheduleRole(membersQuery.data ?? [], user?.id);
   const canAdd = role === 'owner' || role === 'member';
@@ -249,7 +251,17 @@ export default function ScheduleScreen() {
     if (!target || completionInFlight.current) return;
     completionInFlight.current = true;
     try {
-      await completeTask.mutateAsync({
+      if (
+        !(await check.confirm({
+          petId: target.pet_id,
+          type:
+            target.task_category === 'birthday' ? null : target.task_care_type,
+          occurredAt: input.occurredAt,
+          source: 'schedule',
+        }))
+      )
+        return;
+      const result = await completeTask.mutateAsync({
         careLogId: Crypto.randomUUID(),
         occurredAt: input.occurredAt ?? null,
         completionDurationMinutes: input.durationMinutes,
@@ -258,7 +270,13 @@ export default function ScheduleScreen() {
         shiftTaskId: target.shift_task_id,
       });
       setCompletionTarget(null);
-      showFeedback(t('schedule.feedback.completed'));
+      showFeedback(
+        t(
+          result?.completion_status === 'already_completed'
+            ? 'care.smart.already'
+            : 'schedule.feedback.completed',
+        ),
+      );
     } catch (error) {
       if (isScheduleAccessDenied(error)) {
         await handleAccessLoss();
@@ -489,10 +507,15 @@ export default function ScheduleScreen() {
 
       {completionTarget ? (
         <TaskCompletionModal
+          petId={
+            completionTarget.task_category === 'birthday'
+              ? undefined
+              : completionTarget.pet_id
+          }
           careType={completionTarget.task_care_type}
           scheduledFor={completionTarget.source_scheduled_for}
           timeZone={completionTarget.task_time_zone}
-          isCompleting={completeTask.isPending}
+          isCompleting={check.checking || completeTask.isPending}
           onClose={() => setCompletionTarget(null)}
           onComplete={complete}
           title={completionTarget.task_title}

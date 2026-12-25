@@ -247,6 +247,7 @@ const { TaskCompletionModal } = load(
     },
     '@/config/orientation': { modalSupportedOrientations: ['portrait'] },
     '@/features/care/check-in-appearance': { checkInAppearance: {} },
+    '@/features/care/components/last-care': { LastCare: 'LastCare' },
     '@/features/care/components/care-editor': {
       CareActivityHeader: 'CareActivityHeader',
     },
@@ -460,6 +461,263 @@ for (const updateWhileTyping of [true, false]) {
   renderTime().onBlur();
   assert.equal(changes.at(-1), expectedTime);
 }
-console.log(
-  'PASS: zoned time updates before blur only for the completion sheet.',
-);
+console.log('PASS: zoned input updates before blur when opted in.');
+
+{
+  assert.match(
+    read('src/features/care/components/care-form.tsx'),
+    /<CareDateTimeField\s+updateWhileTyping/u,
+  );
+  states = [];
+  cursor = 0;
+  let formValue = planned;
+  const input = nodes(
+    CareDateTimeField({
+      value: planned,
+      updateWhileTyping: true,
+      onChange: (value) => {
+        formValue = value;
+      },
+    }),
+  ).find((n) => n.type === 'TextInput').props;
+  for (const text of [
+    '2026-10-14 12:',
+    '2026-02-30 10:10',
+    '2026-10-14 24:00',
+    '',
+  ]) {
+    input.onChangeText(text);
+    assert.equal(
+      formValue,
+      '',
+      'Invalid edits must not submit the previous time',
+    );
+  }
+  input.onChangeText('2026-10-14 12:34');
+  assert.equal(formValue, new Date(2026, 9, 14, 12, 34).toISOString());
+  input.onChangeText('2026-10-14T12:35');
+  assert.equal(formValue, new Date(2026, 9, 14, 12, 35).toISOString());
+  const native = load(
+    'src/features/care/components/care-date-time-field.native.tsx',
+    {
+      react,
+      'react/jsx-runtime': { jsx, jsxs: jsx },
+      'react-native': {
+        View: 'View',
+        Pressable: 'Pressable',
+        Platform: { OS: 'ios' },
+        StyleSheet: { create: (x) => x },
+      },
+      '@react-native-community/datetimepicker': {
+        __esModule: true,
+        default: 'Picker',
+      },
+      'react-i18next': { useTranslation: () => ({ i18n: { language: 'en' } }) },
+      '@/components/app-text': { AppText: 'AppText' },
+      '@/features/schedule/care-completion-time': {
+        actualCareTimeFromFields,
+        careTimeFields,
+      },
+      '@/theme': tokens,
+      '@/theme/home-and-tabs': { homeColors: {} },
+    },
+  );
+  states = [];
+  function picker(type) {
+    cursor = 0;
+    return nodes(
+      native.CareDateTimeField({
+        value: planned,
+        onChange: (v) => {
+          formValue = v;
+        },
+      }),
+    ).find((n) => n.type === type).props;
+  }
+  picker('Pressable').onPress();
+  picker('Picker').onValueChange({}, new Date('2026-10-14T06:05:00Z'));
+  assert.equal(formValue, '2026-10-14T06:05:00.000Z');
+  console.log(
+    'PASS: immediate save sees the latest local and native picker values without blur.',
+  );
+}
+
+// Run the production check against a read-only in-memory care log transport.
+{
+  const proximity = load('src/features/care/care-proximity.ts');
+  const at = Date.parse('2026-12-26T00:05:00+08:00');
+  const iso = (minutes) => new Date(at + minutes * 60000).toISOString();
+  for (const [type, minutes] of Object.entries({
+    feeding: 60,
+    walk: 30,
+    medicine: 1440,
+    bath: 1440,
+    grooming: 1440,
+  })) {
+    for (const sign of [-1, 1]) {
+      assert.equal(proximity.isNearby(type, iso(sign * minutes), at), true);
+      assert.equal(
+        proximity.isNearby(type, iso(sign * (minutes + 1)), at),
+        false,
+      );
+    }
+  }
+  const base = {
+    pet_id: 'a',
+    care_type: 'feeding',
+    performed_by: 'family',
+    time_zone: 'Asia/Hong_Kong',
+    occurred_at: iso(-10),
+  };
+  const rows = [
+    { ...base, id: 'new', occurred_at: iso(180) },
+    { ...base, id: 'old' },
+    { ...base, id: 'self', performed_by: 'me', occurred_at: iso(15) },
+    { ...base, id: 'med', care_type: 'medicine' },
+    { ...base, id: 'energy', care_type: 'health', health_subtype: 'energy' },
+  ];
+  let reads = 0,
+    failed = false,
+    blur,
+    dialog;
+  const db = {
+    from(table) {
+      assert.equal(table, 'care_logs');
+      reads++;
+      let data = rows.slice();
+      return {
+        select() {
+          return this;
+        },
+        eq(k, v) {
+          data = data.filter((x) => x[k] === v);
+          return this;
+        },
+        neq(k, v) {
+          data = data.filter((x) => x[k] !== v);
+          return this;
+        },
+        gte(k, v) {
+          data = data.filter((x) => x[k] >= v);
+          return this;
+        },
+        lte(k, v) {
+          data = data.filter((x) => x[k] <= v);
+          return this;
+        },
+        order(k) {
+          if (k === 'occurred_at')
+            data.sort((a, b) => b[k].localeCompare(a[k]));
+          return this;
+        },
+        limit(n) {
+          assert.equal(n, 1);
+          return this;
+        },
+        maybeSingle: () => ({
+          data: data[0] ?? null,
+          error: failed ? new Error('offline') : null,
+        }),
+      };
+    },
+  };
+  const { fetchRecentCare, useCareCheck } = load(
+    'src/features/care/recent-care.ts',
+    {
+      './care-proximity': proximity,
+      './care-queries': { careKeys: { performers: () => [] } },
+      '@/lib/supabase/client': { requireSupabase: () => db },
+      '@/features/auth/auth-context': {
+        useAuth: () => ({ user: { id: 'me' } }),
+      },
+      '@/features/family/historical-actor': load(
+        'src/features/family/historical-actor.ts',
+      ),
+      '@tanstack/react-query': {
+        useQueryClient: () => ({
+          fetchQuery: async () => [{ userId: 'family', displayName: 'Lee' }],
+        }),
+      },
+      'expo-router': {
+        useFocusEffect: (fn) => {
+          blur = fn();
+        },
+      },
+      react: {
+        useCallback: (fn) => fn,
+        useRef: (current) => ({ current }),
+        useState: (v) => [v, () => {}],
+      },
+      'react-native': {
+        Alert: {
+          alert: (title, body, buttons) => {
+            dialog = { title, body, buttons };
+          },
+        },
+      },
+      'react-i18next': {
+        useTranslation: () => ({ t: (key) => key, i18n: { language: 'en' } }),
+      },
+    },
+  );
+  assert.equal((await fetchRecentCare('a', 'feeding', null)).id, 'new');
+  assert.equal(await fetchRecentCare('b', 'feeding', null), null);
+  assert.equal(await fetchRecentCare('a', 'health', 'stool'), null);
+  assert.equal((await fetchRecentCare('a', 'health', 'energy')).id, 'energy');
+  const bounds = proximity.careBounds('feeding', at);
+  assert.equal(
+    (await fetchRecentCare('a', 'feeding', null, bounds)).id,
+    'self',
+  );
+  assert.equal(
+    (await fetchRecentCare('a', 'feeding', null, bounds, 'self')).id,
+    'old',
+  );
+  function CareCheckHarness() {
+    return useCareCheck('a');
+  }
+  const { confirm } = CareCheckHarness();
+  const input = {
+    petId: 'a',
+    type: 'feeding',
+    occurredAt: iso(0),
+    source: 'manual',
+    careId: 'self',
+  };
+  const before = reads;
+  for (const type of ['other', 'health', null])
+    assert.equal(await confirm({ ...input, type }), true);
+  assert.equal(await confirm({ ...input, petId: 'b' }), false);
+  assert.equal(reads, before);
+  assert.equal(await confirm({ ...input, type: 'walk' }), true);
+  for (const source of ['manual', 'reminder', 'schedule']) {
+    dialog = null;
+    const result = confirm({ ...input, source });
+    assert.equal(await confirm(input), false);
+    await new Promise(setImmediate);
+    assert.ok(dialog.body.includes('Lee'));
+    assert.ok(dialog.body.includes('care.smart.' + source));
+    dialog.buttons[0].onPress();
+    assert.equal(await result, false);
+  }
+  const med = confirm({ ...input, type: 'medicine' });
+  await new Promise(setImmediate);
+  assert.match(dialog.body, /care.smart.medicine/u);
+  dialog.buttons[1].onPress();
+  assert.equal(await med, true);
+  failed = true;
+  const offline = confirm(input);
+  await new Promise(setImmediate);
+  assert.equal(dialog.title, 'care.smart.unavailable');
+  dialog.buttons[1].onPress();
+  assert.equal(await offline, true);
+  failed = false;
+  const stale = confirm(input);
+  await new Promise(setImmediate);
+  blur();
+  dialog.buttons[1].onPress();
+  assert.equal(await stale, false);
+  console.log(
+    'PASS: care windows, backdating, midnight, pet/subtype isolation, self and family, retry ID, cancellation, double tap, medicine, offline and stale scope.',
+  );
+}

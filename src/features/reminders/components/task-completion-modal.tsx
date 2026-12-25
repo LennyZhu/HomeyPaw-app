@@ -1,3 +1,4 @@
+import { LastCare } from '@/features/care/components/last-care';
 import { useRef, useState } from 'react';
 import {
   Modal,
@@ -23,6 +24,7 @@ import { CareDateTimeField } from '@/features/care/components/care-date-time-fie
 import { isValidActualCareTime } from '@/features/schedule/care-completion-time';
 
 type Props = {
+  petId?: string | undefined;
   careType: CareType | null;
   scheduledFor?: string;
   timeZone?: string;
@@ -38,6 +40,7 @@ type Props = {
 };
 
 export function TaskCompletionModal({
+  petId,
   careType,
   scheduledFor,
   timeZone,
@@ -134,6 +137,16 @@ export function TaskCompletionModal({
           >
             <View style={styles.group}>
               <CareActivityHeader appearance={appearance} label={title} />
+              {petId &&
+              careType &&
+              careType !== 'other' &&
+              careType !== 'health' ? (
+                <LastCare
+                  petId={petId}
+                  type={careType}
+                  occurredAt={actualTime}
+                />
+              ) : null}
               {scheduledFor ? (
                 <View style={styles.field}>
                   <AppText style={styles.label}>

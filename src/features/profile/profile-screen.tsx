@@ -110,7 +110,7 @@ function MenuRow({
 }
 
 export default function ProfileScreen() {
-  const { i18n, t } = useTranslation();
+  const { t } = useTranslation();
   const router = useRouter();
   const tabBarHeight = useBottomTabBarHeight();
   const { showFeedback } = useFeedback();
@@ -132,8 +132,6 @@ export default function ProfileScreen() {
     isPending: isLoading,
   });
   const profileEmail = user?.email ?? t('profile.emailUnavailable');
-  const profileLanguage =
-    i18n.resolvedLanguage === 'en' ? t('profile.english') : t('profile.zhHK');
   const showFamilyPlan = isFamilyPlusAvailable();
 
   useFocusEffect(
@@ -224,7 +222,7 @@ export default function ProfileScreen() {
         <>
           <Pressable
             accessibilityHint={t('profile.editProfile')}
-            accessibilityLabel={`${profile.display_name}, ${profileEmail}, ${profileLanguage}`}
+            accessibilityLabel={`${profile.display_name}, ${profileEmail}`}
             accessibilityRole="button"
             onPress={() => router.push('/edit-profile')}
             style={({ pressed }) => [
@@ -265,9 +263,6 @@ export default function ProfileScreen() {
                 variant="subheadline"
               >
                 {profileEmail}
-              </AppText>
-              <AppText style={styles.language} variant="footnote">
-                {profileLanguage}
               </AppText>
             </View>
             <Chevron />
@@ -396,7 +391,6 @@ const styles = StyleSheet.create({
   },
   email: { flexShrink: 1 },
   detail: { fontSize: 14, lineHeight: 20, color: homeColors.secondaryText },
-  language: { fontSize: 13, lineHeight: 18, color: homeColors.secondaryText },
   familyPlanCard: {
     marginTop: 20,
     padding: 16,

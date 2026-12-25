@@ -129,7 +129,9 @@ async function fetchCareLog(careLogId: string) {
   return data;
 }
 
-async function fetchCarePerformers(petId: string): Promise<CarePerformer[]> {
+export async function fetchCarePerformers(
+  petId: string,
+): Promise<CarePerformer[]> {
   const { data, error } = await requireSupabase().rpc(
     'get_pet_care_performers',
     { target_pet_id: petId },

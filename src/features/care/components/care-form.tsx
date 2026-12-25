@@ -1,3 +1,4 @@
+import { LastCare } from '@/features/care/components/last-care';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useMemo, type ReactElement } from 'react';
@@ -16,6 +17,7 @@ import { careTypeIcons } from '../care-types';
 import { CareDateTimeField } from './care-date-time-field';
 
 type Props = {
+  newCarePetId?: string;
   checkInHeader?: ReactElement;
   careType: CareType;
   timeZone?: string | undefined;
@@ -31,6 +33,7 @@ type Props = {
 const durationShortcuts = [15, 30, 45, 60];
 
 export function CareForm({
+  newCarePetId,
   checkInHeader,
   careType,
   timeZone,
@@ -95,15 +98,26 @@ export function CareForm({
           control={control}
           name="occurredAt"
           render={({ field, fieldState }) => (
-            <CareDateTimeField
-              checkIn={checkIn}
-              timeZone={timeZone}
-              allowFutureMinutes={allowFutureMinutes}
-              error={fieldState.error?.message}
-              label={t('care.fields.occurredAt')}
-              onChange={field.onChange}
-              value={field.value}
-            />
+            <>
+              {newCarePetId && careType !== 'other' ? (
+                <LastCare
+                  petId={newCarePetId}
+                  type={careType}
+                  subtype={healthSubtype}
+                  occurredAt={field.value}
+                />
+              ) : null}
+              <CareDateTimeField
+                updateWhileTyping
+                checkIn={checkIn}
+                timeZone={timeZone}
+                allowFutureMinutes={allowFutureMinutes}
+                error={fieldState.error?.message}
+                label={t('care.fields.occurredAt')}
+                onChange={field.onChange}
+                value={field.value}
+              />
+            </>
           )}
         />
 

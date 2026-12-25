@@ -939,6 +939,66 @@ likeButtons(inline().composer)
 await Promise.resolve();
 assert.deepEqual(actionsSent.at(-1), { body: 'Reply', replyTo: myComment.id });
 assert.equal(find(inline().composer, 'TextInput').props.value, '');
+{
+  const action = (name) =>
+    likeButtons(inline().composer).find(
+      (n) => n.props.accessibilityLabel === name,
+    ).props;
+  const send = () => action('posts.comments.send');
+  const text = () => find(inline().composer, 'TextInput').props;
+  const removed = () =>
+    nodes(inline().composer).some(
+      (n) => n.props.children === 'posts.comments.replyUnavailable',
+    );
+  const original = commentQuery;
+  replyButton().props.onPress();
+  text().onChangeText('keep this');
+  commentQuery = {
+    isSuccess: true,
+    data: { pages: [{ rows: [] }] },
+    hasNextPage: true,
+  };
+  assert.equal(removed(), false);
+  assert(!send().disabled);
+  commentQuery.hasNextPage = false;
+  assert(removed());
+  assert(send().disabled);
+  const before = actionsSent.length;
+  send().onPress();
+  assert.equal(actionsSent.length, before);
+  action('common.cancel').onPress();
+  assert.equal(text().value, 'keep this');
+  assert.equal(actionsSent.length, before);
+  send().onPress();
+  await Promise.resolve();
+  assert.deepEqual(actionsSent.at(-1), { body: 'keep this' });
+  commentQuery = original;
+  replyButton().props.onPress();
+  text().onChangeText('draft');
+  const normal = commentSession.comment;
+  let message = 'comment request conflict';
+  commentSession.comment = () => async () => {
+    throw { code: '22023', message };
+  };
+  send().onPress();
+  await Promise.resolve();
+  assert(!removed());
+  assert(!send().disabled);
+  message = 'invalid reply target';
+  send().onPress();
+  await Promise.resolve();
+  assert(removed());
+  assert(send().disabled);
+  text().onChangeText('updated draft');
+  assert(send().disabled);
+  action('common.cancel').onPress();
+  assert.equal(text().value, 'updated draft');
+  assert(!send().disabled);
+  commentSession.comment = normal;
+  console.log(
+    'PASS: deleted parent, paged refresh, conflict handling and explicit conversion with draft intact.',
+  );
+}
 assert.deepEqual(
   Object.keys(en.posts.comments),
   Object.keys(zh.posts.comments),

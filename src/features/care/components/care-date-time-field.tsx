@@ -46,10 +46,23 @@ export function CareDateTimeField({
 }: Props) {
   const [draft, setDraft] = useState(() => toLocalInputValue(value, timeZone));
 
-  const updateZonedTime = (text: string, zone: string) => {
-    const [day = '', time = ''] = text.split(/[T ]/u);
-    onChange(actualCareTimeFromFields(day, time, zone) ?? '');
-  };
+  function updateTime(text: string) {
+    const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})$/u.exec(text);
+    if (!match) return onChange('');
+    const [, day, time] = match;
+    if (timeZone) {
+      return onChange(actualCareTimeFromFields(day!, time!, timeZone) ?? '');
+    }
+    // Reject invalid calendar dates and local times rolled forward by Date.
+    const local = `${day}T${time}`;
+    const date = new Date(local);
+    onChange(
+      Number.isFinite(date.getTime()) &&
+        toLocalInputValue(date.toISOString()) === local
+        ? date.toISOString()
+        : '',
+    );
+  }
   return (
     <View style={styles.field}>
       <AppText
@@ -62,20 +75,11 @@ export function CareDateTimeField({
         accessibilityLabel={label}
         editable={editable}
         onBlur={() => {
-          if (timeZone) {
-            updateZonedTime(draft, timeZone);
-            return;
-          }
-          const date = new Date(draft);
-          if (Number.isFinite(date.getTime())) {
-            onChange(date.toISOString());
-          } else {
-            setDraft(toLocalInputValue(value, timeZone));
-          }
+          if (!updateWhileTyping) updateTime(draft);
         }}
         onChangeText={(text) => {
           setDraft(text);
-          if (updateWhileTyping && timeZone) updateZonedTime(text, timeZone);
+          if (updateWhileTyping) updateTime(text);
         }}
         placeholder="YYYY-MM-DD HH:mm"
         placeholderTextColor={lightColors.textTertiary}

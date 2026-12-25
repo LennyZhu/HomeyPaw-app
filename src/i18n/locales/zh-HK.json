@@ -283,6 +283,7 @@
     "comments": {
       "reply": "回覆",
       "replying": "回覆 {{name}}",
+      "replyUnavailable": "原留言已刪除。取消回覆後，可改為一般留言。",
       "removedParent": "原留言已刪除",
       "title": "留言",
       "count_one": "{{count}} 則留言",
@@ -1221,6 +1222,25 @@
     }
   },
   "care": {
+    "smart": {
+      "last": "上次記錄",
+      "near": "相近時間已有記錄",
+      "now": "剛剛",
+      "minutes_one": "{{count}} 分鐘前",
+      "minutes_other": "{{count}} 分鐘前",
+      "hours_one": "{{count}} 小時前",
+      "hours_other": "{{count}} 小時前",
+      "medicine": "請先核對藥物名稱及劑量。",
+      "confirm": "相近時間已有「{{type}}」記錄",
+      "manual": "這是另一次照顧嗎？",
+      "reminder": "完成此提醒會新增一筆照顧記錄。要繼續嗎？",
+      "schedule": "完成此排班任務會新增一筆照顧記錄。要繼續嗎？",
+      "save": "仍要儲存",
+      "complete": "仍要完成",
+      "unavailable": "未能核對近期記錄",
+      "verify": "請先向家人確認，以免重複記錄。要繼續嗎？",
+      "already": "這項任務已完成，沒有重複記錄。"
+    },
     "types": {
       "feeding": "餵食",
       "walk": "散步",

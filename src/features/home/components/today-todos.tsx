@@ -1,3 +1,4 @@
+import { useCareCheck } from '@/features/care/recent-care';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { type Href, useRouter } from 'expo-router';
@@ -50,6 +51,7 @@ export function TodayTodos({
   const { showFeedback } = useFeedback();
   const { width, fontScale } = useWindowDimensions();
   const compact = width < 365 || fontScale > 1.2;
+  const check = useCareCheck(canWrite && !failed ? pending[0]?.pet_id : null);
   const mutation = useCompleteCareTask();
   const busy = useRef(false);
   const [selection, setSelection] = useState<CareTaskOccurrence | null>(null);
@@ -78,12 +80,22 @@ export function TodayTodos({
       return;
     busy.current = true;
     try {
-      await mutation.mutateAsync({
+      if (
+        !(await check.confirm({
+          petId: item.pet_id,
+          type: item.task_category === 'birthday' ? null : item.care_type,
+          source: 'reminder',
+        }))
+      )
+        return;
+      const result = await mutation.mutateAsync({
         ...input,
         taskId: item.task_id,
         scheduledFor: item.scheduled_for,
       });
       setSelection(null);
+      if (result?.completion_status === 'already_completed')
+        showFeedback(t('care.smart.already'), 'info');
     } catch {
       if (target) return t('reminders.errors.complete');
       showFeedback(t('reminders.errors.complete'), 'error');
@@ -147,8 +159,10 @@ export function TodayTodos({
             accessibilityLabel={
               t('reminders.complete.action') + ' · ' + item.title + ' ' + time
             }
-            disabled={!actionable || mutation.isPending}
-            accessibilityState={{ disabled: !actionable || mutation.isPending }}
+            disabled={!actionable || check.checking || mutation.isPending}
+            accessibilityState={{
+              disabled: !actionable || check.checking || mutation.isPending,
+            }}
             onPress={() => begin(today)}
             style={({ pressed }) => [styles.button, pressed && styles.pressed]}
           >
@@ -156,7 +170,7 @@ export function TodayTodos({
               name={actionable ? 'checkmark-circle-outline' : 'time-outline'}
               size={actionable ? 25 : 20}
               color={
-                actionable && !mutation.isPending
+                actionable && !check.checking && !mutation.isPending
                   ? checkInAppearance.walk.ink
                   : colors.secondaryText
               }
@@ -221,11 +235,14 @@ export function TodayTodos({
       )}
       {target ? (
         <TaskCompletionModal
+          petId={
+            target.task_category === 'birthday' ? undefined : target.pet_id
+          }
           key={target.task_id + target.scheduled_for}
           careType={target.care_type}
           title={target.title}
           visible
-          isCompleting={mutation.isPending}
+          isCompleting={check.checking || mutation.isPending}
           onClose={() => setSelection(null)}
           onComplete={(input) => complete(target, input)}
         />
