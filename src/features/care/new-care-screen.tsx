@@ -1,25 +1,31 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { EmptyState } from '@/components/empty-state';
-import { useFeedback } from '@/components/feedback-provider';
 import { IconButton } from '@/components/icon-button';
+import { useFeedback } from '@/components/feedback-provider';
 import { LoadingView } from '@/components/loading-view';
 import { Screen } from '@/components/screen';
 import { PetSwitcherModal } from '@/features/pets/components/pet-switcher-modal';
+import { NoPetState } from '@/features/pets/components/no-pet-state';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import { logError } from '@/lib/logger';
-import { lightColors, radius, spacing } from '@/theme';
+import { spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 import type { CareFormValues } from './care-schema';
 import { isCareType, isHealthObservationType } from './care-types';
 import { useCreateCareLog } from './care-queries';
+import { checkInAppearance } from './check-in-appearance';
+import {
+  CareEditor,
+  CareEditorPet,
+  CareActivityHeader,
+} from './components/care-editor';
 import { CareForm } from './components/care-form';
 
 function createCareSession() {
@@ -54,126 +60,126 @@ export default function NewCareScreen() {
     }, []),
   );
 
-  if (petsState.isPending)
+  if (petsState.isPending && !petsState.isError)
     return <LoadingView label={t('pets.loading.list')} />;
 
-  if (
-    !isCareType(type) ||
-    (type === 'health' && !isHealthObservationType(subtype))
-  ) {
-    return (
-      <Screen contentContainerStyle={styles.empty}>
-        <AppText tone="error">{t('care.errors.invalidType')}</AppText>
-        <AppButton label={t('common.back')} onPress={() => router.back()} />
-      </Screen>
-    );
-  }
-
-  if (petsState.isError) {
-    return (
-      <Screen contentContainerStyle={styles.empty}>
-        <AppText tone="error">{t('pets.errors.load')}</AppText>
-        <AppButton
-          label={t('common.retry')}
-          onPress={() => void petsState.refetch()}
-          variant="secondary"
-        />
-      </Screen>
-    );
-  }
-
-  if (!petsState.currentPet) {
-    return (
-      <Screen contentContainerStyle={styles.empty}>
-        <EmptyState
-          actionLabel={t('pets.empty.action')}
-          body={t('care.empty.noPetBody')}
-          icon="paw-outline"
-          onActionPress={() => router.push('/pets/new')}
-          title={t('care.empty.noPetTitle')}
-        />
-      </Screen>
-    );
-  }
   const healthSubtype =
     type === 'health' && isHealthObservationType(subtype) ? subtype : null;
-
-  return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <View style={styles.header}>
-        <IconButton
-          accessibilityLabel={t('common.back')}
-          icon="chevron-back"
+  const validType = isCareType(type);
+  const kind = validType && type !== 'health' ? type : healthSubtype;
+  if (!validType || !kind) {
+    return (
+      <Screen
+        modal
+        scroll
+        style={styles.screen}
+        contentContainerStyle={styles.empty}
+      >
+        <AppText tone="error">{t('care.errors.invalidType')}</AppText>
+        <AppButton
+          style={styles.button}
+          label={t('common.back')}
           onPress={() => router.back()}
         />
-        <View style={styles.headerCopy}>
-          <AppText accessibilityRole="header" variant="title1">
-            {type === 'health'
-              ? t('care.health.record')
-              : t('care.create.title')}
-          </AppText>
-          <AppText tone="secondary" variant="footnote">
-            {type === 'health'
-              ? t('care.health.subtitle')
-              : t('care.create.subtitle')}
-          </AppText>
-        </View>
-      </View>
-      {petsState.pets.length > 1 ? (
-        <Pressable
-          accessibilityLabel={t('care.form.changePet')}
-          accessibilityRole="button"
-          onPress={() => setIsSwitcherOpen(true)}
-          style={({ pressed }) => [
-            styles.petSelector,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons
-            color={lightColors.secondary}
-            name="paw-outline"
-            size={20}
-          />
-          <View style={styles.petSelectorCopy}>
-            <AppText tone="secondary" variant="footnote">
-              {t('care.form.forPet')}
+      </Screen>
+    );
+  }
+
+  if (petsState.isError || !petsState.currentPet) {
+    return (
+      <Screen
+        modal
+        scroll
+        style={styles.screen}
+        contentContainerStyle={styles.empty}
+      >
+        <IconButton
+          icon="chevron-back"
+          size={24}
+          color={homeColors.text}
+          accessibilityLabel={t('common.back')}
+          style={styles.back}
+          onPress={() => router.back()}
+        />
+        {petsState.isError ? (
+          <View style={styles.failure}>
+            <AppText accessibilityRole="alert" style={styles.message}>
+              {t('pets.errors.load')}
             </AppText>
-            <AppText variant="headline">{petsState.currentPet.name}</AppText>
+            <AppButton
+              label={t('common.retry')}
+              onPress={() => void petsState.refetch()}
+              style={styles.button}
+            />
           </View>
-          <AppText tone="brand" variant="footnote">
-            {t('care.form.changePet')}
-          </AppText>
-        </Pressable>
-      ) : null}
-      <CareForm
-        careType={type}
-        healthSubtype={healthSubtype}
-        initialValues={session.initialValues}
-        key={session.careId}
-        onSubmit={async (values) => {
-          setSubmitError(null);
-          try {
-            await createCare.mutateAsync({
-              careId: session.careId,
-              careType: type,
-              healthSubtype,
-              petId: petsState.currentPet!.id,
-              values,
-            });
-            showFeedback(t('care.create.saved'));
-            router.replace('/');
-          } catch (error) {
-            logError('care-create', error);
-            setSubmitError(t('care.errors.create'));
+        ) : (
+          <NoPetState
+            petsState={petsState}
+            title={t('care.empty.noPetTitle')}
+            body={t('care.empty.noPetBody')}
+          />
+        )}
+      </Screen>
+    );
+  }
+
+  const appearance = checkInAppearance[kind];
+  const pet = petsState.currentPet;
+  const switchable = petsState.pets.length > 1;
+  const activity = healthSubtype
+    ? t(`care.health.subtypes.${healthSubtype}`)
+    : t(`care.types.${type}`);
+  const subtitle =
+    type === 'health' ? t('care.health.subtitle') : t('care.create.subtitle');
+  return (
+    <>
+      <CareEditor
+        title={type === 'health' ? t('care.health.record') : t('care.home.add')}
+      >
+        <CareEditorPet
+          pet={pet}
+          onSwitch={switchable ? () => setIsSwitcherOpen(true) : undefined}
+        />
+        <CareForm
+          checkInHeader={
+            <CareActivityHeader
+              appearance={appearance}
+              label={activity}
+              hint={subtitle}
+            />
           }
-        }}
-        petName={petsState.currentPet.name}
-        submitError={submitError}
-        submitLabel={
-          type === 'health' ? t('care.health.submit') : t('care.create.submit')
-        }
-      />
+          careType={type}
+          healthSubtype={healthSubtype}
+          initialValues={session.initialValues}
+          key={session.careId}
+          onSubmit={async (values) => {
+            setSubmitError(null);
+            try {
+              await createCare.mutateAsync({
+                careId: session.careId,
+                careType: type,
+                healthSubtype,
+                petId: petsState.currentPet!.id,
+                values,
+              });
+              showFeedback(t('care.create.saved'));
+              router.replace('/');
+            } catch (error) {
+              logError('care-create', error);
+              setSubmitError(t('care.errors.create'));
+            }
+          }}
+          petName={petsState.currentPet.name}
+          submitError={submitError}
+          submitLabel={
+            type === 'health'
+              ? t('care.health.submit')
+              : t('care.create.submit')
+          }
+        />
+      </CareEditor>
       <PetSwitcherModal
+        canAddPet={petsState.canAddPet}
         currentPetId={petsState.currentPetId}
         onAddPet={() => {
           setIsSwitcherOpen(false);
@@ -189,34 +195,24 @@ export default function NewCareScreen() {
         pets={petsState.pets}
         visible={isSwitcherOpen}
       />
-    </Screen>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: spacing.xxl,
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.sm,
+  failure: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
   },
+  message: { textAlign: 'center', color: homeColors.danger },
+  screen: { backgroundColor: homeColors.background },
+  back: { backgroundColor: 'transparent' },
   empty: {
     gap: spacing.lg,
     justifyContent: 'center',
     paddingBottom: spacing.huge,
   },
-  header: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
-  headerCopy: { flex: 1, gap: spacing.xxs },
-  petSelector: {
-    minHeight: 62,
-    alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    gap: spacing.md,
-    padding: spacing.md,
-  },
-  petSelectorCopy: { flex: 1, gap: spacing.xxs },
-  pressed: { opacity: 0.62 },
+  button: { backgroundColor: homeColors.controlText },
 });

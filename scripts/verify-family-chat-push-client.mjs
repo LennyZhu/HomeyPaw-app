@@ -40,6 +40,37 @@ const target = {
   expo_push_token: 'ExpoPushToken[fixturetoken00]',
   recipient_locale: 'zh-HK',
 };
+const interaction = { type: 'journal_interaction', notificationId: messageId };
+for (const [kind, en, zh] of [
+  ['journal_like', 'liked', '讚好'],
+  ['journal_comment', 'commented', '留言'],
+]) {
+  for (const [locale, word] of [
+    ['en', en],
+    ['zh-HK', zh],
+  ]) {
+    const payload = buildFamilyPushMessage(
+      {
+        ...event,
+        event_type: kind,
+        activity_kind: 'journal',
+        pet_id: otherFamily,
+      },
+      { ...target, recipient_locale: locale },
+    );
+    assert.ok(payload.body.includes(word));
+    assert.deepEqual(payload.data, interaction);
+    assert.doesNotMatch(
+      JSON.stringify(payload),
+      /Jason|sensitive|private Pet|petId|familyId|actor|badge/,
+    );
+  }
+}
+assert.deepEqual(getFamilyPushNavigationTarget(interaction), interaction);
+assert.equal(
+  getFamilyPushNavigationTarget({ ...interaction, notificationId: 'bad' }),
+  null,
+);
 for (const [locale, named, generic] of [
   ['en', 'Jason sent a new message', 'You received a new family chat message'],
   ['zh-HK', 'Jason 發來一則新訊息', '你收到一則新的家庭聊天訊息'],
@@ -325,7 +356,15 @@ let membershipLookup = async () => ({
   data: role ? { role } : null,
   error: null,
 });
+let resolvedPost = otherFamily;
+const noticeOpens = [];
 const runtime = {
+  useQueryClient: () => ({ invalidateQueries: async () => undefined }),
+  inboxKey: (id) => ['journal-inbox', id],
+  readNotifications: async ({ id }) => {
+    noticeOpens.push(id);
+    return resolvedPost;
+  },
   router: {
     push: (href) => navigationCalls.push(['push', href]),
     replace: (href) => navigationCalls.push(['replace', href]),
@@ -387,6 +426,9 @@ const previousRuntime = globalThis.__chatPushNavigationRuntime;
 globalThis.__chatPushNavigationRuntime = runtime;
 try {
   const bindings = {
+    '@tanstack/react-query': 'const {useQueryClient}=runtime;',
+    '@/features/notifications/notification-queries':
+      'const {readNotifications,inboxKey}=runtime;',
     'expo-notifications': 'const Notifications=runtime.Notifications;',
     'expo-router': 'const {router,useRootNavigationState}=runtime;',
     react: 'const {useRef,useEffect}=runtime;',
@@ -497,6 +539,36 @@ try {
   assert.deepEqual(navigationCalls.at(-1), ['replace', '/']);
   currentFamily = familyId;
   render();
+  responseListener(
+    response('interaction', {
+      ...interaction,
+      url: `/reminders/${messageId}`,
+      petId: familyId,
+    }),
+  );
+  await flush();
+  assert.deepEqual(navigationCalls.at(-1), ['push', '/posts/' + otherFamily]);
+  responseListener(response('interaction', interaction));
+  await flush();
+  assert.deepEqual(noticeOpens, [messageId]);
+  resolvedPost = null;
+  responseListener(response('gone', interaction));
+  await flush();
+  assert.deepEqual(navigationCalls.at(-1), ['push', '/notifications']);
+  const previous = navigationCalls.length;
+  responseListener(
+    response('bad-interaction', {
+      ...interaction,
+      notificationId: 'bad',
+      url: `/reminders/${messageId}`,
+    }),
+  );
+  await flush();
+  assert.equal(navigationCalls.length, previous);
+  assert.deepEqual(petSelections, []);
+  console.log(
+    'PASS: private bilingual interaction pushes, tap deduplication, inbox resolution, unavailable target and URL isolation.',
+  );
   let resolveMembership;
   membershipLookup = () =>
     new Promise((resolve) => {

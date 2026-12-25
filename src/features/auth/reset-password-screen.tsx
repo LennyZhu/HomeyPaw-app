@@ -2,10 +2,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { TextInput } from 'react-native';
+import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
+import { homeColors as colors } from '@/theme/home-and-tabs';
 import { AppText } from '@/components/app-text';
 import { requireSupabase } from '@/lib/supabase/client';
 
@@ -16,7 +16,12 @@ import {
 } from './auth-schemas';
 import { useAuth } from './auth-context';
 import { AuthField } from './components/auth-field';
-import { AuthScreen } from './components/auth-screen';
+import {
+  AuthBackAction,
+  AuthFields,
+  AuthScreen,
+  AuthSubmit,
+} from './components/auth-screen';
 import { FormMessage } from './components/form-message';
 
 export default function ResetPasswordScreen() {
@@ -79,72 +84,109 @@ export default function ResetPasswordScreen() {
     }
   });
 
+  const backLabel =
+    session && !isPasswordRecovery
+      ? t('common.back')
+      : t('auth.checkEmail.backToSignIn');
+  const invalid = !isProcessingAuthCallback && !linkReady;
   return (
     <AuthScreen
-      subtitle={t('auth.resetPassword.subtitle')}
+      account="recovery"
+      footer={
+        invalid ? undefined : (
+          <AuthBackAction
+            label={backLabel}
+            onPress={() => void leaveRecovery()}
+          />
+        )
+      }
+      subtitle={linkReady ? t('auth.resetPassword.subtitle') : ''}
       title={t('auth.resetPassword.title')}
     >
       {isProcessingAuthCallback ? (
-        <AppText tone="secondary">{t('auth.resetPassword.preparing')}</AppText>
-      ) : !linkReady ? (
-        <FormMessage message={t('auth.resetPassword.invalidLink')} />
+        <View style={styles.preparing}>
+          <ActivityIndicator color={colors.controlText} />
+          <AppText
+            accessibilityLiveRegion="polite"
+            variant="subheadline"
+            style={styles.progressText}
+          >
+            {t('auth.resetPassword.preparing')}
+          </AppText>
+        </View>
+      ) : invalid ? (
+        <FormMessage account message={t('auth.resetPassword.invalidLink')} />
       ) : null}
-      {submitError ? <FormMessage message={submitError} /> : null}
+      {linkReady && submitError ? (
+        <FormMessage account message={submitError} />
+      ) : null}
       {linkReady ? (
         <>
-          <Controller
-            control={control}
-            name="password"
-            render={({ field, fieldState }) => (
-              <AuthField
-                autoComplete="new-password"
-                error={fieldState.error?.message}
-                label={t('auth.fields.password')}
-                onBlur={field.onBlur}
-                onChangeText={field.onChange}
-                onSubmitEditing={() => confirmRef.current?.focus()}
-                placeholder={t('auth.fields.passwordCreatePlaceholder')}
-                returnKeyType="next"
-                secureTextEntry
-                secureToggleLabel={t('auth.fields.togglePassword')}
-                textContentType="newPassword"
-                value={field.value}
-              />
-            )}
-          />
-          <Controller
-            control={control}
-            name="confirmPassword"
-            render={({ field, fieldState }) => (
-              <AuthField
-                autoComplete="new-password"
-                error={fieldState.error?.message}
-                label={t('auth.fields.confirmPassword')}
-                onBlur={field.onBlur}
-                onChangeText={field.onChange}
-                onSubmitEditing={() => void onSubmit()}
-                placeholder={t('auth.fields.confirmPasswordPlaceholder')}
-                ref={confirmRef}
-                returnKeyType="done"
-                secureTextEntry
-                secureToggleLabel={t('auth.fields.togglePassword')}
-                textContentType="newPassword"
-                value={field.value}
-              />
-            )}
-          />
-          <AppButton
+          <AuthFields>
+            <Controller
+              control={control}
+              name="password"
+              render={({ field, fieldState }) => (
+                <AuthField
+                  grouped
+                  ref={field.ref}
+                  autoComplete="new-password"
+                  error={fieldState.error?.message}
+                  label={t('auth.fields.password')}
+                  onBlur={field.onBlur}
+                  onChangeText={field.onChange}
+                  onSubmitEditing={() => confirmRef.current?.focus()}
+                  placeholder={t('auth.fields.passwordCreatePlaceholder')}
+                  returnKeyType="next"
+                  secureTextEntry
+                  secureToggleLabel={t('auth.fields.togglePassword')}
+                  textContentType="newPassword"
+                  value={field.value}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="confirmPassword"
+              render={({ field, fieldState }) => (
+                <AuthField
+                  grouped
+                  autoComplete="new-password"
+                  error={fieldState.error?.message}
+                  label={t('auth.fields.confirmPassword')}
+                  onBlur={field.onBlur}
+                  onChangeText={field.onChange}
+                  onSubmitEditing={() => void onSubmit()}
+                  ref={confirmRef}
+                  returnKeyType="done"
+                  secureTextEntry
+                  secureToggleLabel={t('auth.fields.togglePassword')}
+                  textContentType="newPassword"
+                  value={field.value}
+                />
+              )}
+            />
+          </AuthFields>
+          <AuthSubmit
             label={t('auth.resetPassword.submit')}
             loading={isSubmitting}
             onPress={() => void onSubmit()}
           />
         </>
       ) : null}
-      <AppButton
-        label={t('auth.checkEmail.backToSignIn')}
-        onPress={() => void leaveRecovery()}
-        variant="ghost"
-      />
+      {invalid ? (
+        <AuthSubmit label={backLabel} onPress={() => void leaveRecovery()} />
+      ) : null}
     </AuthScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  preparing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  progressText: { flexShrink: 1, color: colors.secondaryText },
+});

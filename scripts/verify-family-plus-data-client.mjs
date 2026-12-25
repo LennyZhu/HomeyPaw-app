@@ -44,7 +44,9 @@ const data = load('src/features/billing/family-plus-data.ts', {
   zod: { z },
   './family-plus-presentation': model,
 });
-const preview = load('src/features/billing/family-plus-preview.ts');
+const preview = load('src/features/billing/family-plus-preview.ts', {
+  './family-plus-presentation': model,
+});
 const keys = load('src/features/family/family-query-keys.ts');
 const user = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
   family = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';

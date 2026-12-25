@@ -7,7 +7,8 @@ import { Avatar } from '@/components/avatar';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
 import type { PetMemberSummary } from '@/features/family/family-queries';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
+import { checkInAppearance } from '@/features/care/check-in-appearance';
 
 import type {
   CareScheduleAssigneeGroup,
@@ -83,7 +84,7 @@ export function ScheduleAssigneeGroup({
         {isUnassigned ? (
           <View style={styles.unassignedAvatar}>
             <Ionicons
-              color={lightColors.warning}
+              color={checkInAppearance.feeding.ink}
               name="hand-left-outline"
               size={20}
             />
@@ -92,7 +93,8 @@ export function ScheduleAssigneeGroup({
           <Avatar
             accessibilityLabel={name}
             name={name}
-            size={42}
+            fallbackColors={journalAvatarColors}
+            size={38}
             source={createStorageImageSource(
               profileAvatarBucket,
               group.assigneeAvatarPath ?? '',
@@ -102,33 +104,19 @@ export function ScheduleAssigneeGroup({
         )}
         <View style={styles.headerCopy}>
           <View style={styles.nameRow}>
-            <AppText
-              maxFontSizeMultiplier={1.6}
-              numberOfLines={2}
-              style={styles.name}
-              variant="headline"
-            >
+            <AppText numberOfLines={2} style={styles.name} variant="headline">
               {name}
             </AppText>
-            <AppText
-              maxFontSizeMultiplier={1.6}
-              tone="secondary"
-              variant="footnote"
-            >
+            <AppText style={styles.detail} tone="secondary" variant="footnote">
               {t('schedule.groupItemCount', { count: group.items.length })}
             </AppText>
           </View>
-          <AppText
-            maxFontSizeMultiplier={1.6}
-            numberOfLines={2}
-            tone="secondary"
-            variant="footnote"
-          >
+          <AppText style={styles.detail} tone="secondary" variant="footnote">
             {statusSummary}
           </AppText>
         </View>
         <Ionicons
-          color={lightColors.textSecondary}
+          color={homeColors.secondaryText}
           name={expanded ? 'chevron-down' : 'chevron-forward'}
           size={20}
         />
@@ -160,42 +148,55 @@ export function ScheduleAssigneeGroup({
 
 const styles = StyleSheet.create({
   group: {
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.lg,
+    backgroundColor: homeColors.surface,
+    borderRadius: 18,
     overflow: 'hidden',
   },
   header: {
-    minHeight: 72,
+    minHeight: 68,
     alignItems: 'center',
     flexDirection: 'row',
-    gap: spacing.md,
-    padding: spacing.lg,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   unassignedAvatar: {
-    width: 42,
-    height: 42,
+    width: 38,
+    height: 38,
     alignItems: 'center',
-    backgroundColor: '#FFF4DD',
-    borderColor: lightColors.warning,
-    borderRadius: radius.full,
-    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: checkInAppearance.feeding.tint,
+    borderRadius: 19,
     justifyContent: 'center',
   },
-  headerCopy: { flex: 1, gap: spacing.xxs },
+  headerCopy: { flex: 1, gap: 3 },
   nameRow: {
     alignItems: 'baseline',
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    columnGap: 8,
+    rowGap: 2,
   },
-  name: { flexShrink: 1 },
+  name: {
+    flexShrink: 1,
+    fontSize: 16,
+    lineHeight: 22,
+    color: homeColors.text,
+    fontWeight: '600',
+  },
+  detail: {
+    color: homeColors.secondaryText,
+    fontSize: 13,
+    lineHeight: 18,
+    maxWidth: '100%',
+  },
   shifts: {
-    borderTopColor: lightColors.border,
+    borderTopColor: homeColors.border,
     borderTopWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: 14,
   },
   shiftDivider: {
-    borderTopColor: lightColors.border,
+    borderTopColor: homeColors.border,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  pressed: { opacity: 0.66 },
+  pressed: { opacity: 0.65 },
 });

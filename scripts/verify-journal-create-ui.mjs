@@ -41,7 +41,7 @@ assert.equal(journal.includes('styles.petSelector'), false);
 assert.equal(journal.includes('setCurrentPetId'), false);
 assert.equal(journal.includes("router.push('/pets/new')"), false);
 assert.ok(journal.includes('const petId = petsState.currentPetId'));
-assert.ok(journal.includes('usePosts(petId, dateRange)'));
+assert.ok(journal.includes('usePosts(petId, dateRange, filter)'));
 assert.ok(journal.includes('usePetPostAuthors(petId)'));
 assert.ok(journal.includes('styles.titleRow'));
 assert.ok(journal.includes('styles.filterAction'));
@@ -78,7 +78,7 @@ function visit(node) {
       (attribute) =>
         ts.isJsxAttribute(attribute) &&
         attribute.name.getText(parsed) === 'name' &&
-        attribute.initializer?.text === 'create',
+        attribute.initializer?.text === 'compose',
     )
   ) {
     listener = node.attributes.properties
@@ -152,12 +152,12 @@ assert.match(
   postRoute,
   /export \{ default \} from '@\/features\/posts\/create-post-screen'/u,
 );
-assert.match(tabs, /tabBarIcon: CreateTabIcon/u);
-assert.match(tabs, /tabBarLabel: \(\) => null/u);
-assert.match(tabs, /name="add" size=\{29\}/u);
-assert.match(
+assert.match(tabs, /tabBarShowLabel: false/u);
+assert.match(tabs, /tabBarAccessibilityLabel: t\('posts\.create\.title'\)/u);
+assert.match(tabs, /<Feather[^>]*name="plus"\s+size=\{28\}/u);
+assert.doesNotMatch(
   tabs,
-  /createIcon: \{\s*width: 50,\s*height: 50,[\s\S]*backgroundColor: lightColors\.primary,[\s\S]*borderRadius: radius\.full,[\s\S]*translateY: -5[\s\S]*\.\.\.shadows\.floating/u,
+  /create-plus\.svg|create-crest\.svg|createBackground/u,
 );
 assert.doesNotMatch(
   tabs,
@@ -176,7 +176,14 @@ assert.ok(create.includes('accessibilityViewIsModal'));
 assert.ok(create.includes('minHeight: 56'));
 assert.ok(create.includes('...contentStyles.modal'));
 assert.ok(create.includes("router.replace('/')"));
-assert.ok(create.includes('requestAnimationFrame(() => router.push(href))'));
+assert.ok(create.includes('router.replace(href)'));
+assert.ok(create.includes('router.canGoBack()'));
+assert.ok(create.includes('router.back()'));
+assert.ok(
+  (await read('src/app/(tabs)/compose.tsx')).includes(
+    '<Redirect href="/posts/new"',
+  ),
+);
 assert.match(
   home,
   /router\.push\(\{ pathname: '\/create', params: \{ mode: 'care' \} \}\)/u,

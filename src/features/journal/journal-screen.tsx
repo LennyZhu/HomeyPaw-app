@@ -1,40 +1,66 @@
 import { contentStyles } from '@/components/content-container';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
 import { type Href, useRouter } from 'expo-router';
-import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBottomTabBarHeight } from 'expo-router/js-tabs';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   Pressable,
   RefreshControl,
   StyleSheet,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { EmptyState } from '@/components/empty-state';
 import { LoadingView } from '@/components/loading-view';
 import { useAuth } from '@/features/auth/auth-context';
 import { resolveHistoricalActorDisplayName } from '@/features/family/historical-actor';
-import { usePetPostAuthors } from '@/features/family/family-queries';
+import {
+  usePetMembers,
+  usePetPostAuthors,
+} from '@/features/family/family-queries';
 import { parseDateOnly } from '@/features/pets/pet-dates';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
-import { PostMediaPreview } from '@/features/posts/components/post-media-preview';
+import { postMediaBucket } from '@/features/posts/post-media';
+import {
+  PhotoTile,
+  PostMediaPreview,
+} from '@/features/posts/components/post-media-preview';
 import { PostPhotoViewer } from '@/features/posts/components/post-photo-viewer';
 import { PostVideoThumbnail } from '@/features/posts/components/post-video-thumbnail';
-import { useMarkPostRead } from '@/features/posts/post-read-queries';
-import { getRelativeDateKind } from '@/features/posts/post-date-label';
+import {
+  useFeedReaderCounts,
+  useMarkPostRead,
+} from '@/features/posts/post-read-queries';
+import { PostLikeAction } from '@/features/posts/interactions/post-like-action';
+import { useJournalLikes } from '@/features/posts/interactions/use-journal-likes';
+import { isPostReadAccessError } from '@/features/posts/post-read-state';
 import {
   type PostWithMedia,
-  usePostMediaUrls,
   usePostVideoThumbnailUrls,
   usePosts,
 } from '@/features/posts/post-queries';
-import { lightColors, layout, radius, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
+import type { PostTag } from '@/types/database';
+import { getUserAvatarInitial } from '@/components/avatar-initial';
+import {
+  createStorageImageSource,
+  useStorageSignedUrls,
+} from '@/features/media/storage-signed-url';
+import { profileAvatarBucket } from '@/features/profile/profile-avatar';
 import { runManualRefresh } from '@/lib/manual-refresh';
 
 import { JournalDateFilterModal } from './components/journal-date-filter-modal';
@@ -42,22 +68,25 @@ import {
   createJournalContextKey,
   createJournalListStateKey,
   formatAccessibleJournalDateRange,
-  formatCompactJournalDateRange,
   getJournalScrollOffset,
   setJournalScrollOffset,
 } from './journal-browsing';
 import { useJournalFilterStore } from './journal-browsing-state';
 import { isJournalInitialLoading } from './manual-refresh';
 
-type TimelineItem =
-  | { id: string; kind: 'year'; label: string }
-  | { id: string; kind: 'month'; label: string }
-  | { id: string; kind: 'day'; label: string }
-  | { id: string; kind: 'post'; post: PostWithMedia };
+import {
+  journalFeedKey,
+  journalMediaTypes,
+  tagIcons,
+  journalRows,
+  type JournalItem,
+  type JournalMediaType,
+} from './journal-feed';
 
 export default function JournalScreen() {
   const { i18n, t } = useTranslation();
   const router = useRouter();
+  const tabBarHeight = useBottomTabBarHeight();
   const { user } = useAuth();
   const markPostRead = useMarkPostRead();
   const petsState = useCurrentPet();
@@ -67,40 +96,85 @@ export default function JournalScreen() {
     (state) => state.filters[journalContextKey],
   );
   const setDateRange = useJournalFilterStore((state) => state.setFilter);
-  const listStateKey = createJournalListStateKey(user?.id, petId, dateRange);
+  const [media, setMedia] = useState<JournalMediaType>('all');
+  const [tag, setTag] = useState<PostTag>();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [submittedSearch, setSubmittedSearch] = useState('');
+  const filter = { media, search: search.trim() ? submittedSearch : '', tag };
+  const filterKey = journalFeedKey(filter);
+  const baseListStateKey = createJournalListStateKey(
+    user?.id,
+    petId,
+    dateRange,
+  );
+  const listStateKey = filterKey
+    ? `${baseListStateKey}:${JSON.stringify(filterKey)}`
+    : baseListStateKey;
+  useEffect(() => {
+    const timeout = setTimeout(() => setSubmittedSearch(search.trim()), 300);
+    return () => clearTimeout(timeout);
+  }, [search]);
+  const clearSearch = () => {
+    setSearch('');
+    setSubmittedSearch('');
+  };
+  const resetFilters = () => {
+    setDateRange(journalContextKey, undefined);
+    setTag(undefined);
+    clearSearch();
+  };
   const initialScrollOffset = getJournalScrollOffset(listStateKey);
-  const listRef = useRef<FlatList<TimelineItem>>(null);
+  const listRef = useRef<FlatList<JournalItem[]>>(null);
   const renderedListStateKey = useRef(listStateKey);
-  const postsQuery = usePosts(petId, dateRange);
+  const postsQuery = usePosts(petId, dateRange, filter);
   const authorsQuery = usePetPostAuthors(petId);
+  const membersQuery = usePetMembers(petId);
+  const feedUnavailable =
+    petsState.isError ||
+    authorsQuery.isError ||
+    membersQuery.isError ||
+    isPostReadAccessError(postsQuery.error);
   const [isDateFilterOpen, setIsDateFilterOpen] = useState(false);
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
-  const [photoViewer, setPhotoViewer] = useState<{
+  const [photoSelection, setPhotoViewer] = useState<{
+    contextKey: string;
     initialIndex: number;
     media: PostWithMedia['post_media'];
   } | null>(null);
+  const photoViewer =
+    !feedUnavailable && photoSelection?.contextKey === journalContextKey
+      ? photoSelection
+      : null;
+  if (photoSelection && !photoViewer) setPhotoViewer(null);
   const posts = useMemo(
-    () => postsQuery.data?.pages.flatMap((page) => page.posts) ?? [],
-    [postsQuery.data],
+    () =>
+      feedUnavailable
+        ? []
+        : (postsQuery.data?.pages.flatMap((page) => page.posts) ?? []),
+    [feedUnavailable, postsQuery.data],
   );
-  const timeline = useMemo(
-    () => createTimelineItems(posts, i18n.language, t),
-    [i18n.language, posts, t],
-  );
+  const entries = useMemo(() => journalRows(posts, media), [posts, media]);
   const previewPaths = useMemo(
     () =>
-      posts.flatMap((post) =>
-        post.post_media.map((media) => media.storage_path),
-      ),
-    [posts],
+      media === 'videos'
+        ? []
+        : posts.flatMap((post) =>
+            post.post_media.map((photo) => photo.storage_path),
+          ),
+    [media, posts],
   );
-  const mediaUrlsQuery = usePostMediaUrls(previewPaths);
+  const mediaUrlsQuery = useStorageSignedUrls(postMediaBucket, previewPaths, {
+    batch: media === 'photos',
+  });
   const videoThumbnailPaths = useMemo(
     () =>
-      posts.flatMap((post) =>
-        post.post_videos ? [post.post_videos.thumbnail_path] : [],
-      ),
-    [posts],
+      media === 'photos'
+        ? []
+        : posts.flatMap((post) =>
+            post.post_videos ? [post.post_videos.thumbnail_path] : [],
+          ),
+    [media, posts],
   );
   const videoThumbnailUrlsQuery = usePostVideoThumbnailUrls(
     videoThumbnailPaths,
@@ -122,30 +196,61 @@ export default function JournalScreen() {
     lastVideoThumbnailRecoveryAt.current = Date.now();
     void videoThumbnailUrlsQuery.refetch();
   }, [videoThumbnailUrlsQuery]);
-  const authorNames = useMemo(
+  const authors = useMemo(
     () =>
       Object.fromEntries(
-        (authorsQuery.data ?? []).map((author) => [
-          author.userId,
-          author.displayName,
-        ]),
+        (authorsQuery.data ?? []).map((author) => [author.userId, author]),
       ),
     [authorsQuery.data],
+  );
+  const membersById = useMemo(
+    () =>
+      Object.fromEntries(
+        (membersQuery.data ?? []).map((member) => [member.userId, member]),
+      ),
+    [membersQuery.data],
+  );
+  const currentRole = user ? membersById[user.id]?.role : undefined;
+  const { session: likes, refresh: refreshLikes } = useJournalLikes(
+    user?.id,
+    petId,
+    currentRole,
+    media === 'all' ? posts : null,
+  );
+  const { counts, refresh: refreshReaders } = useFeedReaderCounts(
+    media === 'all' && !feedUnavailable ? likes : undefined,
+    postsQuery.data?.pages,
   );
   const refreshJournal = useCallback(
     () =>
       runManualRefresh(setIsManualRefreshing, () =>
-        Promise.all([
-          postsQuery.refetch(),
-          authorsQuery.refetch(),
-          videoThumbnailUrlsQuery.refetch(),
-        ]),
+        petId
+          ? Promise.all([
+              postsQuery.refetch().then((result) => {
+                if (result.isSuccess && media === 'all') {
+                  refreshLikes();
+                  refreshReaders();
+                }
+                return result;
+              }),
+              authorsQuery.refetch(),
+              membersQuery.refetch(),
+              videoThumbnailUrlsQuery.refetch(),
+            ])
+          : petsState.refetch(),
       ),
-    [authorsQuery, postsQuery, videoThumbnailUrlsQuery],
+    [
+      authorsQuery,
+      membersQuery,
+      media,
+      refreshLikes,
+      refreshReaders,
+      petId,
+      petsState,
+      postsQuery,
+      videoThumbnailUrlsQuery,
+    ],
   );
-  const dateRangeLabel = dateRange
-    ? formatCompactJournalDateRange(dateRange, i18n.language)
-    : t('journal.filter.all');
   const accessibleDateRangeLabel = dateRange
     ? formatAccessibleJournalDateRange(dateRange, i18n.language)
     : t('journal.filter.all');
@@ -159,75 +264,188 @@ export default function JournalScreen() {
     });
   }, [initialScrollOffset, listStateKey]);
 
-  if (petsState.isPending) {
+  const renderEntry = (item: JournalItem) => {
+    const author = item.post.author_id
+      ? authors[item.post.author_id]
+      : undefined;
+    const authorMember = item.post.author_id
+      ? membersById[item.post.author_id]
+      : undefined;
+    return (
+      <JournalEntry
+        key={item.id}
+        mode={media}
+        interactions={
+          media === 'all' && likes ? (
+            <PostLikeAction
+              key={likes.marker.join(':')}
+              feed
+              readerCount={counts.get(item.post.id)}
+              session={likes}
+              post={item.post}
+            />
+          ) : null
+        }
+        photoIndex={item.photoIndex}
+        authorName={resolveHistoricalActorDisplayName({
+          actorId: item.post.author_id,
+          displayName: author?.displayName,
+          t,
+        })}
+        authorPhoto={createStorageImageSource(
+          profileAvatarBucket,
+          authorMember?.avatarPath ?? '',
+          authorMember?.avatarUrl,
+        )}
+        mediaUrls={mediaUrlsQuery.data ?? {}}
+        videoThumbnailUrls={videoThumbnailUrlsQuery.data ?? {}}
+        onPhotoError={recoverPhotoUrl}
+        mediaLoadError={mediaUrlsQuery.isError}
+        onRetryPhoto={(path) => void mediaUrlsQuery.refetchPath(path)}
+        videoLoadError={
+          videoThumbnailUrlsQuery.isError ||
+          (media === 'videos' &&
+            videoThumbnailUrlsQuery.isSuccess &&
+            Boolean(
+              item.post.post_videos &&
+              !videoThumbnailUrlsQuery.data[
+                item.post.post_videos.thumbnail_path
+              ],
+            ))
+        }
+        onRetryVideo={() => void videoThumbnailUrlsQuery.refetch()}
+        onVideoThumbnailError={recoverVideoThumbnailUrl}
+        onOpenPhoto={(initialIndex) => {
+          setPhotoViewer({
+            contextKey: journalContextKey,
+            initialIndex,
+            media: item.post.post_media,
+          });
+          void markPostRead(item.post);
+        }}
+        onOpenVideo={() => {
+          router.push(`/posts/${item.post.id}/video` as Href);
+          void markPostRead(item.post);
+        }}
+        onPress={() => router.push(`/posts/${item.post.id}` as Href)}
+        post={item.post}
+      />
+    );
+  };
+
+  if (petsState.isPending && !petsState.isError) {
     return <LoadingView label={t('pets.loading.list')} />;
   }
+
+  const canCreate = currentRole === 'owner' || currentRole === 'member';
+  const missingMembership = Boolean(
+    petsState.currentPet && membersQuery.isSuccess && !currentRole,
+  );
+  const pageFailed =
+    postsQuery.isFetchNextPageError && !feedUnavailable && !missingMembership;
+  const awaitingResults =
+    isJournalInitialLoading(
+      Boolean(petsState.currentPet),
+      postsQuery.data !== undefined,
+      postsQuery.isPending,
+    ) ||
+    Boolean(
+      petsState.currentPet &&
+      (membersQuery.isPending ||
+        authorsQuery.isPending ||
+        postsQuery.isFetching ||
+        search.trim() !== filter.search),
+    );
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <FlatList
         ListEmptyComponent={
-          petsState.isError || postsQuery.isError || authorsQuery.isError ? (
-            <View style={styles.messageState}>
-              <AppText tone="error">{t('posts.errors.load')}</AppText>
-              <AppButton
-                label={t('common.retry')}
-                onPress={() => {
-                  void petsState.refetch();
-                  void postsQuery.refetch();
-                  void authorsQuery.refetch();
-                }}
-                variant="secondary"
-              />
-            </View>
-          ) : isJournalInitialLoading(
-              Boolean(petsState.currentPet),
-              postsQuery.data !== undefined,
-              postsQuery.isPending || authorsQuery.isPending,
-            ) ? (
+          pageFailed ? null : feedUnavailable ||
+            postsQuery.isError ||
+            missingMembership ? (
+            <JournalMessage
+              title={t(
+                missingMembership ||
+                  [
+                    postsQuery.error,
+                    membersQuery.error,
+                    authorsQuery.error,
+                  ].some(isPostReadAccessError)
+                  ? 'journal.accessUnavailable'
+                  : 'posts.errors.load',
+              )}
+              action={t('common.retry')}
+              onPress={() => {
+                void petsState.refetch();
+                if (!petId) return;
+                void postsQuery.refetch();
+                void authorsQuery.refetch();
+                void membersQuery.refetch();
+              }}
+            />
+          ) : awaitingResults ? (
             <ActivityIndicator
-              color={lightColors.primary}
+              color={homeColors.controlText}
               style={styles.emptyLoader}
             />
-          ) : petsState.currentPet && dateRange ? (
-            <View style={styles.emptyState}>
-              <EmptyState
-                actionLabel={t('journal.filter.clear')}
-                body={t('journal.filter.emptyBody', {
-                  range: accessibleDateRangeLabel,
-                })}
-                icon="calendar-outline"
-                onActionPress={() => setDateRange(journalContextKey, undefined)}
-                title={t('journal.filter.emptyTitle')}
-              />
-            </View>
+          ) : postsQuery.hasNextPage ? null : petsState.currentPet &&
+            (dateRange || tag || filter.search) ? (
+            <JournalEmptyState
+              media={media}
+              title={
+                filter.search
+                  ? t('journal.searchEmpty')
+                  : filterKey
+                    ? t('journal.filterEmpty')
+                    : t('journal.filter.emptyTitle')
+              }
+              body={
+                dateRange && !filterKey
+                  ? t('journal.filter.emptyBody', {
+                      range: accessibleDateRangeLabel,
+                    })
+                  : undefined
+              }
+              action={t('journal.clearFilters')}
+              onPress={resetFilters}
+            />
           ) : petsState.currentPet ? (
-            <View style={styles.emptyState}>
-              <EmptyState
-                actionLabel={t('posts.empty.action')}
-                body={t('posts.empty.body', {
-                  name: petsState.currentPet.name,
-                })}
-                icon="book-outline"
-                onActionPress={() => router.push('/posts/new')}
-                title={t('posts.empty.title')}
-              />
-            </View>
+            <JournalEmptyState
+              media={media}
+              title={
+                media === 'photos'
+                  ? t('journal.noPhotos')
+                  : media === 'videos'
+                    ? t('journal.noVideos')
+                    : t('journal.noEntries')
+              }
+              body={t(`journal.emptyBody.${media}`)}
+              {...(canCreate
+                ? {
+                    action: t('posts.empty.action'),
+                    onPress: () => router.push('/posts/new'),
+                  }
+                : {})}
+            />
           ) : (
-            <View style={styles.emptyState}>
-              <EmptyState
-                body={t('posts.empty.noPetBody')}
-                icon="paw-outline"
-                title={t('posts.empty.noPetTitle')}
-              />
-            </View>
+            <JournalMessage
+              title={t('posts.empty.noPetTitle')}
+              body={t('posts.empty.noPetBody')}
+            />
           )
         }
         ListFooterComponent={
           postsQuery.isFetchingNextPage ? (
             <ActivityIndicator
-              color={lightColors.primary}
+              color={homeColors.controlText}
               style={styles.footerLoader}
+            />
+          ) : pageFailed ? (
+            <JournalMessage
+              title={t('posts.errors.load')}
+              action={t('common.retry')}
+              onPress={() => void postsQuery.fetchNextPage()}
             />
           ) : null
         }
@@ -237,53 +455,130 @@ export default function JournalScreen() {
               <AppText
                 accessibilityRole="header"
                 style={styles.title}
-                variant="largeTitle"
+                variant="title1"
               >
                 {t('journal.title')}
               </AppText>
-
               {petsState.currentPet ? (
-                <Pressable
-                  accessibilityLabel={t('journal.filter.accessibility', {
-                    range: accessibleDateRangeLabel,
-                  })}
-                  accessibilityRole="button"
-                  onPress={() => setIsDateFilterOpen(true)}
-                  style={({ pressed }) => [
-                    styles.filterAction,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <AppText
-                    ellipsizeMode="tail"
-                    numberOfLines={1}
-                    style={styles.filterActionLabel}
-                    tone={dateRange ? 'brand' : 'secondary'}
-                    variant="subheadline"
-                  >
-                    {dateRangeLabel}
-                  </AppText>
-                  <Ionicons
-                    color={lightColors.textSecondary}
-                    name="chevron-down"
-                    size={16}
+                <>
+                  <JournalIcon
+                    label={t('journal.search')}
+                    icon="search-outline"
+                    onPress={() => setSearchOpen(true)}
                   />
-                </Pressable>
+                  <JournalIcon
+                    label={t('journal.filter.accessibility', {
+                      range: accessibleDateRangeLabel,
+                    })}
+                    icon="options-outline"
+                    active={Boolean(dateRange || tag)}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setIsDateFilterOpen(true);
+                    }}
+                  />
+                </>
               ) : null}
             </View>
+            {searchOpen && petsState.currentPet ? (
+              <View style={styles.searchRow}>
+                <View style={styles.searchField}>
+                  <TextInput
+                    accessibilityLabel={t('journal.search')}
+                    autoFocus
+                    maxLength={160}
+                    onChangeText={setSearch}
+                    onSubmitEditing={() => setSubmittedSearch(search.trim())}
+                    placeholder={t('journal.searchPlaceholder')}
+                    placeholderTextColor={homeColors.secondaryText}
+                    returnKeyType="search"
+                    style={styles.searchInput}
+                    value={search}
+                  />
+                  {search ? (
+                    <JournalIcon
+                      label={t('journal.clearSearch')}
+                      icon="close-circle-outline"
+                      onPress={clearSearch}
+                    />
+                  ) : null}
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    clearSearch();
+                    setSearchOpen(false);
+                    Keyboard.dismiss();
+                  }}
+                  style={styles.messageAction}
+                >
+                  <AppText style={styles.actionText}>
+                    {t('common.cancel')}
+                  </AppText>
+                </Pressable>
+              </View>
+            ) : null}
+            <View style={styles.categories}>
+              {journalMediaTypes.map((type, index) => (
+                <View key={type} style={styles.categorySlot}>
+                  {index > 0 ? <View style={styles.categoryDivider} /> : null}
+                  <Pressable
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: media === type }}
+                    onPress={() => setMedia(type)}
+                    style={styles.categoryTarget}
+                  >
+                    <View
+                      style={[
+                        styles.categoryPill,
+                        media === type && styles.categorySelected,
+                      ]}
+                    >
+                      <AppText
+                        style={[
+                          styles.categoryLabel,
+                          media === type && styles.categorySelectedText,
+                        ]}
+                      >
+                        {t(`journal.media.${type}`)}
+                      </AppText>
+                    </View>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+            {entries.length > 0 &&
+            postsQuery.isRefetchError &&
+            !postsQuery.isFetchNextPageError &&
+            !feedUnavailable ? (
+              <JournalMessage
+                title={t('posts.errors.load')}
+                action={t('common.retry')}
+                onPress={() => void postsQuery.refetch()}
+              />
+            ) : null}
           </View>
         }
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: tabBarHeight + 24 },
+        ]}
         contentOffset={{ x: 0, y: initialScrollOffset }}
-        data={authorsQuery.isError ? [] : timeline}
+        data={entries}
         extraData={mediaUrlsQuery.data}
         initialNumToRender={8}
         keyboardDismissMode="on-drag"
-        keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
+        keyExtractor={(row) => media + ':' + row[0]!.id}
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         maxToRenderPerBatch={8}
         onEndReached={() => {
-          if (postsQuery.hasNextPage && !postsQuery.isFetchingNextPage) {
+          if (
+            postsQuery.hasNextPage &&
+            !feedUnavailable &&
+            !postsQuery.isFetching &&
+            !postsQuery.isFetchNextPageError
+          ) {
             void postsQuery.fetchNextPage();
           }
         }}
@@ -298,60 +593,20 @@ export default function JournalScreen() {
           <RefreshControl
             onRefresh={() => void refreshJournal()}
             refreshing={isManualRefreshing}
-            tintColor={lightColors.primary}
+            tintColor={homeColors.controlText}
           />
         }
         ref={listRef}
-        renderItem={({ item }) => {
-          if (item.kind === 'year') {
-            return (
-              <AppText style={styles.year} variant="title1">
-                {item.label}
-              </AppText>
-            );
-          }
-          if (item.kind === 'month') {
-            return (
-              <AppText style={styles.month} tone="brand" variant="headline">
-                {item.label}
-              </AppText>
-            );
-          }
-          if (item.kind === 'day') {
-            return (
-              <View style={styles.dayRow}>
-                <View style={styles.dayDot} />
-                <AppText tone="secondary" variant="subheadline">
-                  {item.label}
-                </AppText>
-              </View>
-            );
-          }
-
+        renderItem={({ item: row }) => {
+          if (media === 'all') return renderEntry(row[0]!);
+          const columns = media === 'photos' ? 3 : 2;
           return (
-            <TimelinePost
-              authorName={resolveHistoricalActorDisplayName({
-                actorId: item.post.author_id,
-                displayName: item.post.author_id
-                  ? authorNames[item.post.author_id]
-                  : null,
-                t,
-              })}
-              mediaUrls={mediaUrlsQuery.data ?? {}}
-              videoThumbnailUrls={videoThumbnailUrlsQuery.data ?? {}}
-              onPhotoError={recoverPhotoUrl}
-              onVideoThumbnailError={recoverVideoThumbnailUrl}
-              onOpenPhoto={(initialIndex) => {
-                setPhotoViewer({ initialIndex, media: item.post.post_media });
-                void markPostRead(item.post);
-              }}
-              onOpenVideo={() => {
-                router.push(`/posts/${item.post.id}/video` as Href);
-                void markPostRead(item.post);
-              }}
-              onPress={() => router.push(`/posts/${item.post.id}` as Href)}
-              post={item.post}
-            />
+            <View style={styles.libraryRow}>
+              {row.map(renderEntry)}
+              {Array.from({ length: columns - row.length }, (_, index) => (
+                <View key={`spacer-${index}`} style={styles.libraryCell} />
+              ))}
+            </View>
           );
         }}
         showsVerticalScrollIndicator={false}
@@ -364,6 +619,13 @@ export default function JournalScreen() {
       {isDateFilterOpen ? (
         <JournalDateFilterModal
           onApply={(range) => setDateRange(journalContextKey, range)}
+          onSelectTag={setTag}
+          onClear={() => {
+            setTag(undefined);
+            setDateRange(journalContextKey, undefined);
+          }}
+          petName={petsState.currentPet?.name}
+          tag={tag}
           onClose={() => setIsDateFilterOpen(false)}
           range={dateRange}
           visible
@@ -385,87 +647,138 @@ export default function JournalScreen() {
   );
 }
 
-function createTimelineItems(
-  posts: PostWithMedia[],
-  locale: string,
-  t: TFunction,
-) {
-  const items: TimelineItem[] = [];
-  let previousYear = '';
-  let previousMonth = '';
-  let previousDate = '';
-
-  for (const post of posts) {
-    const date = parseDateOnly(post.event_date);
-    if (!date) continue;
-    const yearKey = String(date.getFullYear());
-    const monthKey = `${yearKey}-${date.getMonth() + 1}`;
-
-    if (yearKey !== previousYear) {
-      items.push({
-        id: `year-${yearKey}`,
-        kind: 'year',
-        label: new Intl.DateTimeFormat(locale, { year: 'numeric' }).format(
-          date,
-        ),
-      });
-      previousYear = yearKey;
-      previousMonth = '';
-      previousDate = '';
-    }
-
-    if (monthKey !== previousMonth) {
-      items.push({
-        id: `month-${monthKey}`,
-        kind: 'month',
-        label: new Intl.DateTimeFormat(locale, { month: 'long' }).format(date),
-      });
-      previousMonth = monthKey;
-      previousDate = '';
-    }
-
-    if (post.event_date !== previousDate) {
-      items.push({
-        id: `day-${post.event_date}`,
-        kind: 'day',
-        label: getDayLabel(post.event_date, date, locale, t),
-      });
-      previousDate = post.event_date;
-    }
-
-    items.push({ id: `post-${post.id}`, kind: 'post', post });
-  }
-
-  return items;
-}
-
-function getDayLabel(
-  dateOnly: string,
-  date: Date,
-  locale: string,
-  t: TFunction,
-) {
-  const relativeKind = getRelativeDateKind(dateOnly);
-  if (relativeKind === 'today') return t('journal.today');
-  if (relativeKind === 'yesterday') return t('journal.yesterday');
-  return new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    weekday: 'long',
-  }).format(date);
-}
-
-function TimelinePost({
-  authorName,
-  mediaUrls,
-  videoThumbnailUrls,
-  onPhotoError,
-  onVideoThumbnailError,
-  onOpenPhoto,
-  onOpenVideo,
+function JournalIcon({
+  label,
+  icon,
   onPress,
-  post,
+  active,
 }: {
+  label: string;
+  icon: 'search-outline' | 'options-outline' | 'close-circle-outline';
+  onPress: () => void;
+  active?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.filterAction, pressed && styles.pressed]}
+    >
+      <Ionicons
+        accessible={false}
+        color={homeColors.text}
+        name={icon}
+        size={22}
+      />
+      {active ? <View style={styles.activeDot} /> : null}
+    </Pressable>
+  );
+}
+
+const emptyIcons = {
+  all: 'book-outline',
+  photos: 'images-outline',
+  videos: 'videocam-outline',
+} as const;
+
+function JournalEmptyState({
+  media,
+  title,
+  body,
+  action,
+  onPress,
+}: {
+  media: JournalMediaType;
+  title: string;
+  body?: string | undefined;
+  action?: string;
+  onPress?: () => void;
+}) {
+  return (
+    <View style={styles.emptyState}>
+      <View style={styles.emptyIcon}>
+        <Ionicons
+          accessible={false}
+          name={emptyIcons[media]}
+          color={homeColors.controlSecondaryText}
+          size={28}
+        />
+      </View>
+      <AppText
+        accessibilityRole="header"
+        variant="headline"
+        style={styles.emptyTitle}
+      >
+        {title}
+      </AppText>
+      {body ? (
+        <AppText style={styles.emptyBody} variant="subheadline">
+          {body}
+        </AppText>
+      ) : null}
+      {action && onPress ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onPress}
+          style={({ pressed }) => [
+            styles.emptyButton,
+            pressed && styles.pressed,
+          ]}
+        >
+          <AppText style={styles.emptyButtonText} variant="subheadline">
+            {action}
+          </AppText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function JournalMessage({
+  title,
+  body,
+  action,
+  onPress,
+}: {
+  title: string;
+  body?: string | undefined;
+  action?: string;
+  onPress?: () => void;
+}) {
+  return (
+    <View style={styles.messageState}>
+      <AppText style={styles.actionText} variant="headline">
+        {title}
+      </AppText>
+      {body ? (
+        <AppText style={styles.secondary} variant="subheadline">
+          {body}
+        </AppText>
+      ) : null}
+      {action && onPress ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onPress}
+          style={styles.messageAction}
+        >
+          <AppText style={styles.actionText} variant="subheadline">
+            {action}
+          </AppText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+type JournalPostProps = {
   authorName: string;
+  interactions?: ReactNode;
+  authorPhoto: ReturnType<typeof createStorageImageSource>;
+  mediaLoadError: boolean;
+  onRetryPhoto: (path: string) => void;
+  videoLoadError: boolean;
+  onRetryVideo: () => void;
   mediaUrls: Record<string, string>;
   videoThumbnailUrls: Record<string, string>;
   onPhotoError: (storagePath: string) => void;
@@ -474,157 +787,355 @@ function TimelinePost({
   onOpenVideo: () => void;
   onPress: () => void;
   post: PostWithMedia;
+};
+
+function JournalEntry({
+  mode,
+  photoIndex,
+  ...props
+}: JournalPostProps & {
+  mode: JournalMediaType;
+  photoIndex: number | undefined;
 }) {
+  const { post } = props;
+  if (mode === 'all') return <JournalPost {...props} />;
+  if (mode === 'photos' && photoIndex !== undefined) {
+    const photo = post.post_media[photoIndex];
+    if (!photo) return null;
+    return (
+      <PhotoTile
+        item={photo}
+        index={photoIndex}
+        remaining={0}
+        source={createStorageImageSource(
+          postMediaBucket,
+          photo.storage_path,
+          props.mediaUrls[photo.storage_path],
+        )}
+        style={styles.albumPhoto}
+        hasLoadError={props.mediaLoadError}
+        onImageError={props.onPhotoError}
+        onPhotoPress={props.onOpenPhoto}
+        onOpenEntry={props.onPress}
+        onRetry={props.onRetryPhoto}
+      />
+    );
+  }
+  const video = post.post_videos;
+  if (!video) return null;
+  return (
+    <View style={styles.libraryCell}>
+      <PostVideoThumbnail
+        library
+        journalStyle
+        video={video}
+        thumbnailUrl={props.videoThumbnailUrls[video.thumbnail_path] ?? null}
+        onPress={props.onOpenVideo}
+        onImageError={props.onVideoThumbnailError}
+        hasLoadError={props.videoLoadError}
+        onRetry={props.onRetryVideo}
+      />
+    </View>
+  );
+}
+
+function JournalPost({
+  authorName,
+  interactions,
+  authorPhoto,
+  mediaLoadError,
+  onRetryPhoto,
+  videoLoadError,
+  onRetryVideo,
+  mediaUrls,
+  videoThumbnailUrls,
+  onPhotoError,
+  onVideoThumbnailError,
+  onOpenPhoto,
+  onOpenVideo,
+  onPress,
+  post,
+}: JournalPostProps) {
   const { i18n, t } = useTranslation();
   const [isContentTruncated, setIsContentTruncated] = useState(false);
+  const [failedAvatarUri, setFailedAvatarUri] = useState<string>();
+  const avatarUri = authorPhoto?.uri;
 
+  const eventDate = parseDateOnly(post.event_date);
+  const created = new Date(post.created_at);
+  const date = eventDate
+    ? new Intl.DateTimeFormat(i18n.language, {
+        month: 'short',
+        day: 'numeric',
+        ...(eventDate.getFullYear() !== new Date().getFullYear()
+          ? { year: 'numeric' }
+          : {}),
+      }).format(eventDate)
+    : post.event_date;
+  const time = Number.isNaN(created.getTime())
+    ? ''
+    : new Intl.DateTimeFormat(i18n.language, {
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(created);
+  const content = post.content?.trim();
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.entry, pressed && styles.pressed]}
-    >
-      <View style={styles.timelineLine} />
-      <View style={styles.metaRow}>
-        <AppText style={styles.author} tone="secondary" variant="footnote">
-          {authorName}
-          {' · '}
-          {new Intl.DateTimeFormat(i18n.language, {
-            hour: '2-digit',
-            minute: '2-digit',
-          }).format(new Date(post.created_at))}
-        </AppText>
-        {post.tag ? (
-          <View style={styles.tag}>
-            <AppText tone="brand" variant="caption">
-              {t(`posts.tags.${post.tag}`)}
+    <View style={styles.entry}>
+      <Pressable
+        accessible={false}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.entryContent,
+          pressed && styles.pressed,
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          onPress={(event) => {
+            event.stopPropagation();
+            onPress();
+          }}
+          style={styles.metaRow}
+        >
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.avatar}
+          >
+            <AppText style={styles.avatarInitial} maxFontSizeMultiplier={1.4}>
+              {getUserAvatarInitial(authorName)}
+            </AppText>
+            {avatarUri && avatarUri !== failedAvatarUri ? (
+              <Image
+                source={authorPhoto}
+                recyclingKey={authorPhoto.cacheKey ?? avatarUri}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                onError={() => setFailedAvatarUri(avatarUri)}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+          </View>
+          <View style={styles.authorCopy}>
+            <AppText
+              ellipsizeMode="tail"
+              numberOfLines={1}
+              style={styles.author}
+              variant="subheadline"
+            >
+              {authorName}
+            </AppText>
+            <AppText style={styles.secondary} variant="caption">
+              {date}
+              {time ? ` ${time}` : null}
+            </AppText>
+          </View>
+          {post.tag ? (
+            <View style={styles.tag}>
+              <Ionicons
+                accessible={false}
+                name={tagIcons[post.tag]}
+                size={15}
+                color={homeColors.text}
+              />
+              <AppText style={styles.tagLabel} variant="caption">
+                {t(`posts.tags.${post.tag}`)}
+              </AppText>
+            </View>
+          ) : null}
+        </Pressable>
+        <PostMediaPreview
+          media={post.post_media}
+          mediaUrls={mediaUrls}
+          onImageError={onPhotoError}
+          hasLoadError={mediaLoadError}
+          onRetry={onRetryPhoto}
+          onPhotoPress={onOpenPhoto}
+        />
+        {post.post_videos ? (
+          <PostVideoThumbnail
+            onImageError={onVideoThumbnailError}
+            journalStyle
+            hasLoadError={videoLoadError}
+            onRetry={onRetryVideo}
+            onPress={onOpenVideo}
+            thumbnailUrl={
+              videoThumbnailUrls[post.post_videos.thumbnail_path] ?? null
+            }
+            video={post.post_videos}
+          />
+        ) : null}
+        {content ? (
+          <View style={styles.contentCopy}>
+            <AppText style={styles.body} numberOfLines={3}>
+              {content}
+            </AppText>
+            <AppText
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              onTextLayout={(event) =>
+                setIsContentTruncated(event.nativeEvent.lines.length > 3)
+              }
+              style={[styles.body, styles.contentMeasure]}
+            >
+              {content}
+            </AppText>
+            {isContentTruncated ? (
+              <AppText style={styles.secondary} variant="footnote">
+                {t('journal.readMore')}
+              </AppText>
+            ) : null}
+          </View>
+        ) : null}
+        {post.location_name ? (
+          <View style={styles.locationRow}>
+            <Ionicons
+              color={homeColors.secondaryText}
+              name="location-outline"
+              size={16}
+            />
+            <AppText
+              style={[styles.secondary, styles.location]}
+              variant="footnote"
+            >
+              {post.location_name}
             </AppText>
           </View>
         ) : null}
-      </View>
-      <PostMediaPreview
-        media={post.post_media}
-        mediaUrls={mediaUrls}
-        onImageError={onPhotoError}
-        onPhotoPress={onOpenPhoto}
-      />
-      {post.post_videos ? (
-        <PostVideoThumbnail
-          onImageError={onVideoThumbnailError}
-          onPress={onOpenVideo}
-          thumbnailUrl={
-            videoThumbnailUrls[post.post_videos.thumbnail_path] ?? null
-          }
-          video={post.post_videos}
-        />
+      </Pressable>
+      {interactions ? (
+        <View style={styles.interactions}>{interactions}</View>
       ) : null}
-      {post.content ? (
-        <View style={styles.contentCopy}>
-          <AppText numberOfLines={3}>{post.content}</AppText>
-          <AppText
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            onTextLayout={(event) =>
-              setIsContentTruncated(event.nativeEvent.lines.length > 3)
-            }
-            style={styles.contentMeasure}
-          >
-            {post.content}
-          </AppText>
-          {isContentTruncated ? (
-            <AppText tone="brand" variant="footnote">
-              {t('journal.readMore')}
-            </AppText>
-          ) : null}
-        </View>
-      ) : null}
-      {post.location_name ? (
-        <View style={styles.locationRow}>
-          <Ionicons
-            color={lightColors.textTertiary}
-            name="location-outline"
-            size={16}
-          />
-          <AppText tone="tertiary" variant="footnote">
-            {post.location_name}
-          </AppText>
-        </View>
-      ) : null}
-    </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: lightColors.background },
+  libraryRow: { flexDirection: 'row', gap: 4, marginBottom: 4 },
+  libraryCell: { flex: 1 },
+  albumPhoto: { flex: 1, aspectRatio: 1, borderRadius: 8 },
+  safeArea: { flex: 1, backgroundColor: homeColors.background },
   list: { flex: 1, width: '100%' },
   listContent: {
     ...contentStyles.readable,
     flexGrow: 1,
-    paddingBottom: spacing.huge,
-    paddingHorizontal: layout.screenPadding,
+    paddingHorizontal: 16,
   },
-  header: {
-    paddingTop: spacing.md,
-  },
+  header: { paddingTop: 8, paddingBottom: 12, gap: 6 },
   titleRow: {
     minHeight: 52,
     alignItems: 'center',
     flexDirection: 'row',
-    gap: spacing.md,
+    paddingStart: 6,
+    gap: 4,
   },
-  title: { flex: 1 },
+  title: {
+    flex: 1,
+    color: homeColors.text,
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '600',
+  },
   filterAction: {
+    minWidth: 44,
     minHeight: 44,
-    maxWidth: 160,
     alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.xs,
-    justifyContent: 'flex-end',
-    paddingLeft: spacing.md,
+    justifyContent: 'center',
   },
-  filterActionLabel: { minWidth: 0, flexShrink: 1 },
-  year: { marginBottom: spacing.md, marginTop: spacing.xl },
-  month: { marginBottom: spacing.lg, marginTop: spacing.xs },
-  dayRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  dayDot: {
-    width: 8,
-    height: 8,
-    backgroundColor: lightColors.secondary,
-    borderRadius: radius.full,
-  },
-  entry: {
-    gap: spacing.md,
-    marginBottom: spacing.xxl,
-    paddingLeft: spacing.xl,
-    position: 'relative',
-  },
-  timelineLine: {
+  activeDot: {
     position: 'absolute',
-    bottom: -spacing.xxl,
-    left: 3,
-    top: 0,
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: lightColors.border,
+    top: 8,
+    end: 7,
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: homeColors.controlText,
   },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchField: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    backgroundColor: homeColors.controlSurface,
+  },
+  searchInput: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    fontSize: 16,
+    color: homeColors.text,
+  },
+  categories: { flexDirection: 'row', flexWrap: 'wrap', paddingStart: 4 },
+  categorySlot: { flexDirection: 'row', alignItems: 'center' },
+  categoryDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 12,
+    backgroundColor: homeColors.secondaryText,
+    opacity: 0.55,
+    marginHorizontal: 9,
+  },
+  categoryTarget: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  categoryPill: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 4 },
+  categorySelected: { backgroundColor: homeColors.controlText },
+  categoryLabel: {
+    color: homeColors.text,
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  categorySelectedText: { color: homeColors.surface },
+  entry: {
+    backgroundColor: homeColors.surface,
+    borderRadius: 18,
+    borderCurve: 'continuous',
+    padding: 14,
+    marginBottom: 10,
+  },
+  entryContent: { gap: 8 },
   metaRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: spacing.sm,
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    minHeight: 44,
+    gap: 8,
   },
-  author: { flex: 1 },
+  authorCopy: { flex: 1, minWidth: 72 },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: homeColors.controlSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitial: {
+    color: homeColors.avatarInitial,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  author: { fontSize: 16, fontWeight: '600', color: homeColors.text },
+  secondary: { color: homeColors.secondaryText },
   tag: {
-    backgroundColor: lightColors.primarySoft,
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    backgroundColor: homeColors.controlSurface,
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    maxWidth: '100%',
   },
-  contentCopy: { gap: spacing.xs },
+  tagLabel: { color: homeColors.text, flexShrink: 1 },
+  body: {
+    color: homeColors.text,
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: '500',
+  },
+  contentCopy: { gap: 4 },
   contentMeasure: {
     left: 0,
     opacity: 0,
@@ -633,14 +1144,59 @@ const styles = StyleSheet.create({
     top: 0,
     zIndex: -1,
   },
-  locationRow: { alignItems: 'center', flexDirection: 'row', gap: spacing.xs },
-  emptyState: { minHeight: 420, flex: 1 },
-  emptyLoader: { paddingTop: spacing.huge },
-  messageState: {
-    alignItems: 'flex-start',
-    gap: spacing.lg,
-    paddingTop: spacing.huge,
+  location: { flexShrink: 1 },
+  locationRow: { alignItems: 'center', flexDirection: 'row', gap: 4 },
+  interactions: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
   },
-  footerLoader: { padding: spacing.xl },
+  emptyLoader: { paddingTop: 32 },
+  emptyState: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 24,
+    paddingBottom: 72,
+    paddingHorizontal: 12,
+    gap: 6,
+  },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#EAEAE8',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  emptyTitle: { color: homeColors.text, textAlign: 'center' },
+  emptyBody: {
+    color: homeColors.secondaryText,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  emptyButton: {
+    marginTop: 12,
+    minHeight: 44,
+    minWidth: 44,
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+    borderRadius: 999,
+    backgroundColor: homeColors.controlText,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyButtonText: {
+    color: homeColors.surface,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  messageState: { alignItems: 'flex-start', gap: 8, paddingVertical: 20 },
+  messageAction: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  actionText: { color: homeColors.text, fontWeight: '600', flexShrink: 1 },
+  footerLoader: { padding: 20 },
   pressed: { opacity: 0.7 },
 });

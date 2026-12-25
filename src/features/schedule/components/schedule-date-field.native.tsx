@@ -6,7 +6,8 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppText } from '@/components/app-text';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
+import { ScheduleDateRow } from './schedule-editor';
 
 import {
   calendarDatePickerLocale,
@@ -48,8 +49,7 @@ export function ScheduleDateField({ error, label, onChange, value }: Props) {
   };
 
   return (
-    <View style={styles.field}>
-      <AppText variant="subheadline">{label}</AppText>
+    <View>
       <Pressable
         accessibilityLabel={`${label}: ${formattedDate}`}
         accessibilityRole="button"
@@ -59,18 +59,20 @@ export function ScheduleDateField({ error, label, onChange, value }: Props) {
         onPress={() =>
           setIsOpen((open) => (Platform.OS === 'ios' ? !open : true))
         }
-        style={({ pressed }) => [
-          styles.control,
-          error && styles.controlError,
-          pressed && styles.pressed,
-        ]}
+        style={({ pressed }) => [pressed && styles.pressed]}
       >
-        <AppText>{formattedDate}</AppText>
+        <ScheduleDateRow
+          label={label}
+          value={formattedDate}
+          expanded={isOpen}
+        />
       </Pressable>
       {Platform.OS === 'ios' && isOpen ? (
         <DateTimePicker
           accessibilityLabel={`${label}: ${formattedDate}`}
           display="inline"
+          themeVariant="light"
+          accentColor={homeColors.controlText}
           locale={calendarDatePickerLocale(i18n.language)}
           minimumDate={minimumDate}
           mode="date"
@@ -89,7 +91,7 @@ export function ScheduleDateField({ error, label, onChange, value }: Props) {
         />
       ) : null}
       {error ? (
-        <AppText tone="error" variant="footnote">
+        <AppText style={styles.error} variant="footnote">
           {error}
         </AppText>
       ) : null}
@@ -98,16 +100,6 @@ export function ScheduleDateField({ error, label, onChange, value }: Props) {
 }
 
 const styles = StyleSheet.create({
-  field: { gap: spacing.sm },
-  control: {
-    minHeight: 50,
-    justifyContent: 'center',
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.lg,
-  },
-  controlError: { borderColor: lightColors.error },
+  error: { color: homeColors.danger, paddingHorizontal: 16, paddingBottom: 10 },
   pressed: { opacity: 0.62 },
 });

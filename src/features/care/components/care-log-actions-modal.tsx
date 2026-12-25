@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -9,7 +9,7 @@ import {
   useContentLayout,
 } from '@/components/content-container';
 import { modalSupportedOrientations } from '@/config/orientation';
-import { lightColors, radius, shadows, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 type Props = {
   canDelete: boolean;
@@ -49,7 +49,8 @@ export function CareLogActionsModal({
             accessibilityViewIsModal
             accessible={false}
             onPress={(event) => event.stopPropagation()}
-            style={styles.sheet}
+            onAccessibilityEscape={onCancel}
+            style={[styles.sheet, isWide && styles.wide]}
           >
             <AppText
               accessibilityRole="header"
@@ -58,7 +59,7 @@ export function CareLogActionsModal({
             >
               {t('care.history.actions.title')}
             </AppText>
-            <View style={styles.actions}>
+            <ScrollView style={styles.actions} bounces={false}>
               {canEdit ? (
                 <ActionRow
                   icon="create-outline"
@@ -80,7 +81,7 @@ export function CareLogActionsModal({
                 label={t('common.cancel')}
                 onPress={onCancel}
               />
-            </View>
+            </ScrollView>
             <SafeAreaView edges={isWide ? [] : ['bottom']} />
           </Pressable>
         </View>
@@ -102,7 +103,7 @@ function ActionRow({
   label: string;
   onPress: () => void;
 }) {
-  const color = destructive ? lightColors.error : lightColors.textPrimary;
+  const color = destructive ? homeColors.danger : homeColors.text;
 
   return (
     <Pressable
@@ -124,44 +125,49 @@ function ActionRow({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: lightColors.overlay,
+    backgroundColor: 'rgba(22,20,18,0.30)',
     justifyContent: 'flex-end',
-    paddingHorizontal: spacing.md,
   },
   overlayWide: {
     justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: 20,
   },
-  safeArea: { ...contentStyles.modal },
+  safeArea: { ...contentStyles.modal, maxHeight: '90%' },
   sheet: {
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.xl,
+    flexShrink: 1,
+    backgroundColor: homeColors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     overflow: 'hidden',
-    ...shadows.subtle,
   },
+  wide: { borderRadius: 20 },
   title: {
-    paddingBottom: spacing.md,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
+    color: homeColors.text,
+    textAlign: 'center',
+    fontSize: 16,
+    fontWeight: '600',
+    paddingBottom: 14,
+    paddingHorizontal: 20,
+    paddingTop: 20,
   },
   actions: {
-    borderTopColor: lightColors.border,
+    borderTopColor: homeColors.border,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   action: {
     minHeight: 56,
     alignItems: 'center',
-    borderBottomColor: lightColors.border,
+    borderBottomColor: homeColors.border,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
-    gap: spacing.md,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.sm,
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
   },
   cancelAction: {
-    backgroundColor: lightColors.surfaceSecondary,
+    backgroundColor: homeColors.surface,
     borderBottomWidth: 0,
   },
-  actionLabel: { flex: 1 },
+  actionLabel: { flex: 1, fontSize: 16, lineHeight: 22 },
   pressed: { opacity: 0.62 },
 });

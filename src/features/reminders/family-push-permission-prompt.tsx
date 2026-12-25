@@ -1,11 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Modal, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
-import { AppText } from '@/components/app-text';
-import { contentStyles } from '@/components/content-container';
-import { lightColors, radius, spacing } from '@/theme';
+import { AppStatusMessage } from '@/components/app-status-message';
+import { ModalScreen } from '@/components/modal-screen';
+import { modalSupportedOrientations } from '@/config/orientation';
+import { homeColors } from '@/theme/home-and-tabs';
 
 type FamilyPushPermissionPromptProps = {
   onEnable: () => void;
@@ -24,68 +24,73 @@ export function FamilyPushPermissionPrompt({
       animationType="fade"
       onRequestClose={onLater}
       presentationStyle="overFullScreen"
+      supportedOrientations={modalSupportedOrientations}
       transparent
       visible={visible}
     >
-      <View accessibilityViewIsModal style={styles.backdrop}>
-        <View style={[contentStyles.modal, styles.card]}>
-          <View style={styles.iconSurface}>
-            <Ionicons
-              accessibilityElementsHidden
-              color={lightColors.primary}
-              importantForAccessibility="no-hide-descendants"
-              name="notifications-outline"
-              size={28}
+      <ModalScreen
+        scroll={false}
+        style={styles.backdrop}
+        contentContainerStyle={styles.viewport}
+      >
+        <View
+          accessibilityViewIsModal
+          onAccessibilityEscape={onLater}
+          style={styles.card}
+        >
+          <ScrollView bounces={false} contentContainerStyle={styles.content}>
+            <AppStatusMessage
+              icon={
+                <View style={styles.iconSurface}>
+                  <Ionicons
+                    accessible={false}
+                    color={homeColors.text}
+                    name="notifications-outline"
+                    size={28}
+                  />
+                </View>
+              }
+              title={t('familyPush.permission.title')}
+              body={t('familyPush.permission.body')}
+              primary={{
+                label: t('familyPush.permission.enable'),
+                onPress: onEnable,
+              }}
+              secondary={{
+                label: t('familyPush.permission.later'),
+                onPress: onLater,
+              }}
             />
-          </View>
-          <AppText accessibilityRole="header" variant="title2">
-            {t('familyPush.permission.title')}
-          </AppText>
-          <AppText style={styles.body} tone="secondary">
-            {t('familyPush.permission.body')}
-          </AppText>
-          <View style={styles.actions}>
-            <AppButton
-              label={t('familyPush.permission.enable')}
-              onPress={onEnable}
-            />
-            <AppButton
-              label={t('familyPush.permission.later')}
-              onPress={onLater}
-              variant="ghost"
-            />
-          </View>
+          </ScrollView>
         </View>
-      </View>
+      </ModalScreen>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    alignItems: 'center',
-    backgroundColor: 'rgba(45, 35, 31, 0.28)',
+  backdrop: { backgroundColor: 'rgba(0,0,0,0.32)' },
+  viewport: {
     justifyContent: 'center',
-    padding: spacing.xl,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
   },
   card: {
-    alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: spacing.md,
-    padding: spacing.xxl,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 380,
+    maxHeight: '100%',
+    borderRadius: 26,
+    backgroundColor: homeColors.surface,
+    overflow: 'hidden',
   },
+  content: { paddingHorizontal: 24, paddingTop: 28, paddingBottom: 12 },
   iconSurface: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: homeColors.controlSurface,
     alignItems: 'center',
-    backgroundColor: lightColors.primarySoft,
-    borderRadius: radius.full,
-    height: 52,
     justifyContent: 'center',
-    width: 52,
   },
-  body: { maxWidth: 360, textAlign: 'center' },
-  actions: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.sm },
 });

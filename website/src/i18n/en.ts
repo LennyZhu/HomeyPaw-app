@@ -71,7 +71,7 @@ export const en: SiteCopy = {
     eyebrow: 'Privacy and data',
     title: 'Privacy Policy',
     intro:
-      'This policy explains how HomeyPaw handles private family pet records, media, care coordination, notifications, and Family Plus subscriptions. Subscription processing applies when purchasing is available and you use those features.',
+      'This policy explains how HomeyPaw handles private family pet records, journal interactions, media, care coordination, notifications, and Family Plus subscriptions. Subscription processing applies when purchasing is available and you use those features.',
     sections: [
       {
         title: '1. Information we handle',
@@ -83,8 +83,8 @@ export const en: SiteCopy = {
           'Family and pets: Family, membership, Owner/Member/Viewer roles, invites, and pet names, species, breeds, gender, birthdays, adoption dates, and avatars.',
           'Journals and media: text, photos, videos, video thumbnails, tags, dates, manually entered location names, and necessary file-size, upload, and cleanup information.',
           'Care and health: pet care and health records, notes, tasks, reminders, schedules, completions, actual completion times, and associated time zones. These concern pets, not human HealthKit or medical data.',
-          'Family interaction: private Chat text, sender and edit/deletion state, Chat read positions, and first-view receipts for journals.',
-          'Notification devices: account-linked app installation identifiers, push tokens, platform, app version, and Chat push capability.',
+          'Family interaction: private Chat text, sender and edit/deletion state, Chat read positions, journal likes, comments, first views and in-app notifications.',
+          'Notification devices: account-linked app installation identifiers, push tokens, platform, app version, and support for Chat and journal interaction pushes.',
           'Subscriptions: account and Family associations, products and store, purchase and original transaction identifiers, RevenueCat subscription identifiers, purchase/renewal/cancellation/expiry/refund status, access dates, and verification and recovery records.',
           'Support: the email and issue description you choose to send us. Do not send passwords, verification codes, or complete payment details.',
         ],
@@ -113,10 +113,13 @@ export const en: SiteCopy = {
         ],
       },
       {
-        title: '5. Local reminders and remote push',
+        title: '5. Journal likes and comments',
         paragraphs: [
-          'Care reminders you enable can be scheduled locally on your device. Remote family-activity and Chat notifications use account-linked installation identifiers and push tokens, delivered through Expo Push Service and platform notification services, including Apple Push Notification service on iOS.',
-          'Push notifications may contain notification text and identifiers that route to relevant content. Chat notifications may include the sender’s display name but not the message body. Recipients are checked against current family access and device capability. You can decline or change notification permission in system settings; core record-keeping does not require accepting push notifications.',
+          'Owners, Members and Viewers with access to a journal entry can see like and comment counts, who liked it, comments and their posting times, and current participants’ display names and avatars. Only Owners and Members can add likes or comments.',
+          'We record the entry, account, time of the interaction and any comment text. You can remove your own likes and delete your own comments. The Family Owner can also delete other members’ comments.',
+          'Deleting a comment clears its text. Until the entry is deleted, we retain identifiers and timestamps to prevent a retry from restoring the deleted comment. Deleting an entry removes its likes, comments, view records and in-app notifications.',
+          'If you leave or are removed from a Family, your likes there are removed. Earlier comments may remain under a former-member label without your name or avatar, even if you rejoin. The account link can remain in our records. Your views are excluded from reader lists and counts while you are away and may reappear if you rejoin.',
+          'Deleting your account removes your likes and unlinks your account from comments and view records. Family members may still recognize you from the text of a retained comment.',
         ],
       },
       {
@@ -124,10 +127,28 @@ export const en: SiteCopy = {
         paragraphs: [
           'When you intentionally open another member’s Journal Post Detail, photo viewer, or video viewer, HomeyPaw records the Post, your account, and first-view time for authorized family members. Passive Feed visibility, thumbnails, preloading, and swiping between photos within the same Post do not add receipts. Reopening preserves the first-view time, and authors are not recorded as their own readers.',
           'Chat stores read positions for unread state. These interactions support app functionality, not dwell-time or per-media browsing analytics, and journal read receipts do not generate notifications.',
+          'Reader counts include only currently eligible readers. Authorized family members can see their display names, avatars and first-view times.',
         ],
       },
       {
-        title: '7. Apple payments and RevenueCat',
+        title: '7. Your inbox and how long notices are kept',
+        paragraphs: [
+          'When another family member likes or comments on your entry, only you can see the resulting notification in your inbox, while you retain access. Your own interactions do not notify you. Notices may show the member’s display name and avatar, the pet’s name and a comment preview. Likes on the same entry are grouped.',
+          'We store identifiers for the recipient, membership, entry and interaction, together with creation and read times. Opening a notice or marking all as read updates its read status. Previews use up to 120 characters from the original comment. The notification record does not store a separate copy of the text.',
+          'The inbox and unread count cover the last 90 days. Older notices are cleared when a new journal notification is created for you, so they may remain stored for longer. Removing a like, deleting a comment or ending the recipient’s Family membership removes the corresponding in-app notifications.',
+        ],
+      },
+      {
+        title: '8. Local reminders and remote push',
+        paragraphs: [
+          'Care reminders you enable can be scheduled locally on your device. Remote family-activity and Chat notifications use account-linked installation identifiers and push tokens, delivered through Expo Push Service and platform notification services, including Apple Push Notification service on iOS.',
+          'Push notifications may contain notification text and identifiers that route to relevant content. Chat notifications may include the sender’s display name but not the message body. Recipients are checked against current family access and device capability. You can decline or change notification permission in system settings; core record-keeping does not require accepting push notifications.',
+          'Journal interaction pushes are for eligible entry authors who are Owners or Members with notifications enabled on a supported device. They include a generic alert and a notification ID, without the person’s name, comment text or entry content. Turning off system pushes leaves the in-app inbox available. The 90-day display limit does not apply to push delivery logs or receipts.',
+          'Before sending, we check membership, the original interaction and unread status. Several interactions close together may result in fewer alerts. Delivered notifications may appear on the lock screen and cannot always be recalled. Delivery queues, results and receipts help us handle retries and invalid devices. The inbox’s 90-day display limit does not govern those records.',
+        ],
+      },
+      {
+        title: '9. Apple payments and RevenueCat',
         paragraphs: [
           'Apple App Store processes Family Plus in-app purchases and payments. HomeyPaw does not directly collect card numbers, bank accounts, or payment-authentication details.',
           'RevenueCat receives your stable HomeyPaw account UUID and Apple transaction, product, and subscription information for verification. Its SDK also processes technical details needed for the service, such as app/platform versions, locale, and currency. HomeyPaw’s backend synchronizes Family access from trusted store information; a client’s claim of a successful purchase does not itself grant access.',
@@ -135,43 +156,43 @@ export const en: SiteCopy = {
         ],
       },
       {
-        title: '8. Providers, storage, and the website',
+        title: '10. Providers, storage, and the website',
         paragraphs: [
           'Supabase provides authentication, database services, private file storage, Realtime, and server functions. Apple, RevenueCat, and Expo process information needed for the payment, verification, and notification purposes described above. Providers may process data on infrastructure outside your location and their services are also subject to their own privacy policies and terms.',
           'Vercel hosts the public website. Website requests generate technical information needed to deliver pages and maintain security, such as IP addresses, browser information, and access logs. The site stores only your selected language in localStorage; visiting legal pages does not access your private family content in the app.',
         ],
       },
       {
-        title: '9. Retention, deletion, and subscription records',
+        title: '11. Retention, deletion, and subscription records',
         paragraphs: [
           'You can request permanent account deletion in Me → Account and security. A Family Owner must first transfer ownership or delete the Family. Account deletion removes the sign-in account, personal Profile, membership, and associated push-device records. Shared family history may remain with the author/sender account link removed.',
-          'Deleting a Post deletes its read receipts. Deleting a reader account removes its receipt account link, and removed or deleted accounts no longer appear in the visible reader list. Family deletion removes Family and pet-related business data through the confirmation workflow and schedules media cleanup.',
+          'Family deletion removes Family and pet-related business data through the confirmation workflow and schedules media cleanup.',
           'Physical media files may be handled through cleanup queues. Technical backups, security records, and necessary support information may remain for a period under provider or operational processes; deletion from every copy cannot be immediate. Save content you need before deleting it. We do not promise permanent retention.',
           'Subscription and transaction records needed to maintain valid Family access, prevent duplicate claims, handle refunds, or investigate disputes may remain. Deleting the payer’s account removes its account link and does not automatically transfer transactions to another Family. Storage overage or membership expiry alone does not automatically delete historical media.',
         ],
       },
       {
-        title: '10. Security and your choices',
+        title: '12. Security and your choices',
         paragraphs: [
           'We use HTTPS, authentication, row-level permissions, restricted server interfaces, and private file-access rules to reduce unauthorized access. No online service can guarantee absolute security. Protect your sign-in details and family invite codes.',
           'You can view, update, or delete content through available app features, adjust device permissions, or contact the email below to request access, correction, or deletion. We handle requests under applicable law and reasonable identity-verification procedures.',
         ],
       },
       {
-        title: '11. Children',
+        title: '13. Children',
         paragraphs: [
           'HomeyPaw is a family pet record tool and is not directed primarily at children. A parent or guardian who believes a child provided personal data without appropriate consent should contact us.',
         ],
       },
       {
-        title: '12. Updates and contact',
+        title: '14. Updates and contact',
         paragraphs: [
           'We update this page and its date when features or data handling change materially. Updating this page does not itself enable subscriptions or new storage restrictions.',
           'For privacy, data, or deletion questions, email lenny996@163.com.',
         ],
       },
     ],
-    lastUpdated: 'Last updated: October 26, 2026',
+    lastUpdated: 'Last updated: December 21, 2026',
   },
   terms: {
     eyebrow: 'Using HomeyPaw',

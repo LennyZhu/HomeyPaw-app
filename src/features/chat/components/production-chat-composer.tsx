@@ -1,11 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { AppText } from '@/components/app-text';
-import { lightColors, layout, radius, spacing, typography } from '@/theme';
+import { chatColors } from '../chat-colors';
 
 const messageLimit = 2000;
 
@@ -19,7 +18,7 @@ export function ProductionChatComposer({
   onSend,
 }: ProductionChatComposerProps) {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
+
   const [draft, setDraft] = useState('');
   const trimmedDraft = draft.trim();
   const canSend = !disabled && trimmedDraft.length > 0;
@@ -30,103 +29,108 @@ export function ProductionChatComposer({
   };
 
   return (
-    <View
-      style={[
-        styles.container,
-        { paddingBottom: Math.max(insets.bottom, spacing.sm) },
-      ]}
-    >
-      <View style={styles.inputWrap}>
-        <TextInput
-          accessibilityLabel={t('chat.live.composer.inputLabel')}
-          editable={!disabled}
-          maxLength={messageLimit}
-          multiline
-          onChangeText={setDraft}
-          onSubmitEditing={send}
-          placeholder={t('chat.live.composer.placeholder')}
-          placeholderTextColor={lightColors.textTertiary}
-          returnKeyType="default"
-          scrollEnabled
-          style={styles.input}
-          textAlignVertical="center"
-          value={draft}
-        />
-        {draft.length >= 1800 ? (
-          <AppText
-            accessibilityLabel={t('chat.live.composer.charactersRemaining', {
-              count: messageLimit - draft.length,
-            })}
-            accessibilityLiveRegion="polite"
-            style={styles.characterCount}
-            tone="tertiary"
-            variant="caption"
-          >
-            {draft.length}/{messageLimit}
-          </AppText>
-        ) : null}
-      </View>
+    // The navigator reserves the bar and bottom inset. Screen handles the keyboard.
+    <View style={styles.container}>
+      <View style={styles.field}>
+        <View style={styles.inputWrap}>
+          <TextInput
+            accessibilityLabel={t('chat.live.composer.inputLabel')}
+            editable={!disabled}
+            maxLength={messageLimit}
+            multiline
+            onChangeText={setDraft}
+            onSubmitEditing={send}
+            submitBehavior="newline"
+            placeholder={t('chat.live.composer.placeholder')}
+            placeholderTextColor={chatColors.muted}
+            returnKeyType="default"
+            scrollEnabled
+            style={styles.input}
+            textAlignVertical="center"
+            value={draft}
+          />
+          {draft.length >= 1800 ? (
+            <AppText
+              accessibilityLabel={t('chat.live.composer.charactersRemaining', {
+                count: messageLimit - draft.length,
+              })}
+              accessibilityLiveRegion="polite"
+              style={styles.characterCount}
+              tone="tertiary"
+              variant="caption"
+            >
+              {draft.length}/{messageLimit}
+            </AppText>
+          ) : null}
+        </View>
 
-      <Pressable
-        accessibilityLabel={t('chat.live.composer.send')}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !canSend }}
-        disabled={!canSend}
-        onPress={send}
-        style={({ pressed }) => [
-          styles.sendButton,
-          !canSend && styles.sendDisabled,
-          pressed && canSend && styles.sendPressed,
-        ]}
-      >
-        <Ionicons color={lightColors.onPrimary} name="arrow-up" size={20} />
-      </Pressable>
+        <Pressable
+          accessibilityLabel={t('chat.live.composer.send')}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canSend }}
+          disabled={!canSend}
+          onPress={send}
+          style={({ pressed }) => [
+            styles.sendButton,
+            pressed && canSend && styles.sendPressed,
+          ]}
+        >
+          <View style={[styles.arrow, !canSend && styles.sendDisabled]}>
+            <Ionicons
+              color={canSend ? chatColors.surface : chatColors.muted}
+              name="arrow-up"
+              size={21}
+            />
+          </View>
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
+    backgroundColor: chatColors.canvas,
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 10,
+  },
+  field: {
     alignItems: 'flex-end',
-    backgroundColor: lightColors.surface,
-    borderTopColor: lightColors.border,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: chatColors.surface,
+    borderRadius: 22,
     flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
   },
   inputWrap: { flex: 1 },
   input: {
-    minHeight: layout.minimumTouchTarget,
-    maxHeight: typography.body.lineHeight * 6 + spacing.lg,
-    backgroundColor: lightColors.background,
-    borderColor: lightColors.border,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    color: lightColors.textPrimary,
-    fontSize: typography.body.fontSize,
-    lineHeight: typography.body.lineHeight,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    minHeight: 44,
+    maxHeight: 154,
+    color: chatColors.text,
+    fontSize: 16,
+    lineHeight: 22,
+    paddingLeft: 16,
+    paddingRight: 6,
+    paddingVertical: 11,
   },
   characterCount: {
-    marginRight: spacing.md,
-    marginTop: spacing.xs,
+    marginBottom: 8,
+    color: chatColors.muted,
     textAlign: 'right',
   },
   sendButton: {
-    width: layout.minimumTouchTarget,
-    height: layout.minimumTouchTarget,
+    width: 44,
+    height: 44,
     alignItems: 'center',
-    backgroundColor: lightColors.primary,
-    borderRadius: radius.full,
     justifyContent: 'center',
-    marginBottom: 2,
   },
-  sendDisabled: { backgroundColor: lightColors.textTertiary, opacity: 0.46 },
-  sendPressed: {
-    backgroundColor: lightColors.primaryPressed,
-    transform: [{ scale: 0.96 }],
+  arrow: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: chatColors.accent,
   },
+  sendDisabled: { backgroundColor: chatColors.inactive },
+  sendPressed: { opacity: 0.72, transform: [{ scale: 0.96 }] },
 });

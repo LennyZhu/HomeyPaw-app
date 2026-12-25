@@ -1,14 +1,35 @@
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
+import { homeColors } from '@/theme/home-and-tabs';
+import { checkInAppearance } from '@/features/care/check-in-appearance';
 import { lightColors, radius, spacing } from '@/theme';
 
 type FormMessageProps = {
+  account?: boolean;
   message: string;
   tone?: 'error' | 'success';
 };
 
-export function FormMessage({ message, tone = 'error' }: FormMessageProps) {
+export function FormMessage({
+  account,
+  message,
+  tone = 'error',
+}: FormMessageProps) {
+  if (account)
+    return (
+      <AppText
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+        variant="subheadline"
+        style={[
+          styles.inline,
+          tone === 'error' ? styles.warning : styles.confirmation,
+        ]}
+      >
+        {message}
+      </AppText>
+    );
   return (
     <View
       accessibilityLiveRegion="polite"
@@ -22,6 +43,9 @@ export function FormMessage({ message, tone = 'error' }: FormMessageProps) {
 }
 
 const styles = StyleSheet.create({
+  inline: { textAlign: 'center', paddingHorizontal: 4 },
+  warning: { color: homeColors.danger },
+  confirmation: { color: checkInAppearance.walk.ink },
   message: {
     borderRadius: radius.md,
     paddingHorizontal: spacing.lg,

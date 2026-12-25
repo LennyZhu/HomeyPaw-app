@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { type ComponentProps, useRef } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
@@ -12,6 +12,7 @@ type PetAvatarProps = {
   name: string;
   localUri?: string | null | undefined;
   size?: number | undefined;
+  fallbackColors?: ComponentProps<typeof Avatar>['fallbackColors'];
 };
 
 export function PetAvatar({
@@ -19,6 +20,7 @@ export function PetAvatar({
   avatarPath,
   name,
   localUri,
+  fallbackColors,
   size,
 }: PetAvatarProps) {
   const signedUrl = usePetAvatarUrl(localUri ? null : avatarPath);
@@ -37,6 +39,7 @@ export function PetAvatar({
     <Avatar
       accessibilityLabel={accessibilityLabel}
       name={name}
+      {...(fallbackColors ? { fallbackColors } : {})}
       {...(size === undefined ? {} : { size })}
       {...(uri
         ? {

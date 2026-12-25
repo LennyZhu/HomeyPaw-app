@@ -14,6 +14,10 @@ import type {
   HealthObservationType,
 } from '@/types/database';
 
+import {
+  addDateOnlyDays,
+  getDateOnlyInZone,
+} from '@/features/reminders/care-task-recurrence';
 import { getDeviceTimeZone } from './care-date';
 import type { CareFormValues } from './care-schema';
 
@@ -57,7 +61,30 @@ async function fetchTodayCare(petId: string) {
     target_pet_id: petId,
   });
   if (error) throw error;
-  return data;
+  // The home RPC caps its preview at 20. Only page on saturated days,
+  // matching the RPC's per-record time zone instead of the device date.
+  if (data.length < 20) return data;
+  const now = new Date();
+  const utc = now.toISOString().slice(0, 10);
+  const logs: CareLog[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const page = await requireSupabase()
+      .from('care_logs')
+      .select('*')
+      .eq('pet_id', petId)
+      .gte('local_date', addDateOnlyDays(utc, -1))
+      .lte('local_date', addDateOnlyDays(utc, 1))
+      .order('occurred_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(offset, offset + 99);
+    if (page.error) throw page.error;
+    logs.push(
+      ...page.data.filter(
+        (log) => log.local_date === getDateOnlyInZone(now, log.time_zone),
+      ),
+    );
+    if (page.data.length < 100) return logs;
+  }
 }
 
 async function fetchCarePage(

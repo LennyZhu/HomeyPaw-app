@@ -234,32 +234,77 @@ assert.equal(normal.logins.length, 1);
 assert.equal(normal.logins[0].email, 'person@example.invalid');
 assert.equal(normal.logins[0].password, 'synthetic-password');
 
-const { AuthScreen } = load('src/features/auth/components/auth-screen.tsx', {
-  'react/jsx-runtime': runtime,
-  'react-native': {
-    Pressable: 'Pressable',
-    View: 'View',
-    ScrollView: 'ScrollView',
-    KeyboardAvoidingView: 'KeyboardAvoidingView',
-    Platform: { OS: 'ios' },
-    StyleSheet: { create: (x) => x },
+const { AuthScreen, AuthSubmit, AuthLink } = load(
+  'src/features/auth/components/auth-screen.tsx',
+  {
+    'react/jsx-runtime': runtime,
+    'react-native': {
+      Image: 'Image',
+      Pressable: 'Pressable',
+      View: 'View',
+      ScrollView: 'ScrollView',
+      KeyboardAvoidingView: 'KeyboardAvoidingView',
+      Platform: { OS: 'ios' },
+      StyleSheet: { create: (x) => x },
+    },
+    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+    '@/components/content-container': { contentStyles: { auth: {} } },
+    '@/components/app-text': { AppText: 'AppText' },
+    '@/theme': { lightColors: {}, layout: {}, spacing: {} },
+    '@/theme/home-and-tabs': { homeColors: { controlText: '#222222' } },
+    'expo-router': { Link: 'Link' },
+    '@/components/app-button': { AppButton: 'AppButton' },
+    '@/assets/branding/homeypaw-mark-transparent.png': 1,
   },
-  'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-  '@/components/content-container': { contentStyles: { auth: {} } },
-  '@/components/app-text': { AppText: 'AppText' },
-  '@/theme': { lightColors: {}, layout: {}, spacing: {} },
-});
+);
 assert.equal(
   nodes(AuthScreen({ title: 'Sign up' })).filter((n) => n.type === 'Pressable')
     .length,
   0,
 );
-const brand = nodes(AuthScreen({ title: 'Sign in', onBrandPress: noop })).find(
-  (n) => n.type === 'Pressable',
+assert.equal(
+  nodes(AuthScreen({ title: 'Sign in', onBrandPress: noop })).find(
+    (n) => n.type === 'Pressable',
+  ).props.onPress,
+  noop,
 );
+assert.equal(
+  nodes(AuthScreen({ account: 'signUp', title: 'Sign up' })).filter(
+    (n) => n.type === 'Pressable',
+  ).length,
+  0,
+);
+const brand = nodes(
+  AuthScreen({ account: 'signIn', title: 'Sign in', onBrandPress: noop }),
+).find((n) => n.type === 'Pressable');
+const balance = (account) =>
+  nodes(AuthScreen({ account, title: 'Test' })).find(
+    (n) => n.props?.style?.maxHeight === 70,
+  );
+assert.equal(balance('signIn').props.style.flexBasis, 0);
+assert.equal(balance('signUp'), undefined);
+assert.equal(balance(undefined), undefined);
 assert.equal(brand.props.accessibilityLabel, 'HomeyPaw');
 assert.equal(brand.props.accessibilityRole, 'button');
 assert.equal(brand.props.onPress, noop);
+assert.ok(nodes(brand).some((n) => n.type === 'Image' && n.props.source === 1));
+const primary = AuthSubmit({
+  label: 'Sign in',
+  disabled: true,
+  loading: true,
+  onPress: noop,
+});
+assert.equal(primary.props.disabled, true);
+assert.equal(primary.props.loading, true);
+assert.equal(primary.props.onPress, noop);
+assert.equal(primary.props.style.backgroundColor, '#222222');
+for (const href of ['/sign-in', '/sign-up', '/forgot-password']) {
+  const link = nodes(AuthLink({ label: 'Go', href })).find(
+    (n) => n.type === 'Link',
+  );
+  assert.equal(link.props.href, href);
+  assert.equal(link.props.children.props.accessibilityRole, 'link');
+}
 
 assert.match(
   read('src/app/_layout.tsx'),
@@ -280,4 +325,104 @@ for (const locale of ['en', 'zh-HK']) {
 }
 console.log(
   'PASS: normal actions only; seven timed taps + explicit confirmation; timeout/cancel/focus/busy/config gates; no gesture Auth; unchanged normal sign-in; accessible wordmark. Local mocks only.',
+);
+
+// Exercise the grouped password field without a device or an Auth request.
+for (const locale of ['en', 'zh-HK']) {
+  const copy = JSON.parse(read('src/i18n/locales/' + locale + '.json')).auth
+    .fields;
+  for (const label of [copy.password, copy.confirmPassword]) {
+    const states = [];
+    let index = 0;
+    const { AuthField } = load('src/features/auth/components/auth-field.tsx', {
+      react: {
+        forwardRef: (fn) => fn,
+        useCallback: (fn) => fn,
+        useRef: (current) => ({ current }),
+        useState: (initial) => {
+          const i = index++;
+          states[i] ??= initial;
+          return [
+            states[i],
+            (value) => {
+              states[i] =
+                typeof value === 'function' ? value(states[i]) : value;
+            },
+          ];
+        },
+      },
+      'react/jsx-runtime': runtime,
+      'react-native': {
+        StyleSheet: { create: (x) => x },
+        Pressable: 'Pressable',
+        TextInput: 'TextInput',
+        View: 'View',
+        useWindowDimensions: () => ({ fontScale: 1 }),
+      },
+      'react-i18next': {
+        useTranslation: () => ({
+          i18n: { resolvedLanguage: locale },
+          t: (key, { field }) =>
+            copy[key.split('.').at(-1)].replace('{{field}}', field),
+        }),
+      },
+      '@expo/vector-icons/Ionicons': {},
+      '@/components/app-text': { AppText: 'AppText' },
+      '@/theme/home-and-tabs': { homeColors: {} },
+      '@/theme': { lightColors: {}, radius: {}, spacing: {}, typography: {} },
+    });
+    let blurred = false;
+    for (const secure of [true, false, true]) {
+      index = 0;
+      const tree = nodes(
+        AuthField({
+          grouped: true,
+          label,
+          secureTextEntry: true,
+          secureToggleLabel: copy.togglePassword,
+          error: 'Validation error',
+          onBlur: () => {
+            blurred = true;
+          },
+        }),
+      );
+      const input = tree.find((n) => n.type === 'TextInput').props;
+      const toggle = tree.find(
+        (n) => n.type === 'Pressable' && n.props.accessibilityRole === 'button',
+      ).props;
+      assert.equal(input.accessibilityLabel, label);
+      const row = tree.find((n) => n.props?.style?.flexDirection === 'row');
+      assert.equal(row.props.style.flexWrap, 'wrap');
+      const [caption, entry] = row.props.children;
+      assert.equal(caption.props.children.props.children, label);
+      assert.ok(nodes(entry).some((n) => n.type === 'TextInput'));
+      let focused = false;
+      input.ref({
+        focus: () => {
+          focused = true;
+        },
+      });
+      caption.props.onPress();
+      assert.equal(focused, true);
+      assert.equal(input.secureTextEntry, secure);
+      assert.equal(
+        toggle.accessibilityLabel,
+        (secure ? copy.showField : copy.hideField).replace('{{field}}', label),
+      );
+      assert.ok(
+        tree.some(
+          (n) =>
+            n.props?.accessibilityLiveRegion === 'polite' &&
+            n.props.children === 'Validation error',
+        ),
+      );
+      input.onFocus({});
+      input.onBlur({});
+      toggle.onPress();
+    }
+    assert.equal(blurred, true);
+  }
+}
+console.log(
+  'PASS: password masking, localized toggle labels, validation and blur callbacks.',
 );

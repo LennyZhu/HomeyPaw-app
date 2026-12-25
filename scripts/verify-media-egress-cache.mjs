@@ -10,6 +10,7 @@ const [
   postMedia,
   preview,
   viewer,
+  carousel,
   detail,
   home,
   journal,
@@ -29,6 +30,7 @@ const [
   read('src/features/posts/post-media.ts'),
   read('src/features/posts/components/post-media-preview.tsx'),
   read('src/features/posts/components/post-photo-viewer.tsx'),
+  read('src/features/posts/components/detail-photo-carousel.tsx'),
   read('src/features/posts/post-detail-screen.tsx'),
   read('src/features/home/home-screen.tsx'),
   read('src/features/journal/journal-screen.tsx'),
@@ -66,7 +68,9 @@ assert.match(
 );
 assert.doesNotMatch(postQueries, /mediaUrls:/u);
 assert.doesNotMatch(postMedia, /createPostMediaSignedUrls/u);
-for (const source of [preview, viewer, detail]) {
+assert.match(detail, /<DetailPhotoCarousel[\s\S]*?urls=\{urlsQuery.data\}/u);
+assert.match(detail, /createStorageImageSource/u);
+for (const source of [preview, viewer, carousel]) {
   assert.match(source, /createStorageImageSource/u);
   assert.match(source, /cachePolicy="memory-disk"/u);
 }

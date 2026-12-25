@@ -5,12 +5,12 @@ import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { EmptyState } from '@/components/empty-state';
 import { useFeedback } from '@/components/feedback-provider';
 import { IconButton } from '@/components/icon-button';
 import { LoadingView } from '@/components/loading-view';
 import { Screen } from '@/components/screen';
 import { toDateOnly } from '@/features/pets/pet-dates';
+import { NoPetState } from '@/features/pets/components/no-pet-state';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import { PostForm } from '@/features/posts/components/post-form';
 import type { PostMediaDraft } from '@/features/posts/post-media';
@@ -20,6 +20,7 @@ import type { PostFormValues } from '@/features/posts/post-schema';
 import type { PostVideoDraft } from '@/features/posts/video/post-video-storage';
 import { logJournalVideoPublishFailed } from '@/features/posts/video/post-video-publish-debug';
 import { spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 export default function CreatePostScreen() {
   const { t } = useTranslation();
@@ -139,52 +140,65 @@ export default function CreatePostScreen() {
     router.back();
   }, [isNavigationBlocked, router]);
 
-  if (petsState.isPending)
+  if (petsState.isPending && !petsState.isError)
     return <LoadingView label={t('pets.loading.list')} />;
-  if (petsState.isError) {
+  if (petsState.isError || !petsState.currentPet) {
     return (
-      <Screen contentContainerStyle={styles.emptyContent}>
-        <AppText tone="error">{t('pets.errors.load')}</AppText>
-        <AppButton
-          label={t('common.retry')}
-          onPress={() => void petsState.refetch()}
-          variant="secondary"
+      <Screen
+        modal
+        scroll
+        style={styles.screen}
+        contentContainerStyle={styles.emptyContent}
+      >
+        <IconButton
+          icon="chevron-back"
+          size={24}
+          color={homeColors.text}
+          accessibilityLabel={t('common.back')}
+          style={styles.back}
+          onPress={requestLeave}
         />
-      </Screen>
-    );
-  }
-  if (!petsState.currentPet) {
-    return (
-      <Screen contentContainerStyle={styles.emptyContent}>
-        <EmptyState
-          actionLabel={t('pets.empty.action')}
-          body={t('posts.empty.noPetBody')}
-          icon="paw-outline"
-          onActionPress={() => router.push('/pets/new')}
-          title={t('posts.empty.noPetTitle')}
-        />
+        {petsState.isError ? (
+          <View style={styles.failure}>
+            <AppText accessibilityRole="alert" style={styles.message}>
+              {t('pets.errors.load')}
+            </AppText>
+            <AppButton
+              label={t('common.retry')}
+              onPress={() => void petsState.refetch()}
+              style={styles.retry}
+            />
+          </View>
+        ) : (
+          <NoPetState
+            petsState={petsState}
+            title={t('posts.empty.noPetTitle')}
+            body={t('posts.empty.noPetBody')}
+          />
+        )}
       </Screen>
     );
   }
 
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
+    <Screen modal style={styles.screen} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ gestureEnabled: !isNavigationBlocked }} />
-      <View style={styles.header}>
-        <IconButton
-          accessibilityLabel={t('common.back')}
-          icon="chevron-back"
-          onPress={requestLeave}
-        />
-        <AppText
-          accessibilityRole="header"
-          style={styles.headerTitle}
-          variant="largeTitle"
-        >
-          {t('posts.create.title')}
-        </AppText>
-      </View>
       <PostForm
+        composer={{
+          title: t('posts.create.title'),
+          petName: petsState.currentPet.name,
+          avatarPath: petsState.currentPet.avatar_path,
+          back: (
+            <IconButton
+              accessibilityLabel={t('common.back')}
+              icon="chevron-back"
+              color={homeColors.text}
+              size={24}
+              style={styles.back}
+              onPress={requestLeave}
+            />
+          ),
+        }}
         initialValues={initialValues}
         onCancelPublish={() => publishController.current?.abort()}
         onLocalVideoProcessingChange={(processing, cancel) => {
@@ -202,13 +216,21 @@ export default function CreatePostScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: spacing.xl,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.huge,
+  failure: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
   },
-  header: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
-  headerTitle: { flex: 1 },
+  message: { textAlign: 'center', color: homeColors.danger },
+  screen: { backgroundColor: homeColors.surface },
+  content: { paddingHorizontal: 0, maxWidth: 640 },
+  back: { backgroundColor: 'transparent' },
+  retry: {
+    backgroundColor: homeColors.controlText,
+    alignSelf: 'center',
+    paddingVertical: 10,
+  },
   emptyContent: {
     gap: spacing.lg,
     paddingBottom: spacing.huge,

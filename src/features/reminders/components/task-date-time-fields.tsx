@@ -1,10 +1,9 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
-import { lightColors, radius, spacing, typography } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 type Props = {
-  dateAccessory?: React.ReactNode;
   date: string;
   dateLabel: string;
   onDateChange: (date: string) => void;
@@ -15,20 +14,21 @@ type Props = {
 
 export function TaskDateTimeFields(props: Props) {
   return (
-    <View style={styles.fields}>
+    <View>
       <View style={styles.field}>
-        <AppText variant="subheadline">{props.dateLabel}</AppText>
+        <AppText style={styles.label}>{props.dateLabel}</AppText>
         <TextInput
+          accessibilityLabel={props.dateLabel}
           onChangeText={props.onDateChange}
           placeholder="YYYY-MM-DD"
           style={styles.input}
           value={props.date}
         />
       </View>
-      {props.dateAccessory}
-      <View style={styles.field}>
-        <AppText variant="subheadline">{props.timeLabel}</AppText>
+      <View style={[styles.field, styles.divider]}>
+        <AppText style={styles.label}>{props.timeLabel}</AppText>
         <TextInput
+          accessibilityLabel={props.timeLabel}
           onChangeText={props.onTimeChange}
           placeholder="HH:mm"
           style={styles.input}
@@ -40,16 +40,27 @@ export function TaskDateTimeFields(props: Props) {
 }
 
 const styles = StyleSheet.create({
-  fields: { gap: spacing.lg },
-  field: { gap: spacing.sm },
+  field: {
+    minHeight: 56,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: 9,
+  },
+  divider: {
+    borderTopColor: homeColors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  label: { color: homeColors.secondaryText, fontSize: 15, lineHeight: 21 },
   input: {
-    minHeight: 50,
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    color: lightColors.textPrimary,
-    paddingHorizontal: spacing.lg,
-    ...typography.body,
+    flexGrow: 1,
+    textAlign: 'right',
+    minHeight: 44,
+    fontSize: 16,
+    color: homeColors.text,
+    fontWeight: '500',
+    maxWidth: '100%',
   },
 });

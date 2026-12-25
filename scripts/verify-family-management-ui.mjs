@@ -46,7 +46,10 @@ assert.match(
   /\{\.\.\.\(!currentFamilyId \|\| canAddPet\s*\? \{\s*actionLabel:/u,
 );
 assert.match(pets, /canAddPet=\{canAddPet\}/u);
-assert.match(home, /\{\.\.\.\(canUseEmptyPetAction\s*\? \{\s*actionLabel:/u);
+assert.match(
+  home,
+  /\{canUseEmptyPetAction \? \(\s*<HomeAction\b[\s\S]*?onPress=\{\(\) =>\s*router\.push\(/u,
+);
 assert.match(
   petDetail,
   /\{isOwner \? \(\s*<View style=\{styles.editSection\}/u,

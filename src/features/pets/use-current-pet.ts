@@ -18,6 +18,12 @@ export function useCurrentPet() {
 
   return {
     ...petsQuery,
+    canAddPet: Boolean(
+      familyContext.backendCapability === 'FAMILY_MULTI_PET' &&
+      familyContext.familiesQuery.isSuccess &&
+      familyContext.currentFamilyId &&
+      familyContext.currentMembership?.role === 'owner',
+    ),
     currentFamily: familyContext.currentFamily,
     currentFamilyId: familyContext.currentFamilyId,
     currentPet: familyContext.currentPet,

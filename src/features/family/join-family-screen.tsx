@@ -1,21 +1,24 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { useFeedback } from '@/components/feedback-provider';
-import { Screen } from '@/components/screen';
-import { LoadingView } from '@/components/loading-view';
+import { AuthField } from '@/features/auth/components/auth-field';
+import {
+  AuthScreen,
+  AuthSecondaryAction,
+  AuthSubmit,
+} from '@/features/auth/components/auth-screen';
+import { FormMessage } from '@/features/auth/components/form-message';
 import { useAuth } from '@/features/auth/auth-context';
 import { useCurrentFamilyStore } from '@/stores/current-family-store';
 import { useCurrentPetStore } from '@/stores/current-pet-store';
-import { lightColors, radius, spacing, typography } from '@/theme';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 
 import {
   petFamilyKeys,
@@ -150,14 +153,7 @@ export default function JoinFamilyScreen() {
     }
   };
 
-  if (
-    familyContext.capabilityQuery.isPending ||
-    familyContext.petsQuery.isPending ||
-    (familyContext.backendCapability === 'FAMILY_MULTI_PET' &&
-      familyContext.familiesQuery.isPending)
-  ) {
-    return <LoadingView label={t('family.lifecycle.loading')} />;
-  }
+  const title = t('family.join.title');
   if (
     familyContext.capabilityQuery.isError ||
     familyContext.petsQuery.isError ||
@@ -165,123 +161,125 @@ export default function JoinFamilyScreen() {
       familyContext.familiesQuery.isError)
   ) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('family.lifecycle.loadError')}</AppText>
-        <AppButton
+      <AuthScreen account="family" title={title}>
+        <FormMessage account message={t('family.lifecycle.loadError')} />
+        <AuthSubmit
           label={t('common.retry')}
           onPress={() => {
             void familyContext.capabilityQuery.refetch();
+            if (familyContext.capabilityQuery.isError) return;
             if (familyContext.backendCapability === 'FAMILY_MULTI_PET') {
               void familyContext.familiesQuery.refetch();
             }
             void familyContext.petsQuery.refetch();
           }}
-          variant="secondary"
         />
-      </Screen>
+      </AuthScreen>
+    );
+  }
+  if (
+    familyContext.capabilityQuery.isPending ||
+    familyContext.petsQuery.isPending ||
+    (familyContext.backendCapability === 'FAMILY_MULTI_PET' &&
+      familyContext.familiesQuery.isPending)
+  ) {
+    return (
+      <AuthScreen
+        account="family"
+        title={title}
+        subtitle={t('family.lifecycle.loading')}
+      >
+        <ActivityIndicator color={homeColors.secondaryText} />
+      </AuthScreen>
     );
   }
   if (familyContext.currentFamilyId) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('family.join.title')}
-        </AppText>
-        <AppText tone="secondary">{t('family.single.alreadyInFamily')}</AppText>
-        <AppButton
+      <AuthScreen
+        account="family"
+        title={title}
+        subtitle={t('family.single.alreadyInFamily')}
+      >
+        <AuthSubmit
           label={t('family.lifecycle.manage')}
           onPress={() => router.replace('/families')}
-          variant="secondary"
         />
-      </Screen>
+      </AuthScreen>
     );
   }
 
   return (
-    <Screen
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-      scroll
+    <AuthScreen
+      account="family"
+      title={title}
+      subtitle={preview ? '' : t('family.join.subtitle')}
     >
-      <View style={styles.heading}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('family.join.title')}
-        </AppText>
-        <AppText tone="secondary">{t('family.join.subtitle')}</AppText>
-      </View>
-
-      <View style={styles.inputSection}>
-        <AppText variant="headline">{t('family.join.codeLabel')}</AppText>
-        <View style={styles.inputWrap}>
-          <Ionicons
-            color={lightColors.textTertiary}
-            name="keypad-outline"
-            size={22}
-          />
-          <TextInput
-            accessibilityLabel={t('family.join.codeLabel')}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={8}
-            onChangeText={(value) => {
-              setCode(normalizeCode(value));
-              setPreview(null);
-              setSubmittedCode(null);
-              setErrorMessage(null);
-            }}
-            placeholder={t('family.join.codePlaceholder')}
-            placeholderTextColor={lightColors.textTertiary}
-            returnKeyType="done"
-            style={styles.input}
-            value={code}
-          />
-        </View>
-        {!preview ? (
-          <AppButton
-            disabled={code.length !== 8}
-            label={t('common.continue')}
-            loading={isPreviewing}
-            onPress={() => void handlePreview()}
-          />
-        ) : null}
-      </View>
-
+      <AuthField
+        grouped
+        label={t('family.join.codeLabel')}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={8}
+        editable={!isPreviewing && !joinPet.isPending}
+        onChangeText={(value) => {
+          setCode(normalizeCode(value));
+          setPreview(null);
+          setSubmittedCode(null);
+          setErrorMessage(null);
+        }}
+        placeholder={t('family.join.codePlaceholder')}
+        returnKeyType="done"
+        style={code ? styles.code : undefined}
+        value={code}
+      />
       {preview ? (
-        <View style={styles.previewCard}>
-          <Avatar
-            accessibilityLabel={t('pets.avatar.accessibility', {
-              name: preview.petName,
-            })}
-            name={preview.petName}
-            size={104}
-            source={preview.avatarUrl ?? undefined}
-          />
-          <View style={styles.previewCopy}>
-            <AppText variant="title1">{preview.petName}</AppText>
-            <AppText tone="secondary" variant="headline">
-              {preview.petBreed
-                ? `${preview.petBreed} · ${t(`pets.codes.${preview.petSpecies}`)}`
-                : t(`pets.codes.${preview.petSpecies}`)}
-            </AppText>
-            <AppText style={styles.inviterText} tone="secondary">
-              {t('family.join.invitedBy', {
-                inviter: preview.inviterDisplayName,
+        <View style={styles.preview}>
+          <View style={styles.identity}>
+            <Avatar
+              accessibilityLabel={t('pets.avatar.accessibility', {
                 name: preview.petName,
               })}
-            </AppText>
+              name={preview.petName}
+              fallbackColors={journalAvatarColors}
+              size={64}
+              source={preview.avatarUrl ?? undefined}
+            />
+            <View style={styles.details}>
+              <AppText style={styles.name}>{preview.petName}</AppText>
+              <AppText style={styles.meta}>
+                {preview.petBreed
+                  ? `${preview.petBreed} · ${t(`pets.codes.${preview.petSpecies}`)}`
+                  : t(`pets.codes.${preview.petSpecies}`)}
+              </AppText>
+            </View>
           </View>
-          <AppButton
-            label={t('family.join.confirm')}
-            loading={joinPet.isPending}
-            onPress={() => void handleJoin()}
-            style={styles.joinButton}
-          />
+          <AppText style={styles.invitation} accessibilityLiveRegion="polite">
+            {t('family.join.invitedBy', {
+              inviter: preview.inviterDisplayName,
+              name: preview.petName,
+            })}
+          </AppText>
         </View>
       ) : null}
-
-      {errorMessage ? <AppText tone="error">{errorMessage}</AppText> : null}
-
-      <AppButton
+      {errorMessage ? <FormMessage account message={errorMessage} /> : null}
+      {preview ? (
+        <AuthSubmit
+          label={t('family.join.confirm')}
+          loading={joinPet.isPending}
+          onPress={() => void handleJoin()}
+        />
+      ) : (
+        <AuthSubmit
+          disabled={code.length !== 8}
+          label={t('common.continue')}
+          loading={isPreviewing}
+          onPress={() => {
+            Keyboard.dismiss();
+            void handlePreview();
+          }}
+        />
+      )}
+      <AuthSecondaryAction
         label={t('common.cancel')}
         onPress={() => {
           if (router.canGoBack()) {
@@ -290,60 +288,36 @@ export default function JoinFamilyScreen() {
             router.replace('/profile');
           }
         }}
-        variant="ghost"
       />
-    </Screen>
+    </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: spacing.xl,
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.xl,
+  code: { letterSpacing: 1.5, fontWeight: '600' },
+  preview: {
+    backgroundColor: homeColors.surface,
+    borderRadius: 18,
+    padding: 18,
+    gap: 14,
   },
-  heading: {
-    gap: spacing.sm,
-  },
-  inputSection: {
-    gap: spacing.md,
-  },
-  inputWrap: {
-    minHeight: 58,
-    alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+  identity: {
     flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-  },
-  input: {
-    ...typography.title2,
-    flex: 1,
-    color: lightColors.textPrimary,
-    letterSpacing: 3,
-    paddingVertical: spacing.md,
-  },
-  previewCard: {
     alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: spacing.lg,
-    padding: spacing.xl,
+    gap: 14,
+    flexWrap: 'wrap',
   },
-  previewCopy: {
-    alignItems: 'center',
-    gap: spacing.xs,
+  details: { flexGrow: 1, flexBasis: 120, flexShrink: 1, gap: 3 },
+  name: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '600',
+    color: homeColors.text,
   },
-  inviterText: {
-    marginTop: spacing.sm,
-    textAlign: 'center',
-  },
-  joinButton: {
-    alignSelf: 'stretch',
+  meta: { fontSize: 14, lineHeight: 20, color: homeColors.secondaryText },
+  invitation: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: homeColors.controlSecondaryText,
   },
 });

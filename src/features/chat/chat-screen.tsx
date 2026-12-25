@@ -2,20 +2,33 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { onlineManager } from '@tanstack/react-query';
 import { type Href, useFocusEffect, useRouter } from 'expo-router';
 import * as Crypto from 'expo-crypto';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import {
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { EmptyState } from '@/components/empty-state';
-import { LoadingView } from '@/components/loading-view';
+import type { EmptyState } from '@/components/empty-state';
 import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
 import { useCurrentFamily } from '@/features/family/use-current-family';
 import { logError } from '@/lib/logger';
-import { lightColors, layout, radius, spacing } from '@/theme';
 
+import { chatColors } from './chat-colors';
 import {
   getChronologicalMessages,
   isChatAccessError,
@@ -48,7 +61,7 @@ export default function ChatScreen() {
     messageId: string;
     familyId: string;
   } | null>(null);
-  const messageListRef = useRef<FlatList<ChatListMessage>>(null);
+
   const lastReadRequestRef = useRef<string | null>(null);
   const {
     accessLost: sessionAccessLost,
@@ -166,21 +179,15 @@ export default function ChatScreen() {
     visibleMessageId,
   ]);
 
-  useEffect(() => {
-    if (isChatActive && messages.length > 0) {
-      const timer = setTimeout(
-        () => messageListRef.current?.scrollToEnd({ animated: false }),
-        40,
-      );
-      return () => clearTimeout(timer);
-    }
-  }, [isChatActive, messages.length, familyId]);
-
   if (
     familyState.capabilityQuery.isPending ||
     familyState.familiesQuery.isPending
   ) {
-    return <LoadingView label={t('pets.loading.list')} />;
+    return (
+      <Screen style={styles.surface} contentContainerStyle={styles.content}>
+        <ChatLoading label={t('chat.live.loading')} />
+      </Screen>
+    );
   }
 
   if (
@@ -188,12 +195,13 @@ export default function ChatScreen() {
     familyState.familiesQuery.isError
   ) {
     return (
-      <Screen contentContainerStyle={styles.noPetContent}>
-        <AppText tone="error">{t('pets.errors.load')}</AppText>
-        <AppButton
-          label={t('common.retry')}
-          onPress={() => void familyState.familiesQuery.refetch()}
-          variant="secondary"
+      <Screen style={styles.surface} contentContainerStyle={styles.content}>
+        <ChatState
+          title={t('chat.live.error.title')}
+          body={t('chat.live.error.body')}
+          icon="cloud-offline-outline"
+          actionLabel={t('common.retry')}
+          onActionPress={() => void familyState.familiesQuery.refetch()}
         />
       </Screen>
     );
@@ -201,8 +209,8 @@ export default function ChatScreen() {
 
   if (!familyId) {
     return (
-      <Screen contentContainerStyle={styles.noPetContent}>
-        <EmptyState
+      <Screen style={styles.surface} contentContainerStyle={styles.content}>
+        <ChatState
           actionLabel={t('family.create.action')}
           body={t('chat.live.noFamily.body')}
           icon="chatbubble-ellipses-outline"
@@ -283,52 +291,54 @@ export default function ChatScreen() {
   };
 
   return (
-    <Screen contentContainerStyle={styles.content}>
+    <Screen style={styles.surface} contentContainerStyle={styles.content}>
       <View style={styles.header}>
+        <View style={styles.headerSpacer} />
         <View style={styles.titleCopy}>
           <AppText
             accessibilityLabel={chatTitle}
             accessibilityRole="header"
             ellipsizeMode="tail"
             numberOfLines={1}
+            style={styles.title}
             variant="title3"
           >
             {chatTitle}
           </AppText>
-          <AppText
-            ellipsizeMode="tail"
-            numberOfLines={1}
-            tone="secondary"
-            variant="caption"
-          >
-            {t('chat.live.header.memberCount', {
-              count: members.length,
-            })}
-          </AppText>
+          {membersQuery.data && !accessLost ? (
+            <AppText
+              style={styles.caption}
+              ellipsizeMode="tail"
+              numberOfLines={1}
+              tone="secondary"
+              variant="caption"
+            >
+              {t('chat.live.header.memberCount', {
+                count: members.length,
+              })}
+            </AppText>
+          ) : null}
         </View>
 
         <Pressable
           accessibilityLabel={t('chat.live.header.members')}
           accessibilityRole="button"
-          disabled={!isSubscribed}
+          disabled={!isSubscribed || accessLost || !membersQuery.data}
           onPress={() => setIsMembersOpen(true)}
           style={({ pressed }) => [
             styles.membersButton,
-            !isSubscribed && styles.disabled,
+            (!isSubscribed || accessLost || !membersQuery.data) &&
+              styles.disabled,
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons
-            color={lightColors.secondary}
-            name="people-outline"
-            size={22}
-          />
+          <Ionicons color={chatColors.text} name="people-outline" size={22} />
         </Pressable>
       </View>
 
       {accessLost ? (
         <View style={styles.flex}>
-          <EmptyState
+          <ChatState
             actionLabel={t('chat.live.accessLost.action')}
             body={t('chat.live.accessLost.body')}
             icon="lock-closed-outline"
@@ -336,14 +346,20 @@ export default function ChatScreen() {
             title={t('chat.live.accessLost.title')}
           />
         </View>
-      ) : (versionError || realtimeStatus === 'error') &&
+      ) : (versionError ||
+          messagesQuery.isError ||
+          realtimeStatus === 'error') &&
         messagesQuery.data === undefined ? (
         <View style={styles.flex}>
-          <EmptyState
+          <ChatState
             actionLabel={t('common.retry')}
             body={t('chat.live.error.body')}
             icon="cloud-offline-outline"
-            onActionPress={retryConnection}
+            onActionPress={
+              messagesQuery.isError && isSubscribed
+                ? () => void messagesQuery.refetch()
+                : retryConnection
+            }
             title={t('chat.live.error.title')}
           />
         </View>
@@ -352,10 +368,10 @@ export default function ChatScreen() {
           messagesPending: messagesQuery.isPending || membersQuery.isPending,
           realtimeStatus,
         }) ? (
-        <LoadingView label={t('chat.live.loading')} />
+        <ChatLoading label={t('chat.live.loading')} />
       ) : messages.length === 0 ? (
-        <View style={styles.emptyRoom}>
-          <EmptyState
+        <View style={styles.flex}>
+          <ChatState
             {...(members.length === 1
               ? {
                   actionLabel: t('chat.live.singleMember.action'),
@@ -393,7 +409,9 @@ export default function ChatScreen() {
           onVisibleMessageChange={(messageId) => {
             setVisibleCursor({ messageId, familyId });
           }}
-          ref={messageListRef}
+          key={`messages:${familyId}`}
+          isChatActive={isChatActive}
+          earlierFailed={messagesQuery.isFetchNextPageError}
         />
       )}
 
@@ -408,7 +426,7 @@ export default function ChatScreen() {
       <ChatMembersModal
         members={members}
         onClose={() => setIsMembersOpen(false)}
-        visible={isMembersOpen}
+        visible={isMembersOpen && !accessLost && !!membersQuery.data}
       />
 
       {editTarget?.family_id === familyId &&
@@ -428,32 +446,97 @@ export default function ChatScreen() {
   );
 }
 
+function ChatLoading({ label }: { label: string }) {
+  return (
+    <View style={[styles.center, styles.flex]}>
+      <ActivityIndicator color={chatColors.muted} />
+      <AppText style={styles.description}>{label}</AppText>
+    </View>
+  );
+}
+
+function ChatState({
+  title,
+  body,
+  icon,
+  actionLabel,
+  onActionPress,
+}: ComponentProps<typeof EmptyState>) {
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.center}
+    >
+      <Ionicons name={icon} size={32} color={chatColors.muted} />
+      <AppText
+        accessibilityRole="header"
+        style={[styles.title, styles.stateTitle]}
+      >
+        {title}
+      </AppText>
+      <AppText style={styles.description}>{body}</AppText>
+      {actionLabel && onActionPress ? (
+        <AppButton
+          label={actionLabel}
+          onPress={onActionPress}
+          style={styles.action}
+        />
+      ) : null}
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
+  surface: { backgroundColor: chatColors.canvas },
   content: { paddingHorizontal: 0 },
-  noPetContent: { paddingBottom: spacing.huge },
-  secondaryAction: { marginBottom: spacing.xxl, marginHorizontal: spacing.xl },
+  center: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: chatColors.canvas,
+  },
+  stateTitle: { marginTop: 14 },
+  description: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: chatColors.muted,
+    textAlign: 'center',
+    maxWidth: 310,
+    marginTop: 6,
+  },
+  action: { backgroundColor: chatColors.action, marginTop: 20 },
+  secondaryAction: {
+    backgroundColor: chatColors.incoming,
+    marginBottom: 24,
+    marginHorizontal: 20,
+  },
   flex: { flex: 1 },
   header: {
-    minHeight: 72,
+    minHeight: 56,
     alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderBottomColor: lightColors.border,
+    borderBottomColor: 'rgba(52, 50, 44, 0.10)',
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
   },
-  titleCopy: { flex: 1, gap: 2 },
+  headerSpacer: { width: 44 },
+  titleCopy: { flex: 1, alignItems: 'center', gap: 1 },
+  title: {
+    color: chatColors.text,
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  caption: { fontSize: 12, lineHeight: 17, color: chatColors.muted },
   membersButton: {
-    width: 46,
-    height: 46,
+    width: 44,
+    height: 44,
     alignItems: 'center',
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.full,
     justifyContent: 'center',
   },
-  emptyRoom: { flex: 1, minHeight: 280 },
   pressed: { opacity: 0.62 },
   disabled: { opacity: 0.45 },
 });

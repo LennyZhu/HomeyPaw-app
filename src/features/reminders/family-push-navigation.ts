@@ -7,6 +7,11 @@ export type ChatPushNavigationTarget = {
   type: 'chat_message';
 };
 
+export type JournalPushTarget = {
+  type: 'journal_interaction';
+  notificationId: string;
+};
+
 export type FamilyPushNavigationTarget =
   | ChatPushNavigationTarget
   | {
@@ -21,7 +26,13 @@ const uuidPattern =
 
 export function getFamilyPushNavigationTarget(
   data: Record<string, unknown>,
-): FamilyPushNavigationTarget | null {
+): FamilyPushNavigationTarget | JournalPushTarget | null {
+  if (data.type === 'journal_interaction') {
+    const id = data.notificationId;
+    return typeof id === 'string' && uuidPattern.test(id)
+      ? { type: data.type, notificationId: id }
+      : null;
+  }
   const { petId, sourceId, type } = data;
   if (type === 'chat_message') {
     const { familyId, messageId } = data;

@@ -92,7 +92,8 @@ type FamilyMembershipJoin = FamilyMember & { families: Family };
 async function fetchFamilies(userId: string): Promise<AccessibleFamily[]> {
   const { data, error } = await requireSupabase()
     .from('family_members')
-    .select('created_at, family_id, role, user_id, families!inner(*)')
+    // Only our own row. Older Family backends lack interaction_membership_id.
+    .select('*, families!inner(*)')
     .eq('user_id', userId);
 
   if (error) throw error;
@@ -117,10 +118,10 @@ async function fetchFamily(familyId: string): Promise<Family | null> {
   return data;
 }
 
-async function fetchFamilyMembers(familyId: string): Promise<FamilyMember[]> {
+async function fetchFamilyMembers(familyId: string) {
   const { data, error } = await requireSupabase()
     .from('family_members')
-    .select('*')
+    .select('created_at, family_id, role, user_id')
     .eq('family_id', familyId)
     .order('created_at', { ascending: true })
     .order('user_id', { ascending: true });
@@ -236,6 +237,12 @@ export function removeFamilyQueries(
   userId: string,
   familyId?: string,
 ) {
+  queryClient.removeQueries({ queryKey: ['journal-inbox', userId] });
+  queryClient.removeQueries({
+    queryKey: familyId
+      ? ['post-interactions', userId, familyId]
+      : ['post-interactions', userId],
+  });
   if (!familyId) {
     queryClient.removeQueries({ queryKey: familyKeys.all(userId) });
     return;
@@ -660,6 +667,9 @@ export function useRemovePetMember(petId: string) {
         null,
       );
       await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['journal-inbox', user?.id],
+        }),
         refreshMemberCapacity(queryClient, user?.id),
         queryClient.invalidateQueries({
           queryKey: result.familyId
@@ -724,7 +734,13 @@ export function useRemoveFamilyMember(familyId: string) {
     mutationFn: (memberUserId: string) =>
       removeFamilyMember(familyId, memberUserId),
     onSuccess: async () => {
+      queryClient.removeQueries({
+        queryKey: ['post-interactions', user?.id, familyId],
+      });
       await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['journal-inbox', user?.id],
+        }),
         refreshMemberCapacity(queryClient, user?.id),
         queryClient.invalidateQueries({
           queryKey: ['family', user?.id, 'invite'],

@@ -159,10 +159,10 @@ assert.match(
   /timeChoice, setTimeChoice\] = useState<[\s\S]*?>\(null\)/u,
 );
 assert.match(modal, /accessibilityRole="radio"/u);
-assert.match(modal, /disabled=\{!validTime\}/u);
+assert.match(modal, /disabled=\{!validTime \|\| invalidDuration\}/u);
 assert.match(
   modal,
-  /choice === 'planned' && !isValidActualCareTime\(scheduledFor\)/u,
+  /choice === 'planned' &&\s+!isValidActualCareTime\(scheduledFor\)/u,
 );
 assert.match(modal, /onPress=\{onClose\}/u);
 assert.match(modal, /occurredAt: actualTime/u);
@@ -207,6 +207,7 @@ class ModalDate extends Date {
 const jsx = (type, props) => ({ type, props });
 const tokens = { spacing: {}, lightColors: {}, radius: {}, typography: {} };
 const react = {
+  useRef: (current) => react.useState(() => ({ current }))[0],
   useState: (initial) => {
     const index = cursor++;
     if (!(index in states))
@@ -227,6 +228,7 @@ const { TaskCompletionModal } = load(
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': {
       Modal: 'Modal',
+      ScrollView: 'ScrollView',
       Pressable: 'Pressable',
       TextInput: 'TextInput',
       View: 'View',
@@ -239,6 +241,15 @@ const { TaskCompletionModal } = load(
     '@/components/app-text': { AppText: 'AppText' },
     '@/components/modal-screen': { ModalScreen: 'ModalScreen' },
     '@/theme': tokens,
+    '@/theme/home-and-tabs': { homeColors: {} },
+    '@/components/content-container': {
+      useContentLayout: () => ({ width: 390, fontScale: 1, isWide: false }),
+    },
+    '@/config/orientation': { modalSupportedOrientations: ['portrait'] },
+    '@/features/care/check-in-appearance': { checkInAppearance: {} },
+    '@/features/care/components/care-editor': {
+      CareActivityHeader: 'CareActivityHeader',
+    },
     '@/features/care/components/care-date-time-field': {
       CareDateTimeField: 'CareDateTimeField',
     },
@@ -354,4 +365,101 @@ tree = render({
 assert.equal(tree.find((n) => n.type === 'Pressable').props.disabled, true);
 console.log(
   'PASS: actual modal execution requires a choice; cancel makes no completion call; 14:47 open / 14:52 confirm sends server-now, custom 14:00 and planned time stay exact; future planned choice is disabled.',
+);
+
+states = [];
+const attempts = [];
+const walk = {
+  ...props,
+  careType: 'walk',
+  scheduledFor: undefined,
+  timeZone: undefined,
+  onComplete: async (input) => {
+    attempts.push(input);
+    return 'retry';
+  },
+};
+const buttonFor = (tree) =>
+  tree.find((n) => n.props?.label === 'reminders.complete.action').props;
+const fieldFor = (tree, label) =>
+  tree.find(
+    (n) => n.type === 'TextInput' && n.props.accessibilityLabel === label,
+  ).props;
+tree = render(walk);
+assert.ok(!tree.some((n) => n.props?.accessibilityRole === 'radio'));
+for (const value of ['0', '1.5', '1441']) {
+  fieldFor(tree, 'care.fields.duration').onChangeText(value);
+  tree = render(walk);
+  assert.equal(buttonFor(tree).disabled, true);
+  assert.ok(
+    tree.some((n) => n.props?.children === 'care.validation.durationInvalid'),
+  );
+  await buttonFor(tree).onPress();
+}
+assert.equal(attempts.length, 0);
+fieldFor(tree, 'care.fields.duration').onChangeText('35');
+fieldFor(tree, 'reminders.complete.note').onChangeText('  park  ');
+tree = render(walk);
+await Promise.all([buttonFor(tree).onPress(), buttonFor(tree).onPress()]);
+assert.equal(attempts.length, 1);
+assert.equal(attempts[0].durationMinutes, 35);
+assert.equal(attempts[0].note, 'park');
+assert.equal('occurredAt' in attempts[0], false);
+tree = render(walk);
+assert.equal(fieldFor(tree, 'care.fields.duration').value, '35');
+assert.equal(fieldFor(tree, 'reminders.complete.note').value, '  park  ');
+assert.ok(tree.some((n) => n.props?.children === 'retry'));
+tree = render({ ...walk, isCompleting: true });
+assert.equal(buttonFor(tree).loading, true);
+tree.find((n) => n.type === 'Modal').props.onRequestClose();
+assert.equal(closed, 1);
+await buttonFor(tree).onPress();
+assert.equal(attempts.length, 1);
+console.log(
+  'PASS: reminder payload, duration bounds, double tap, busy state and retry draft.',
+);
+
+const { CareDateTimeField } = load(
+  'src/features/care/components/care-date-time-field.tsx',
+  {
+    react,
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': {
+      View: 'View',
+      TextInput: 'TextInput',
+      StyleSheet: { create: (x) => x },
+    },
+    '@/components/app-text': { AppText: 'AppText' },
+    '@/features/schedule/care-completion-time': {
+      actualCareTimeFromFields,
+      careTimeFields,
+    },
+    '@/theme': tokens,
+    '@/theme/home-and-tabs': { homeColors: {} },
+  },
+);
+for (const updateWhileTyping of [true, false]) {
+  states = [];
+  const changes = [];
+  const renderTime = () => {
+    cursor = 0;
+    return nodes(
+      CareDateTimeField({
+        value: planned,
+        timeZone: 'Asia/Hong_Kong',
+        onChange: (value) => changes.push(value),
+        updateWhileTyping,
+      }),
+    ).find((node) => node.type === 'TextInput').props;
+  };
+  renderTime().onChangeText('2026-10-14 14:');
+  assert.deepEqual(changes, updateWhileTyping ? [''] : []);
+  renderTime().onChangeText('2026-10-14 14:05');
+  const expectedTime = '2026-10-14T06:05:00.000Z';
+  assert.equal(changes.at(-1), updateWhileTyping ? expectedTime : undefined);
+  renderTime().onBlur();
+  assert.equal(changes.at(-1), expectedTime);
+}
+console.log(
+  'PASS: zoned time updates before blur only for the completion sheet.',
 );

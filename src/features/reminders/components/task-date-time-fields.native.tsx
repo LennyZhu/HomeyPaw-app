@@ -1,18 +1,21 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import DateTimePicker, {
   type DateTimePickerChangeEvent,
 } from '@react-native-community/datetimepicker';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import {
+  ScheduleDateRow,
+  editorStyles,
+} from '@/features/schedule/components/schedule-editor';
 import { AppText } from '@/components/app-text';
 import { parseDateOnly, toDateOnly } from '@/features/pets/pet-dates';
-import { lightColors, radius, spacing } from '@/theme';
-
+import { homeColors } from '@/theme/home-and-tabs';
 import { formatReminderDate, reminderDatePickerLocale } from '../reminder-date';
 
 type Props = {
-  dateAccessory?: React.ReactNode;
   date: string;
   dateLabel: string;
   onDateChange: (date: string) => void;
@@ -30,7 +33,6 @@ function timeValue(value: string) {
 
 export function TaskDateTimeFields({
   date,
-  dateAccessory,
   dateLabel,
   onDateChange,
   onTimeChange,
@@ -51,45 +53,55 @@ export function TaskDateTimeFields({
   }, []);
 
   return (
-    <View style={styles.fields}>
-      <View style={styles.field}>
-        <AppText variant="subheadline">{dateLabel}</AppText>
-        <Pressable
+    <View>
+      <Pressable
+        accessibilityLabel={`${dateLabel}: ${formattedDate}`}
+        accessibilityRole="button"
+        accessibilityState={
+          Platform.OS === 'ios' ? { expanded: isDateOpen } : {}
+        }
+        onPress={() => {
+          Keyboard.dismiss();
+          if (Platform.OS === 'ios') setIsDateOpen((open) => !open);
+          else setAndroidMode('date');
+        }}
+        style={({ pressed }) => pressed && styles.pressed}
+      >
+        <ScheduleDateRow
+          label={dateLabel}
+          value={formattedDate}
+          expanded={isDateOpen}
+        />
+      </Pressable>
+      {Platform.OS === 'ios' && isDateOpen ? (
+        <DateTimePicker
           accessibilityLabel={`${dateLabel}: ${formattedDate}`}
-          accessibilityRole="button"
-          accessibilityState={
-            Platform.OS === 'ios' ? { expanded: isDateOpen } : {}
+          display="inline"
+          themeVariant="light"
+          accentColor={homeColors.controlText}
+          locale={pickerLocale}
+          minimumDate={minimumDate}
+          mode="date"
+          onValueChange={(_event: DateTimePickerChangeEvent, value: Date) =>
+            onDateChange(toDateOnly(value))
           }
-          onPress={() =>
-            Platform.OS === 'ios'
-              ? setIsDateOpen((open) => !open)
-              : setAndroidMode('date')
-          }
-          style={({ pressed }) => [styles.control, pressed && styles.pressed]}
-        >
-          <AppText>{formattedDate}</AppText>
-        </Pressable>
-        {Platform.OS === 'ios' && isDateOpen ? (
-          <DateTimePicker
-            accessibilityLabel={`${dateLabel}: ${formattedDate}`}
-            display="inline"
-            locale={pickerLocale}
-            minimumDate={minimumDate}
-            mode="date"
-            onValueChange={(_event: DateTimePickerChangeEvent, value: Date) =>
-              onDateChange(toDateOnly(value))
-            }
-            value={selectedDate}
-          />
-        ) : null}
-      </View>
-      {dateAccessory}
-      <View style={styles.field}>
-        <AppText variant="subheadline">{timeLabel}</AppText>
+          value={selectedDate}
+        />
+      ) : null}
+      <View style={styles.time}>
+        <Ionicons
+          accessible={false}
+          name="time-outline"
+          size={20}
+          color={homeColors.controlSecondaryText}
+        />
+        <AppText style={styles.label}>{timeLabel}</AppText>
         {Platform.OS === 'ios' ? (
           <DateTimePicker
             accessibilityLabel={`${timeLabel}: ${time}`}
             display="compact"
+            themeVariant="light"
+            accentColor={homeColors.controlText}
             locale={pickerLocale}
             mode="time"
             onValueChange={(_event: DateTimePickerChangeEvent, value: Date) =>
@@ -109,7 +121,7 @@ export function TaskDateTimeFields({
             onPress={() => setAndroidMode('time')}
             style={styles.control}
           >
-            <AppText>{time}</AppText>
+            <AppText style={styles.value}>{time}</AppText>
           </Pressable>
         )}
       </View>
@@ -145,16 +157,28 @@ export function TaskDateTimeFields({
 }
 
 const styles = StyleSheet.create({
-  fields: { gap: spacing.lg },
-  field: { gap: spacing.sm },
-  control: {
-    minHeight: 50,
-    justifyContent: 'center',
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.lg,
+  time: {
+    ...editorStyles.divider,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    minHeight: 56,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+  },
+  label: {
+    flex: 1,
+    fontSize: 15,
+    lineHeight: 21,
+    color: homeColors.secondaryText,
+  },
+  control: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  value: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '500',
+    color: homeColors.text,
+    flexShrink: 1,
   },
   pressed: { opacity: 0.62 },
 });

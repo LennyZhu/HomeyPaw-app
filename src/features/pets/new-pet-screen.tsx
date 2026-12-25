@@ -1,13 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { ActivityIndicator, Keyboard, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { AppText } from '@/components/app-text';
 import { AppButton } from '@/components/app-button';
 import { useFeedback } from '@/components/feedback-provider';
-import { LoadingView } from '@/components/loading-view';
+import {
+  AuthScreen,
+  AuthSubmit,
+  AuthSecondaryAction,
+} from '@/features/auth/components/auth-screen';
+import { FormMessage } from '@/features/auth/components/form-message';
 import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
 import { familyLabel } from '@/features/family/family-label';
@@ -16,10 +21,18 @@ import { familyKeys } from '@/features/family/family-queries';
 import { useCurrentFamily } from '@/features/family/use-current-family';
 import { useCurrentFamilyStore } from '@/stores/current-family-store';
 import { useCurrentPetStore } from '@/stores/current-pet-store';
-import { spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 import { removePetAvatar, uploadPetAvatar } from './pet-avatar';
-import { PetForm, type PetAvatarChange } from './components/pet-form';
+import {
+  usePetFormState,
+  type PetFormProps,
+  type PetAvatarChange,
+} from './components/pet-form';
+import {
+  PetProfileEditor,
+  PetProfileFields,
+} from './components/pet-profile-editor';
 import {
   petKeys,
   updatePetAvatarPath,
@@ -132,36 +145,67 @@ function PetCreationScreen({ createNewFamily }: { createNewFamily: boolean }) {
     }
   };
 
-  if (
+  const goBack = () =>
+    router.canGoBack() ? router.back() : router.navigate('/pets');
+  const familyMode = familyContext.backendCapability === 'FAMILY_MULTI_PET';
+  const loading =
     familyContext.capabilityQuery.isPending ||
     familyContext.petsQuery.isPending ||
-    (familyContext.backendCapability === 'FAMILY_MULTI_PET' &&
-      familyContext.familiesQuery.isPending)
-  ) {
-    return <LoadingView label={t('family.lifecycle.loading')} />;
-  }
-
-  if (
+    (familyMode && familyContext.familiesQuery.isPending);
+  const failed =
     familyContext.capabilityQuery.isError ||
     familyContext.petsQuery.isError ||
-    (familyContext.backendCapability === 'FAMILY_MULTI_PET' &&
-      familyContext.familiesQuery.isError)
-  ) {
-    return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('family.lifecycle.loadError')}</AppText>
+    (familyMode && familyContext.familiesQuery.isError);
+
+  // A failed capability check also leaves the dependent pet query pending.
+  if (loading && !failed) {
+    const label = t('family.lifecycle.loading');
+    return createNewFamily ? (
+      <AuthScreen
+        account="family"
+        title={t('family.create.title')}
+        subtitle={label}
+      >
+        <ActivityIndicator color={homeColors.secondaryText} />
+      </AuthScreen>
+    ) : (
+      <Screen style={styles.screen} contentContainerStyle={styles.state} scroll>
+        <ActivityIndicator color={homeColors.secondaryText} />
+        <AppText style={styles.message} accessibilityLiveRegion="polite">
+          {label}
+        </AppText>
         <AppButton
-          label={t('common.retry')}
-          onPress={() => {
-            void familyContext.capabilityQuery.refetch();
-            if (familyContext.backendCapability === 'FAMILY_MULTI_PET') {
-              void familyContext.familiesQuery.refetch();
-            }
-            void familyContext.petsQuery.refetch();
-          }}
-          variant="secondary"
+          label={t('common.back')}
+          onPress={goBack}
+          style={styles.primary}
         />
       </Screen>
+    );
+  }
+
+  if (failed) {
+    const retry = () => {
+      void familyContext.capabilityQuery.refetch();
+      if (familyContext.capabilityQuery.isError) return;
+      if (familyMode) void familyContext.familiesQuery.refetch();
+      void familyContext.petsQuery.refetch();
+    };
+    if (!createNewFamily) {
+      return (
+        <PetCreationNotice
+          body={t('family.lifecycle.loadError')}
+          label={t('common.retry')}
+          onPress={retry}
+          secondaryLabel={t('common.back')}
+          onSecondary={goBack}
+        />
+      );
+    }
+    return (
+      <AuthScreen account="family" title={t('family.create.title')}>
+        <FormMessage account message={t('family.lifecycle.loadError')} />
+        <AuthSubmit label={t('common.retry')} onPress={retry} />
+      </AuthScreen>
     );
   }
 
@@ -169,36 +213,41 @@ function PetCreationScreen({ createNewFamily }: { createNewFamily: boolean }) {
     familyContext.backendCapability === 'LEGACY_PET' &&
     familyContext.pets.length
   ) {
-    return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('pets.create.title')}
-        </AppText>
-        <AppText tone="secondary">
-          {t('family.bridge.secondPetUnavailable')}
-        </AppText>
-        <AppButton
+    if (!createNewFamily) {
+      return (
+        <PetCreationNotice
+          body={t('family.bridge.secondPetUnavailable')}
           label={t('common.back')}
           onPress={() => router.replace('/pets')}
-          variant="secondary"
         />
-      </Screen>
+      );
+    }
+    return (
+      <AuthScreen
+        account="family"
+        title={t('family.create.title')}
+        subtitle={t('family.bridge.secondPetUnavailable')}
+      >
+        <AuthSubmit
+          label={t('common.back')}
+          onPress={() => router.replace('/pets')}
+        />
+      </AuthScreen>
     );
   }
 
   if (createNewFamily && currentFamilyId) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('family.create.title')}
-        </AppText>
-        <AppText tone="secondary">{t('family.single.alreadyInFamily')}</AppText>
-        <AppButton
+      <AuthScreen
+        account="family"
+        title={t('family.create.title')}
+        subtitle={t('family.single.alreadyInFamily')}
+      >
+        <AuthSubmit
           label={t('family.lifecycle.manage')}
           onPress={() => router.replace('/families')}
-          variant="secondary"
         />
-      </Screen>
+      </AuthScreen>
     );
   }
 
@@ -208,21 +257,13 @@ function PetCreationScreen({ createNewFamily }: { createNewFamily: boolean }) {
     familyContext.backendCapability !== 'LEGACY_PET'
   ) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('pets.create.title')}
-        </AppText>
-        <AppText tone="secondary">{t('pets.create.noFamily')}</AppText>
-        <AppButton
-          label={t('family.create.action')}
-          onPress={() => router.replace('/families/new')}
-        />
-        <AppButton
-          label={t('family.join.action')}
-          onPress={() => router.push('/join-family')}
-          variant="secondary"
-        />
-      </Screen>
+      <PetCreationNotice
+        body={t('pets.create.noFamily')}
+        label={t('family.create.action')}
+        onPress={() => router.replace('/families/new')}
+        secondaryLabel={t('family.join.action')}
+        onSecondary={() => router.push('/join-family')}
+      />
     );
   }
 
@@ -232,56 +273,129 @@ function PetCreationScreen({ createNewFamily }: { createNewFamily: boolean }) {
     familyContext.currentMembership?.role !== 'owner'
   ) {
     return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText accessibilityRole="header" variant="largeTitle">
-          {t('pets.create.title')}
-        </AppText>
-        <AppText tone="secondary">{t('pets.create.ownerOnly')}</AppText>
-        <AppButton
-          label={t('profile.manageFamilies')}
-          onPress={() => router.replace('/families')}
-          variant="secondary"
-        />
-      </Screen>
+      <PetCreationNotice
+        body={t('pets.create.ownerOnly')}
+        label={t('profile.manageFamilies')}
+        onPress={() => router.replace('/families')}
+        secondaryLabel={t('common.back')}
+        onSecondary={goBack}
+      />
+    );
+  }
+
+  if (!createNewFamily) {
+    const subtitle = familyContext.currentFamily
+      ? t('pets.create.existingFamilySubtitle', {
+          name: familyLabel(familyContext.currentFamily, familyContext.pets, t),
+        })
+      : t('pets.create.subtitle');
+    return (
+      <PetProfileEditor
+        key={currentFamilyId}
+        creation={{ subtitle }}
+        onBack={goBack}
+        onSubmit={handleSubmit}
+        submitError={submitError}
+        submitLabel={t('pets.create.submit')}
+      />
     );
   }
 
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <AppText accessibilityRole="header" variant="largeTitle">
-        {t(createNewFamily ? 'family.create.title' : 'pets.create.title')}
-      </AppText>
-      <AppText style={styles.subtitle} tone="secondary">
-        {createNewFamily
-          ? t('family.create.subtitle')
-          : t('pets.create.existingFamilySubtitle', {
-              name: familyContext.currentFamily
-                ? familyLabel(
-                    familyContext.currentFamily,
-                    familyContext.pets,
-                    t,
-                  )
-                : '',
-            })}
-      </AppText>
-      <PetForm
+    <AuthScreen
+      account="family"
+      title={t('family.create.title')}
+      subtitle={t('family.create.subtitle')}
+    >
+      <FirstPetForm
+        onBack={goBack}
         onSubmit={handleSubmit}
         submitError={submitError}
-        submitLabel={t(
-          createNewFamily ? 'family.create.submit' : 'pets.create.submit',
-        )}
+        submitLabel={t('family.create.submit')}
       />
+    </AuthScreen>
+  );
+}
+
+function FirstPetForm(props: PetFormProps & { onBack: () => void }) {
+  const { t } = useTranslation();
+  const form = usePetFormState(props);
+  return (
+    <>
+      <View pointerEvents={form.isSubmitting ? 'none' : 'auto'}>
+        <PetProfileFields form={form} creating />
+      </View>
+      {props.submitError ? (
+        <FormMessage account message={props.submitError} />
+      ) : null}
+      <AuthSubmit
+        label={props.submitLabel}
+        disabled={form.isPickingAvatar}
+        loading={form.isSubmitting}
+        onPress={() => {
+          Keyboard.dismiss();
+          void form.submit();
+        }}
+      />
+      <AuthSecondaryAction
+        label={t('common.cancel')}
+        disabled={form.isSubmitting || form.isPickingAvatar}
+        onPress={props.onBack}
+      />
+    </>
+  );
+}
+
+function PetCreationNotice({
+  body,
+  label,
+  onPress,
+  secondaryLabel,
+  onSecondary,
+}: {
+  body: string;
+  label: string;
+  onPress: () => void;
+  secondaryLabel?: string;
+  onSecondary?: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Screen style={styles.screen} contentContainerStyle={styles.state} scroll>
+      <AppText accessibilityRole="header" style={styles.title}>
+        {t('pets.create.title')}
+      </AppText>
+      <AppText style={styles.message}>{body}</AppText>
+      <AppButton label={label} onPress={onPress} style={styles.primary} />
+      {secondaryLabel && onSecondary ? (
+        <AppButton
+          variant="secondary"
+          label={secondaryLabel}
+          onPress={onSecondary}
+          style={styles.secondary}
+        />
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: spacing.xl,
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.md,
+  screen: { backgroundColor: homeColors.background },
+  state: { alignItems: 'center', justifyContent: 'center', gap: 14 },
+  title: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '600',
+    color: homeColors.text,
+    textAlign: 'center',
   },
-  subtitle: {
-    marginTop: -spacing.md,
+  message: {
+    maxWidth: 320,
+    textAlign: 'center',
+    fontSize: 15,
+    lineHeight: 22,
+    color: homeColors.secondaryText,
   },
+  primary: { backgroundColor: homeColors.controlText },
+  secondary: { backgroundColor: homeColors.surface },
 });

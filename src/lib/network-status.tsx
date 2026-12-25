@@ -6,8 +6,8 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
-import { AppText } from '@/components/app-text';
-import { lightColors, radius, shadows, spacing } from '@/theme';
+import { FeedbackNotice } from '@/components/feedback-notice';
+import { spacing } from '@/theme';
 
 type ConnectionNotice = 'offline' | 'reconnected' | null;
 
@@ -60,21 +60,7 @@ export function NetworkStatusProvider({ children }: PropsWithChildren) {
           pointerEvents="none"
           style={styles.bannerLayer}
         >
-          <View
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            style={[
-              styles.banner,
-              notice === 'offline' ? styles.offline : styles.reconnected,
-            ]}
-          >
-            <AppText
-              tone={notice === 'offline' ? 'onPrimary' : 'primary'}
-              variant="subheadline"
-            >
-              {t(`network.${notice}`)}
-            </AppText>
-          </View>
+          <FeedbackNotice tone={notice} message={t(`network.${notice}`)} />
         </SafeAreaView>
       ) : null}
     </View>
@@ -88,18 +74,7 @@ const styles = StyleSheet.create({
     left: spacing.md,
     position: 'absolute',
     right: spacing.md,
-    top: 0,
+    top: 4,
     zIndex: 1000,
   },
-  banner: {
-    alignItems: 'center',
-    borderRadius: radius.full,
-    marginTop: spacing.xs,
-    maxWidth: 420,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    ...shadows.floating,
-  },
-  offline: { backgroundColor: lightColors.error },
-  reconnected: { backgroundColor: lightColors.secondarySoft },
 });

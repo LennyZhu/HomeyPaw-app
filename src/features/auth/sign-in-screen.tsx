@@ -1,25 +1,22 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-  Link,
-  useFocusEffect,
-  useLocalSearchParams,
-  useRouter,
-} from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, TextInput } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
-import { AppText } from '@/components/app-text';
 import { requireSupabase } from '@/lib/supabase/client';
-import { spacing } from '@/theme';
 
 import { getAuthErrorMessage } from './auth-errors';
 import { createSignInSchema, type SignInValues } from './auth-schemas';
 import { useAuth } from './auth-context';
 import { AuthField } from './components/auth-field';
-import { AuthScreen } from './components/auth-screen';
+import {
+  AuthScreen,
+  AuthFields,
+  AuthLink,
+  AuthSubmit,
+} from './components/auth-screen';
 import { FormMessage } from './components/form-message';
 import { canUseBillingTestAccount } from '@/features/billing/billing-test-account';
 
@@ -133,94 +130,83 @@ export default function SignInScreen() {
 
   return (
     <AuthScreen
+      account="signIn"
       onBrandPress={onBrandPress}
       footer={
-        <View style={styles.footerRow}>
-          <AppText tone="secondary" variant="subheadline">
-            {t('auth.signIn.noAccount')}
-          </AppText>
-          <Link href="/sign-up" asChild>
-            <AppButton
-              label={t('auth.signIn.createAccount')}
-              onPress={() => undefined}
-              variant="ghost"
-            />
-          </Link>
-        </View>
+        <AuthLink
+          prompt={t('auth.signIn.noAccount')}
+          href="/sign-up"
+          label={t('auth.signIn.createAccount')}
+        />
       }
       subtitle={t('auth.tagline')}
       title={t('auth.signIn.title')}
     >
       {!isConfigured ? (
-        <FormMessage message={t('auth.errors.configuration')} />
+        <FormMessage account message={t('auth.errors.configuration')} />
       ) : null}
-      {submitError ? <FormMessage message={submitError} /> : null}
+      {submitError ? <FormMessage account message={submitError} /> : null}
       {passwordReset === 'success' ? (
         <FormMessage
+          account
           message={t('auth.resetPassword.successBody')}
           tone="success"
         />
       ) : null}
 
-      <Controller
-        control={control}
-        name="email"
-        render={({ field, fieldState }) => (
-          <AuthField
-            autoComplete="email"
-            error={fieldState.error?.message}
-            keyboardType="email-address"
-            label={t('auth.fields.email')}
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            onSubmitEditing={() => passwordRef.current?.focus()}
-            placeholder={t('auth.fields.emailPlaceholder')}
-            returnKeyType="next"
-            textContentType="emailAddress"
-            value={field.value}
-          />
-        )}
+      <AuthFields>
+        <Controller
+          control={control}
+          name="email"
+          render={({ field, fieldState }) => (
+            <AuthField
+              grouped
+              autoComplete="email"
+              error={fieldState.error?.message}
+              keyboardType="email-address"
+              label={t('auth.fields.email')}
+              ref={field.ref}
+              onBlur={field.onBlur}
+              onChangeText={field.onChange}
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              returnKeyType="next"
+              textContentType="emailAddress"
+              value={field.value}
+            />
+          )}
+        />
+        <Controller
+          control={control}
+          name="password"
+          render={({ field, fieldState }) => (
+            <AuthField
+              grouped
+              autoComplete="current-password"
+              error={fieldState.error?.message}
+              label={t('auth.fields.password')}
+              onBlur={field.onBlur}
+              onChangeText={field.onChange}
+              onSubmitEditing={() => void onSubmit()}
+              ref={passwordRef}
+              returnKeyType="done"
+              secureTextEntry
+              secureToggleLabel={t('auth.fields.togglePassword')}
+              textContentType="password"
+              value={field.value}
+            />
+          )}
+        />
+      </AuthFields>
+      <AuthLink
+        href="/forgot-password"
+        label={t('auth.signIn.forgotPassword')}
       />
-      <Controller
-        control={control}
-        name="password"
-        render={({ field, fieldState }) => (
-          <AuthField
-            autoComplete="current-password"
-            error={fieldState.error?.message}
-            label={t('auth.fields.password')}
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            onSubmitEditing={() => void onSubmit()}
-            placeholder={t('auth.fields.passwordPlaceholder')}
-            ref={passwordRef}
-            returnKeyType="done"
-            secureTextEntry
-            secureToggleLabel={t('auth.fields.togglePassword')}
-            textContentType="password"
-            value={field.value}
-          />
-        )}
-      />
-
-      <AppButton
+      <AuthSubmit
         disabled={!isConfigured}
         label={t('auth.signIn.submit')}
         loading={isSubmitting}
         onPress={() => void onSubmit()}
       />
-      <AppButton
-        label={t('auth.signIn.forgotPassword')}
-        onPress={() => router.push('/forgot-password')}
-        variant="ghost"
-      />
     </AuthScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  footerRow: {
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-});

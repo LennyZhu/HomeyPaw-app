@@ -1,7 +1,7 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
-import { lightColors, radius, spacing, typography } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 type Props = {
   minimumDate: string;
@@ -21,7 +21,7 @@ export function TaskEndDateField({ error, label, onChange, value }: Props) {
         autoCorrect={false}
         onChangeText={onChange}
         placeholder="YYYY-MM-DD"
-        placeholderTextColor={lightColors.textTertiary}
+        placeholderTextColor={homeColors.secondaryText}
         style={[styles.input, error && styles.inputError]}
         value={value}
       />
@@ -35,16 +35,14 @@ export function TaskEndDateField({ error, label, onChange, value }: Props) {
 }
 
 const styles = StyleSheet.create({
-  field: { gap: spacing.sm },
+  field: { paddingHorizontal: 16, paddingBottom: 12, gap: 4 },
   input: {
-    minHeight: 50,
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    color: lightColors.textPrimary,
-    paddingHorizontal: spacing.lg,
-    ...typography.body,
+    minHeight: 44,
+    fontSize: 16,
+    color: homeColors.text,
+    backgroundColor: homeColors.controlSurface,
+    borderRadius: 12,
+    paddingHorizontal: 12,
   },
-  inputError: { borderColor: lightColors.error },
+  inputError: { color: homeColors.danger },
 });

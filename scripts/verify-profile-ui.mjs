@@ -228,11 +228,18 @@ assert(accountSecurity.includes("'delete-account'"));
 assert(accountSecurity.includes("confirmation: 'DELETE_MY_ACCOUNT'"));
 assert(accountSecurity.includes('onPress: confirmDeletionAgain'));
 assert(accountSecurity.includes('variant="danger"'));
-assert(accountSecurity.includes('backgroundColor: lightColors.surface'));
-assert(accountSecurity.includes('borderColor: lightColors.border'));
+assert(accountSecurity.includes('backgroundColor: homeColors.background'));
+assert(accountSecurity.includes('backgroundColor: homeColors.surface'));
+assert(accountSecurity.includes('backgroundColor: homeColors.danger'));
+assert(accountSecurity.includes('accessibilityLabel={email}'));
+assert(accountSecurity.includes('busy={isDeleting}'));
+assert(accountSecurity.includes('onPress={confirmDeletion}'));
+assert(accountSecurity.includes('setWebConfirmationStep(2)'));
+assert(accountSecurity.includes('setWebConfirmationStep(0)'));
+assert(accountSecurity.includes('borderTopColor: homeColors.border'));
 assert(!accountSecurity.includes("backgroundColor: '#F9E7E7'"));
 assert(accountSecurity.includes('tone="secondary"'));
-assert(accountSecurity.includes('tone="error" variant="footnote"'));
+assert.match(accountSecurity, /tone="error"\s+variant="footnote"/);
 assert(accountSecurity.includes('accountSecurity.dangerZone'));
 assert(accountSecurity.includes('accountSecurity.deleteAction'));
 console.log(
@@ -278,8 +285,23 @@ assert.ok(
   ),
   'Privacy uses its explicit update date',
 );
-assert.equal(en.about.privacyUpdated, 'Updated October 23, 2026');
-assert.equal(zh.about.privacyUpdated, '更新日期：2026 年 10 月 23 日');
+const policyDate = (await read('docs/PRIVACY_POLICY.md')).match(
+  /^REL-\d+ · (\d{4}-\d{2}-\d{2}) ·/mu,
+)?.[1];
+assert.ok(policyDate, 'The reviewed privacy policy must specify its date');
+const date = new Date(policyDate);
+assert.equal(date.toISOString().slice(0, 10), policyDate);
+const englishDate = date.toLocaleDateString('en-US', {
+  dateStyle: 'long',
+  timeZone: 'UTC',
+});
+const chineseDate = `${date.getUTCFullYear()} 年 ${date.getUTCMonth() + 1} 月 ${date.getUTCDate()} 日`;
+assert.equal(en.about.privacyUpdated, `Updated ${englishDate}`);
+assert.equal(zh.about.privacyUpdated, `更新日期：${chineseDate}`);
+const { en: siteEn } = await import('../website/src/i18n/en.ts');
+const { zhHK: siteZh } = await import('../website/src/i18n/zh-HK.ts');
+assert.equal(siteEn.privacy.lastUpdated, `Last updated: ${englishDate}`);
+assert.equal(siteZh.privacy.lastUpdated, `最後更新：${chineseDate}`);
 for (const copy of [en.about.privacyBody, zh.about.privacyBody]) {
   assert.match(copy, /RevenueCat/u);
   assert.match(copy, /Apple/u);

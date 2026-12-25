@@ -1,7 +1,7 @@
 {
   "name": "homeypaw",
   "main": "expo-router/entry",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "@hookform/resolvers": "^5.9.1",
@@ -162,6 +162,9 @@
     "verify:care-task-notification-plan": "node --experimental-strip-types scripts/verify-care-task-notification-plan.mjs",
     "verify:post-read-client": "node --experimental-strip-types scripts/verify-post-read-client.mjs",
     "verify:post-read-sql": "node scripts/verify-post-read-sql.mjs",
+    "verify:post-interactions-sql": "node scripts/verify-post-interactions-sql.mjs",
+    "verify:post-interactions-client": "node --experimental-strip-types --test scripts/verify-post-interactions-client.mjs",
+    "verify:post-interactions-http": "node scripts/verify-post-interactions-http.mjs",
     "verify:profile-branding": "node scripts/verify-profile-branding.mjs",
     "verify:care-completion-time": "node scripts/verify-care-completion-time.mjs",
     "verify:care-completion-time-sql": "node scripts/verify-care-completion-time-sql.mjs",

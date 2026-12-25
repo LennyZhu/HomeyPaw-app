@@ -100,7 +100,9 @@ await withBlankFamilyPlus(async ({ query, api, anonKey, jwtSecret }) => {
     zod: { z },
     './family-plus-presentation': model,
   });
-  const preview = load('src/features/billing/family-plus-preview.ts', {});
+  const preview = load('src/features/billing/family-plus-preview.ts', {
+    './family-plus-presentation': model,
+  });
   const environment = load('src/features/billing/family-plus-environment.ts', {
     '@/lib/supabase/environment': {
       supabaseEnvironment: { url: api, sandbox: false },

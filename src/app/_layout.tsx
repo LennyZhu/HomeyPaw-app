@@ -139,12 +139,21 @@ function RootNavigator() {
           )}
         >
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="create"
+            options={{
+              presentation: 'transparentModal',
+              animation: 'fade',
+              contentStyle: { backgroundColor: 'transparent' },
+            }}
+          />
           <Stack.Screen name="edit-profile" />
           <Stack.Screen name="account-security" />
           <Stack.Screen name="about" />
           <Stack.Screen name="privacy-policy" />
           <Stack.Screen name="terms-of-service" />
           <Stack.Screen name="join-family" />
+          <Stack.Screen name="notifications" />
           <Stack.Screen name="reminders" />
           <Stack.Screen name="pets" />
           <Stack.Screen name="families" />

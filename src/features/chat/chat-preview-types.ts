@@ -33,5 +33,5 @@ export type MockChatPet = {
   id: string;
   memberCount: number;
   memberNameKeys: string[];
-  name: string;
+  nameKey: string;
 };

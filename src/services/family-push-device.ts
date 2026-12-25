@@ -75,14 +75,27 @@ async function runRegistration() {
     projectId: getProjectId(),
   });
   const appVersion = Constants.expoConfig?.version ?? 'unknown';
-  const { error } = await requireSupabase().rpc('register_push_device', {
+  const device = {
     device_app_version: appVersion,
     device_expo_push_token: token.data,
     device_installation_id: getOrCreatePushInstallationId(),
     device_platform: Platform.OS,
     device_chat_push_v1: true,
+  };
+  const client = requireSupabase();
+  const { error } = await client.rpc('register_push_device', {
+    ...device,
+    device_interaction_push_v1: true,
   });
-  if (error) throw error;
+  if (
+    error?.code === 'PGRST202' &&
+    error.message.includes('register_push_device') &&
+    error.message.includes('device_interaction_push_v1')
+  ) {
+    // Older backends still support Chat and the original family activities.
+    const legacy = await client.rpc('register_push_device', device);
+    if (legacy.error) throw legacy.error;
+  } else if (error) throw error;
   return true;
 }
 

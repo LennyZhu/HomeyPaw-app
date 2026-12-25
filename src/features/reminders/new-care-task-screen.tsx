@@ -2,17 +2,18 @@ import { contentStyles } from '@/components/content-container';
 import * as Crypto from 'expo-crypto';
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
+import {
+  EditorAction,
+  EditorStatus,
+  ScheduleEditor,
+} from '@/features/schedule/components/schedule-editor';
 import { AppText } from '@/components/app-text';
-import { IconButton } from '@/components/icon-button';
-import { Screen } from '@/components/screen';
 import { getDeviceTimeZone, getLocalDateOnly } from '@/features/care/care-date';
-import { PetAvatar } from '@/features/pets/components/pet-avatar';
 import { PetSwitcherModal } from '@/features/pets/components/pet-switcher-modal';
+import { NoPetState } from '@/features/pets/components/no-pet-state';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import { stageScheduleReminderReturn } from '@/features/schedule/schedule-reminder-return';
 import {
@@ -24,7 +25,7 @@ import {
   hasShownCareTaskNotificationPreprompt,
   markCareTaskNotificationPrepromptShown,
 } from '@/services/care-task-notification-store';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 import { useCreateCareTask } from './care-task-queries';
 import {
@@ -193,61 +194,40 @@ export default function NewCareTaskScreen() {
   };
 
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <View style={styles.header}>
-        <IconButton
-          accessibilityLabel={t('common.back')}
-          icon="chevron-back"
-          onPress={cancel}
-        />
-        <View style={styles.headerCopy}>
-          <AppText accessibilityRole="header" variant="largeTitle">
-            {t('reminders.new.title')}
-          </AppText>
-          <AppText tone="secondary">{t('reminders.new.subtitle')}</AppText>
-        </View>
-      </View>
-
-      {selectedPet ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setIsSwitcherOpen(true)}
-          style={({ pressed }) => [
-            styles.petSelector,
-            pressed && styles.pressed,
-          ]}
-        >
-          <PetAvatar
-            accessibilityLabel={selectedPet.name}
-            avatarPath={selectedPet.avatar_path}
-            name={selectedPet.name}
-            size={46}
-          />
-          <View style={styles.petCopy}>
-            <AppText variant="headline">{selectedPet.name}</AppText>
-            <AppText tone="secondary" variant="footnote">
-              {t('reminders.new.choosePet')}
-            </AppText>
-          </View>
-        </Pressable>
-      ) : null}
-
+    <>
       {selectedPet ? (
         <CareTaskForm
+          title={t('reminders.new.title')}
+          subtitle={t('reminders.new.subtitle')}
+          pet={selectedPet}
+          onSwitchPet={() => setIsSwitcherOpen(true)}
+          onBack={cancel}
           initialValues={values}
           onSubmit={submit}
           submitError={submitError}
-          submitLabel={t('common.save')}
           timeZone={timeZone}
         />
       ) : (
-        <AppButton
-          label={t('pets.empty.action')}
-          onPress={() => router.push('/pets/new')}
-        />
+        <ScheduleEditor title={t('reminders.new.title')} onBack={cancel}>
+          {petsState.isPending && !petsState.isError ? (
+            <EditorStatus message={t('common.loading')} />
+          ) : petsState.isError ? (
+            <EditorStatus
+              message={t('reminders.errors.load')}
+              retry={() => void petsState.refetch()}
+            />
+          ) : (
+            <NoPetState
+              petsState={petsState}
+              title={t('care.empty.noPetTitle')}
+              body={t('care.empty.noPetBody')}
+            />
+          )}
+        </ScheduleEditor>
       )}
 
       <PetSwitcherModal
+        canAddPet={petsState.canAddPet}
         currentPetId={selectedPet?.id ?? null}
         onAddPet={() => {
           setIsSwitcherOpen(false);
@@ -263,60 +243,62 @@ export default function NewCareTaskScreen() {
         visible={isSwitcherOpen}
       />
 
-      <Modal animationType="fade" transparent visible={showPermissionPrompt}>
+      <Modal
+        animationType="fade"
+        transparent
+        visible={showPermissionPrompt}
+        onRequestClose={() => void deferNotifications()}
+      >
         <View style={styles.overlay}>
-          <SafeAreaView style={styles.permissionCard}>
-            <AppText accessibilityRole="header" variant="title1">
-              {t('reminders.permission.promptTitle')}
-            </AppText>
-            <AppText tone="secondary">
-              {t('reminders.permission.promptBody')}
-            </AppText>
-            <View style={styles.promptActions}>
-              <AppButton
-                label={t('reminders.permission.later')}
-                onPress={() => void deferNotifications()}
-                variant="secondary"
-              />
-              <AppButton
+          <View style={styles.permissionCard}>
+            <ScrollView contentContainerStyle={styles.prompt} bounces={false}>
+              <AppText accessibilityRole="header" style={styles.promptTitle}>
+                {t('reminders.permission.promptTitle')}
+              </AppText>
+              <AppText style={styles.promptBody}>
+                {t('reminders.permission.promptBody')}
+              </AppText>
+              <EditorAction
+                tone="save"
                 label={t('reminders.permission.allow')}
                 onPress={() => void allowNotifications()}
               />
-            </View>
-          </SafeAreaView>
+              <EditorAction
+                label={t('reminders.permission.later')}
+                onPress={() => void deferNotifications()}
+              />
+            </ScrollView>
+          </View>
         </View>
       </Modal>
-    </Screen>
+    </>
   );
 }
-
 const styles = StyleSheet.create({
-  content: { gap: spacing.xl, paddingTop: spacing.md },
-  header: { alignItems: 'flex-start', flexDirection: 'row', gap: spacing.md },
-  headerCopy: { flex: 1, gap: spacing.xs },
-  petSelector: {
-    minHeight: 70,
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.md,
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-  },
-  petCopy: { flex: 1 },
   overlay: {
     flex: 1,
     justifyContent: 'center',
-    backgroundColor: lightColors.overlay,
-    padding: spacing.xl,
+    backgroundColor: 'rgba(0,0,0,0.32)',
+    padding: 24,
   },
   permissionCard: {
     ...contentStyles.modal,
-    gap: spacing.lg,
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.xl,
-    padding: spacing.xl,
+    maxHeight: '80%',
+    backgroundColor: homeColors.surface,
+    borderRadius: 24,
+    overflow: 'hidden',
   },
-  promptActions: { gap: spacing.md },
-  pressed: { opacity: 0.68 },
+  prompt: { gap: 10, padding: 22 },
+  promptTitle: {
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: '600',
+    color: homeColors.text,
+  },
+  promptBody: {
+    color: homeColors.secondaryText,
+    fontSize: 15,
+    lineHeight: 22,
+    marginBottom: 6,
+  },
 });

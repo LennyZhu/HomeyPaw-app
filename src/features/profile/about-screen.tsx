@@ -3,18 +3,28 @@ import * as Application from 'expo-application';
 import { Image } from 'expo-image';
 import { type Href, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { AppText } from '@/components/app-text';
 import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
+import { SettingsRow } from '@/components/settings-row';
 import {
   compareNumericVersions,
   HOMEYPAW_APP_STORE_URL,
   lookupLatestAppStoreVersion,
 } from '@/features/profile/about-update';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 const links = [
   {
@@ -36,6 +46,7 @@ type UpdateState =
 export default function AboutScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { bottom } = useSafeAreaInsets();
   const version = Application.nativeApplicationVersion ?? '—';
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'checking',
@@ -117,157 +128,217 @@ export default function AboutScreen() {
           ? t('about.updateAvailable', { version: updateState.version })
           : t('about.checkError');
 
+  const checking = updateState.status === 'checking';
+
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
+    <Screen style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <IconButton
           accessibilityLabel={t('common.back')}
           icon="chevron-back"
-          onPress={() => router.back()}
+          color={homeColors.text}
+          size={26}
+          style={styles.back}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.navigate('/profile')
+          }
         />
-        <AppText
-          accessibilityRole="header"
-          style={styles.headerTitle}
-          variant="title1"
-        >
+        <AppText accessibilityRole="header" style={styles.title}>
           {t('about.title')}
         </AppText>
+        <View style={styles.spacer} />
       </View>
-
-      <View style={styles.hero}>
-        <View accessibilityElementsHidden style={styles.mark}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scroll, { paddingBottom: bottom + 24 }]}
+      >
+        <View style={styles.brand}>
           <Image
+            accessible={false}
             contentFit="contain"
             source={require('../../../assets/branding/homeypaw-mark-transparent.png')}
-            style={styles.markImage}
+            style={styles.mark}
           />
+          <AppText style={styles.name}>HomeyPaw</AppText>
+          <AppText style={styles.tagline}>{t('about.tagline')}</AppText>
         </View>
-        <AppText variant="title2">HomeyPaw</AppText>
-        <AppText style={styles.centered} tone="secondary">
-          {t('about.tagline')}
-        </AppText>
-      </View>
 
-      <View style={styles.card}>
-        <View style={styles.row}>
-          <Ionicons
-            color={lightColors.secondary}
-            name="information-circle-outline"
-            size={22}
-          />
-          <AppText style={styles.rowText}>{t('about.currentVersion')}</AppText>
-          <AppText tone="secondary">{version}</AppText>
-        </View>
-        <Pressable
-          accessibilityLabel={`${t('about.checkForUpdates')}: ${updateStatus}`}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: updateState.status === 'checking' }}
-          disabled={updateState.status === 'checking'}
-          onPress={handleUpdatePress}
-          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-        >
-          <Ionicons
-            color={lightColors.secondary}
-            name="cloud-download-outline"
-            size={22}
-          />
-          <View style={styles.updateText}>
-            <AppText>{t('about.checkForUpdates')}</AppText>
-            <AppText
-              accessibilityLiveRegion="polite"
-              tone={updateState.status === 'available' ? 'brand' : 'secondary'}
-              variant="footnote"
-            >
-              {updateStatus}
-            </AppText>
-          </View>
-          {updateState.status === 'checking' ? null : (
+        <View style={styles.group}>
+          <View style={[styles.row, styles.divider]}>
             <Ionicons
-              color={lightColors.textTertiary}
-              name="chevron-forward"
-              size={18}
+              accessible={false}
+              name="information-circle-outline"
+              color={homeColors.controlText}
+              size={22}
             />
-          )}
-        </Pressable>
-        {links.map((item) => (
+            <View style={styles.versionLine}>
+              <AppText style={styles.label}>
+                {t('about.currentVersion')}
+              </AppText>
+              <AppText style={styles.version}>{version}</AppText>
+            </View>
+          </View>
           <Pressable
-            accessibilityLabel={t(`about.${item.key}`)}
+            accessibilityLabel={`${t('about.checkForUpdates')}: ${updateStatus}`}
             accessibilityRole="button"
-            key={item.key}
-            onPress={() => router.push(item.route as Href)}
+            accessibilityState={{ disabled: checking, busy: checking }}
+            disabled={checking}
+            onPress={handleUpdatePress}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           >
             <Ionicons
-              color={lightColors.secondary}
-              name={item.icon}
+              accessible={false}
+              name="cloud-download-outline"
+              color={homeColors.controlText}
               size={22}
             />
-            <AppText style={styles.rowText}>{t(`about.${item.key}`)}</AppText>
+            <View style={styles.copy}>
+              <AppText style={styles.label}>
+                {t('about.checkForUpdates')}
+              </AppText>
+              <AppText
+                accessibilityLiveRegion="polite"
+                style={[
+                  styles.secondary,
+                  updateState.status === 'available' && styles.available,
+                ]}
+              >
+                {updateStatus}
+              </AppText>
+            </View>
+            {checking ? (
+              <ActivityIndicator
+                size="small"
+                color={homeColors.secondaryText}
+              />
+            ) : (
+              <Ionicons
+                accessible={false}
+                style={styles.arrow}
+                name="chevron-forward"
+                size={17}
+              />
+            )}
+          </Pressable>
+        </View>
+
+        <View style={styles.group}>
+          {links.map((item) => (
+            <SettingsRow
+              key={item.key}
+              neutral
+              icon={item.icon}
+              label={t(`about.${item.key}`)}
+              onPress={() => router.push(item.route as Href)}
+            />
+          ))}
+          <Pressable
+            accessibilityLabel={`${t('about.contact')}: ${supportEmail}`}
+            accessibilityRole="link"
+            onPress={() => void Linking.openURL(`mailto:${supportEmail}`)}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
             <Ionicons
-              color={lightColors.textTertiary}
-              name="chevron-forward"
-              size={18}
+              accessible={false}
+              name="mail-outline"
+              color={homeColors.controlText}
+              size={22}
+            />
+            <View style={styles.copy}>
+              <AppText style={styles.label}>{t('about.contact')}</AppText>
+              <AppText style={styles.secondary}>{supportEmail}</AppText>
+            </View>
+            <Ionicons
+              accessible={false}
+              name="arrow-up-outline"
+              size={17}
+              style={[styles.arrow, styles.external]}
             />
           </Pressable>
-        ))}
-      </View>
-
-      <Pressable
-        accessibilityLabel={`${t('about.contact')}: ${supportEmail}`}
-        accessibilityRole="link"
-        onPress={() => void Linking.openURL(`mailto:${supportEmail}`)}
-        style={({ pressed }) => [styles.contactCard, pressed && styles.pressed]}
-      >
-        <View style={styles.contactTitle}>
-          <Ionicons
-            color={lightColors.secondary}
-            name="mail-outline"
-            size={22}
-          />
-          <AppText variant="headline">{t('about.contact')}</AppText>
         </View>
-        <AppText tone="brand">{supportEmail}</AppText>
-      </Pressable>
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: spacing.xxl, paddingTop: spacing.md },
-  header: { alignItems: 'center', flexDirection: 'row' },
-  headerTitle: { flex: 1, marginLeft: spacing.md },
-  hero: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
-  mark: {
+  screen: { backgroundColor: homeColors.background },
+  content: { paddingHorizontal: 0 },
+  header: {
+    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: lightColors.primarySoft,
-    borderRadius: radius.full,
-    height: 82,
-    justifyContent: 'center',
-    width: 82,
+    minHeight: 56,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
-  markImage: { height: 62, width: 62 },
-  centered: { maxWidth: 320, textAlign: 'center' },
-  card: {
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
+  back: { backgroundColor: 'transparent' },
+  spacer: { width: 44 },
+  title: {
+    flex: 1,
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    textAlign: 'center',
+    color: homeColors.text,
+  },
+  scroll: { paddingHorizontal: 20, paddingTop: 12, gap: 24 },
+  brand: { alignItems: 'center', paddingTop: 12, paddingBottom: 4, gap: 6 },
+  mark: { height: 76, width: 76, marginBottom: 6 },
+  name: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '600',
+    color: homeColors.text,
+    textAlign: 'center',
+  },
+  tagline: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: homeColors.secondaryText,
+    textAlign: 'center',
+    maxWidth: 320,
+  },
+  group: {
+    backgroundColor: homeColors.surface,
+    borderRadius: 18,
+    paddingHorizontal: 16,
   },
   row: {
-    alignItems: 'center',
-    borderBottomColor: lightColors.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
-    minHeight: 58,
-    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+    gap: 14,
+    minHeight: 56,
+    paddingVertical: 12,
   },
-  rowText: { flex: 1, paddingHorizontal: spacing.md },
-  updateText: { flex: 1, gap: spacing.xs, paddingHorizontal: spacing.md },
-  pressed: { backgroundColor: lightColors.surfaceSecondary },
-  contactCard: {
-    backgroundColor: lightColors.secondarySoft,
-    borderRadius: radius.lg,
-    gap: spacing.md,
-    padding: spacing.lg,
+  divider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: homeColors.border,
   },
-  contactTitle: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
+  versionLine: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: 12,
+    rowGap: 2,
+  },
+  label: {
+    fontSize: 16,
+    lineHeight: 23,
+    color: homeColors.controlText,
+    flexShrink: 1,
+  },
+  version: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: homeColors.secondaryText,
+    fontVariant: ['tabular-nums'],
+  },
+  copy: { flex: 1, minWidth: 0, gap: 2 },
+  secondary: { fontSize: 13, lineHeight: 19, color: homeColors.secondaryText },
+  available: { color: homeColors.text, fontWeight: '600' },
+  arrow: { color: '#909094' },
+  external: { transform: [{ rotate: '45deg' }] },
+  pressed: { opacity: 0.6 },
 });

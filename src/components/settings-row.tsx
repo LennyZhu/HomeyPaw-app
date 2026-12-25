@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { lightColors, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 import { AppText } from './app-text';
 
@@ -17,6 +18,8 @@ type SettingsRowProps = {
   disabled?: boolean;
   icon?: IoniconName;
   last?: boolean;
+  neutral?: boolean;
+  leading?: ReactNode;
   subtitle?: string | undefined;
 };
 
@@ -29,10 +32,18 @@ export function SettingsRow({
   disabled = false,
   icon,
   last = false,
+  neutral = false,
+  leading,
   subtitle,
 }: SettingsRowProps) {
   const unavailable = busy || disabled;
-  const color = danger ? lightColors.error : lightColors.textPrimary;
+  const color = neutral
+    ? danger
+      ? homeColors.danger
+      : homeColors.controlText
+    : danger
+      ? lightColors.error
+      : lightColors.textPrimary;
 
   return (
     <Pressable
@@ -44,28 +55,46 @@ export function SettingsRow({
       style={({ pressed }) => [
         styles.row,
         !last && styles.divider,
+        neutral && styles.neutral,
         pressed && styles.pressed,
         unavailable && styles.disabled,
       ]}
     >
-      {icon ? <Ionicons color={color} name={icon} size={20} /> : null}
+      {leading ??
+        (icon ? (
+          <Ionicons color={color} name={icon} size={neutral ? 22 : 20} />
+        ) : null)}
       <View style={styles.copy}>
-        <AppText tone={danger ? 'error' : 'primary'} variant="body">
+        <AppText
+          style={neutral && { color, fontSize: 16, lineHeight: 23 }}
+          tone={danger ? 'error' : 'primary'}
+          variant="body"
+        >
           {label}
         </AppText>
         {subtitle ? (
-          <AppText tone="secondary" variant="footnote">
+          <AppText
+            style={neutral && styles.secondary}
+            tone="secondary"
+            variant="footnote"
+          >
             {subtitle}
           </AppText>
         ) : null}
       </View>
       {busy ? (
         <ActivityIndicator color={color} size="small" />
-      ) : (
+      ) : neutral && danger ? null : (
         <Ionicons
-          color={danger ? lightColors.error : lightColors.textTertiary}
+          color={
+            neutral
+              ? '#909094'
+              : danger
+                ? lightColors.error
+                : lightColors.textTertiary
+          }
           name="chevron-forward"
-          size={18}
+          size={neutral ? 17 : 18}
         />
       )}
     </Pressable>
@@ -84,6 +113,8 @@ const styles = StyleSheet.create({
     borderBottomColor: lightColors.border,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  neutral: { gap: 14, borderBottomColor: homeColors.border },
+  secondary: { color: homeColors.secondaryText, fontSize: 13, lineHeight: 19 },
   copy: { flex: 1, gap: spacing.xxs },
   pressed: { opacity: 0.6 },
   disabled: { opacity: 0.5 },

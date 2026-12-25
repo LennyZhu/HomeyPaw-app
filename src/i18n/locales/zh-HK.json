@@ -16,7 +16,7 @@
     "deletedUser": "已刪除用戶"
   },
   "auth": {
-    "tagline": "記錄毛孩一生的私人寵物日記",
+    "tagline": "和家人一起，記下毛孩的每一天。",
     "restoringSession": "正在恢復登入狀態…",
     "fields": {
       "displayName": "暱稱",
@@ -28,6 +28,8 @@
       "passwordCreatePlaceholder": "最少 8 個字元",
       "confirmPassword": "確認密碼",
       "confirmPasswordPlaceholder": "再次輸入密碼",
+      "showField": "顯示{{field}}",
+      "hideField": "隱藏{{field}}",
       "togglePassword": "顯示或隱藏密碼"
     },
     "validation": {
@@ -52,7 +54,7 @@
       "weakPassword": "密碼強度不足，請使用更長且較難猜的密碼。"
     },
     "signIn": {
-      "title": "登入",
+      "title": "歡迎回來",
       "submit": "登入",
       "forgotPassword": "忘記密碼？",
       "noAccount": "還沒有帳戶？",
@@ -60,15 +62,15 @@
     },
     "signUp": {
       "title": "建立帳戶",
-      "subtitle": "建立你的私人 HomeyPaw 空間。",
+      "subtitle": "為毛孩開一本私人的家庭日記。",
       "submit": "建立帳戶",
       "hasAccount": "已經有帳戶？",
       "signIn": "登入"
     },
     "checkEmail": {
       "title": "檢查你的電郵",
-      "subtitle": "帳戶已建立，還差最後一步。",
-      "body": "請開啟確認郵件並按下連結。完成確認後返回 HomeyPaw 登入；在確認前我們不會把你顯示為已登入。",
+      "subtitle": "請打開確認電郵，按一下郵件中的連結。",
+      "body": "確認電郵地址後，即可返回 HomeyPaw 登入。",
       "backToSignIn": "返回登入"
     },
     "forgotPassword": {
@@ -79,10 +81,10 @@
     },
     "resetPassword": {
       "title": "設定新密碼",
-      "subtitle": "使用電郵中的安全連結設定新密碼。",
+      "subtitle": "更新後，請使用新密碼重新登入。",
       "submit": "更新密碼",
       "preparing": "正在驗證重設連結…",
-      "invalidLink": "這個重設連結無效、已過期或已使用。請重新傳送重設電郵。",
+      "invalidLink": "連結無效、已過期或已使用。請返回登入頁，點選「忘記密碼？」取得新連結。",
       "successTitle": "密碼已更新",
       "successBody": "請使用新密碼重新登入 HomeyPaw。"
     }
@@ -97,7 +99,7 @@
   "familyPush": {
     "permission": {
       "title": "開啟家庭通知",
-      "body": "家人傳來聊天訊息或新增日記、照顧記錄、提醒時，第一時間通知你。",
+      "body": "接收家庭聊天、新日記、日記讚好與留言、照顧記錄及提醒通知。",
       "enable": "開啟通知",
       "later": "稍後"
     }
@@ -109,7 +111,40 @@
     "chat": "聊天",
     "profile": "我的"
   },
+  "inbox": {
+    "title": "通知中心",
+    "all": "全部已讀",
+    "unread": "未讀",
+    "badge_one": "通知中心，{{count}} 則未讀",
+    "badge_other": "通知中心，{{count}} 則未讀",
+    "like": "{{name}} 讚好了 {{pet}} 的日記",
+    "likes": "{{name}} 等 {{count}} 人讚好了 {{pet}} 的日記",
+    "comment": "{{name}} 在 {{pet}} 的日記留言",
+    "empty": "暫時沒有通知",
+    "gone": "通知已失效或日記無法查看。",
+    "failed": "未能更新通知，請重試。"
+  },
   "home": {
+    "switchCurrentPet": "切換毛孩。目前是 {{name}}，{{summary}}",
+    "loading": "正在載入首頁",
+    "loadingActivity": "正在載入家庭近況",
+    "loadingCare": "正在載入照顧記錄…",
+    "noCare": "已記錄 0 次",
+    "careCount_one": "已記錄 {{count}} 次",
+    "careCount_other": "已記錄 {{count}} 次",
+    "pendingCount_one": "待完成 {{count}} 項",
+    "pendingCount_other": "待完成 {{count}} 項",
+    "todayTodos": "今日待辦",
+    "allReminders": "全部提醒",
+    "careHistory": "照顧記錄",
+    "scheduleTodayEmpty": "今日：沒有排班",
+    "scheduleCalendar": "排班月曆，{{date}}",
+    "openFamilyMembers_one": "查看 {{count}} 位家庭成員",
+    "openFamilyMembers_other": "查看 {{count}} 位家庭成員",
+    "photoEntry": "相片日記",
+    "videoEntry": "影片日記",
+    "textEntry": "文字日記",
+    "activityPreview": "{{kind}}。{{title}}。{{author}}。{{date}}。",
     "greeting": "晚上好 👋",
     "greetings": {
       "morning": "早晨好 👋",
@@ -130,7 +165,7 @@
     "latestJournal": "最近日記",
     "latestJournalDate": "8月18日",
     "latestJournalTitle": "今天的散步比平時久一點",
-    "notifications": "查看提醒",
+    "notifications": "查看通知",
     "changePet": "切換毛孩",
     "petAvatar": "豆豆的頭像",
     "memoryPhoto": "豆豆在海旁散步的回憶相片",
@@ -153,10 +188,38 @@
       "empty": "累積更多日記後，珍貴回憶會在這裡再次出現。"
     },
     "errors": {
+      "activity": "暫時未能載入家庭近況。",
+      "care": "暫時未能載入照顧記錄。",
+      "members": "暫時未能載入家庭成員。",
       "refresh": "部分內容暫時未能更新，請稍後再試。"
     }
   },
   "journal": {
+    "accessUnavailable": "你目前沒有權限查看這本日記。",
+    "noPhotos": "尚未有照片",
+    "noVideos": "尚未有影片",
+    "noEntries": "尚未有日記",
+    "emptyBody": {
+      "all": "記下與毛孩相處的每個瞬間。",
+      "photos": "收藏毛孩生活中的可愛瞬間。",
+      "videos": "把毛孩的動人時刻記錄下來。"
+    },
+    "openEntry": "開啟原始日記",
+    "openEntryHint": "長按即可開啟原始日記。",
+    "search": "搜尋日記",
+    "searchPlaceholder": "搜尋日記內容或地點",
+    "clearSearch": "清除搜尋",
+    "searchEmpty": "找不到符合的日記",
+    "filterEmpty": "沒有符合篩選條件的日記",
+    "clearFilters": "清除篩選",
+    "applyFilters": "套用篩選",
+    "tagFilter": "標籤",
+    "currentPetScope": "目前寵物：{{name}}",
+    "media": {
+      "all": "全部",
+      "photos": "照片",
+      "videos": "影片"
+    },
     "title": "日記",
     "subtitle": "豆豆的生活，都在這裡慢慢累積。",
     "photoCount": "{{count}} 張相片",
@@ -215,6 +278,40 @@
     }
   },
   "posts": {
+    "detailTitle": "日記詳情",
+    "comments": {
+      "title": "留言",
+      "count_one": "{{count}} 則留言",
+      "count_other": "{{count}} 則留言",
+      "openHint": "查看留言",
+      "empty": "暫時未有留言",
+      "loading": "正在載入留言…",
+      "error": "暫時無法載入留言。",
+      "more": "顯示較早的留言",
+      "placeholder": "寫下留言…",
+      "send": "發送留言",
+      "limit": "留言最多 500 字。",
+      "sendError": "未能確認是否送達，請再次按發送重試。",
+      "deleteError": "未能刪除留言，請再試。",
+      "deleteLabel": "刪除 {{name}} 的留言",
+      "deleteTitle": "刪除留言？",
+      "deleteMessage": "刪除後將無法復原。",
+      "remove": "刪除"
+    },
+    "likes": {
+      "add": "讚好",
+      "undo": "取消讚好",
+      "count_one": "{{count}} 人讚好",
+      "count_other": "{{count}} 人讚好",
+      "openHint": "查看讚好的家庭成員",
+      "title": "讚好的家人",
+      "more": "顯示更多",
+      "loading": "正在載入讚好名單…",
+      "empty": "暫時未有人讚好",
+      "error": "暫時無法載入讚好名單。",
+      "failed": "未能更新讚好，請再試。",
+      "network": "未能確認讚好狀態，請檢查網絡。"
+    },
     "readers": {
       "count_one": "{{count}} 人已查看",
       "count_other": "{{count}} 人已查看",
@@ -358,7 +455,9 @@
     "create": {
       "title": "新增日記",
       "subtitle": "記錄 {{name}} 的這一天。",
-      "submit": "發布日記",
+      "prompt": "這一刻，想記下甚麼？",
+      "location": "新增地點",
+      "submit": "發布",
       "saved": "日記已發佈。"
     },
     "edit": {
@@ -473,12 +572,13 @@
       "removeTitle": "移除{{name}}？",
       "removeConfirm": "{{name}}會立即失去這隻毛孩及其日記的存取權；過去發布的日記會繼續保留。",
       "removed": "已移除家庭成員。",
-      "capacity": "家庭人數 {{count}} / {{maximum}}（包含擁有者）"
+      "capacity": "{{count}} / {{maximum}}（包含擁有者）"
     },
     "invite": {
       "title": "邀請家人加入照顧{{name}}",
       "fixedRules": "7 日內有效 · 家庭總人數最多 {{maximum}} 人（包含擁有者）",
       "memberLimit": "家庭成員已達 {{maximum}} 人上限。所有現有成員仍可正常使用，只限制新增邀請。",
+      "loadError": "暫時無法載入目前邀請，請重試。",
       "loading": "正在檢查目前邀請…",
       "create": "建立邀請碼",
       "regenerate": "重新產生邀請碼",
@@ -534,6 +634,9 @@
     }
   },
   "reminders": {
+    "detailTitle": "提醒詳情",
+    "detailNote": "備註",
+    "scheduledFor": "預定時間",
     "title": "提醒",
     "subtitle": "和家人一起安排照顧，不錯過重要時刻。",
     "petFamily": "目前選擇的毛孩家庭",
@@ -544,6 +647,9 @@
     },
     "todayEmpty": "今天暫時沒有待完成的提醒。",
     "upcoming": "未來 30 天",
+    "moreDates_one": "其餘 {{count}} 次",
+    "moreDates_other": "其餘 {{count}} 次",
+    "collapseDates": "收起日期",
     "upcomingEmpty": "未來 30 天沒有其他提醒",
     "emptyTitle": "還沒有提醒",
     "emptyBody": "建立第一個照顧提醒吧",
@@ -572,6 +678,9 @@
       "endsOn": "結束日期"
     },
     "form": {
+      "setEndDate": "設定結束日期",
+      "birthdayTitle": "{{name}} 的生日",
+      "birthdayNote": "記下慶祝安排（選填）",
       "titlePlaceholder": "例如：晚上吃藥",
       "notePlaceholder": "劑量、準備事項或家庭備註",
       "monthDayHint": "如果該月沒有這一天，會跳過該月。",
@@ -698,7 +807,9 @@
       "loadEarlier": "載入較早訊息",
       "formerMember": "已離開的家庭成員",
       "retry": "重新傳送訊息",
-      "sendFailed": "尚未傳送 — 長按再試",
+      "sending": "傳送中",
+      "retryEarlier": "重新載入較早訊息",
+      "sendFailed": "未傳送 · 點按重試",
       "actions": {
         "title": "訊息操作"
       },
@@ -730,7 +841,7 @@
       },
       "edit": {
         "title": "編輯訊息",
-        "body": "只會修改訊息文字；原本的傳送者、毛孩及傳送時間不會改變。",
+        "body": "只會修改訊息文字，傳送者及傳送時間維持不變。",
         "inputLabel": "編輯你的家庭聊天室訊息",
         "charactersRemaining": "尚可輸入 {{count}} 個字元",
         "action": "編輯",
@@ -741,7 +852,7 @@
         "messageList": "私人家庭聊天室訊息列表",
         "you": "你",
         "memberAvatar": "{{name}}的個人圖片",
-        "retryHint": "長按並使用相同的安全訊息識別碼重新傳送",
+        "retryHint": "點兩下重新傳送",
         "deleteHint": "長按以顯示刪除確認",
         "actionsHint": "長按以顯示可用的訊息操作"
       },
@@ -808,18 +919,18 @@
         "english": "English"
       },
       "stories": {
-        "active": "Active Chat",
-        "empty": "Empty Chat",
-        "noPet": "No Pet",
-        "singleMember": "Single Member",
-        "longMessage": "Long Message",
-        "multiImage": "Multi-image Mock",
-        "systemCare": "System & Care",
-        "keyboard": "Keyboard Open",
-        "maxDynamicType": "Max Dynamic Type",
-        "performance": "100 Messages",
-        "loading": "Loading State",
-        "error": "Error State"
+        "active": "一般對話",
+        "empty": "空白聊天室",
+        "noPet": "尚未有毛孩",
+        "singleMember": "單一成員",
+        "longMessage": "長訊息",
+        "multiImage": "多張相片預覽",
+        "systemCare": "系統與照顧訊息",
+        "keyboard": "鍵盤已展開",
+        "maxDynamicType": "最大字體",
+        "performance": "100 條訊息",
+        "loading": "載入中",
+        "error": "載入失敗"
       },
       "storyNotes": {
         "active": "一般家庭對話、日期、未讀分隔線與打字提示。",
@@ -885,6 +996,10 @@
         "memberAvatar": "{{name}}的成員頭像預留位置"
       },
       "mock": {
+        "petNames": {
+          "doudou": "豆豆",
+          "mochi": "Mochi"
+        },
         "members": {
           "lenny": "Lenny",
           "mum": "媽媽",
@@ -951,12 +1066,15 @@
     "emailUnavailable": "未提供電郵地址",
     "editProfile": "編輯個人資料",
     "accountSecurity": "帳戶與安全",
+    "petsAndFamily": "毛孩與家庭",
+    "accountAndSettings": "帳戶與設定",
     "manageFamilies": "管理家庭",
     "myPets": "我的毛孩",
     "joinFamily": "加入家庭",
     "language": "語言",
     "about": "關於 HomeyPaw",
     "aboutBody": "HomeyPaw 是記錄毛孩一生、與家庭安心協作的私人寵物日記。",
+    "followSystem": "跟隨系統",
     "zhHK": "繁體中文",
     "english": "English",
     "signOut": "登出",
@@ -1033,6 +1151,7 @@
     "empty": {
       "title": "還沒有毛孩",
       "body": "建立第一份毛孩檔案，開始保存你們一起生活的日子。",
+      "memberBody": "家庭管理者新增毛孩後，你就可以在這裡查看牠的檔案。",
       "noFamilyBody": "先為第一隻毛孩建立家庭，或接受邀請加入現有家庭。",
       "action": "新增毛孩",
       "homeTitle": "歡迎來到 HomeyPaw",
@@ -1063,6 +1182,9 @@
       "action": "編輯檔案"
     },
     "detail": {
+      "title": "毛孩檔案",
+      "info": "基本資料",
+      "weight": "體重",
       "familySection": "家庭",
       "companionDays": "陪伴天數",
       "weightValue": "{{weight}} 公斤",
@@ -1326,8 +1448,8 @@
     "privacyTitle": "私隱政策",
     "termsTitle": "服務條款",
     "updated": "更新日期：2026 年 10 月 23 日",
-    "privacyUpdated": "更新日期：2026 年 10 月 23 日",
-    "privacyBody": "HomeyPaw 使用你的帳戶、個人檔案、毛孩、家庭、日記、照顧、提醒、排班及推送裝置資料，提供私人家庭毛孩照顧功能。日記相片、短影片及縮圖儲存在 Supabase，只按角色分享給獲授權家庭成員。\n\n只有你選擇拍照時，App 才要求相機權限。相片庫權限用於選擇相片或影片，以及將內容儲存到相片庫。影片來自你選擇的相片庫內容，可保留原有聲音；App 不錄製影片，也不使用麥克風。\n\n當你主動打開其他成員的日記詳情、相片或影片檢視器，App 會記錄該篇日記、你的帳戶及首次查看時間，用於家庭協作。只在 Feed 瀏覽或預載媒體不算查看；重複打開不會改變首次查看時間。獲授權家庭成員可查看目前讀者的暱稱、頭像及首次查看時間。這些記錄只用於 App 功能，不用於瀏覽量分析、廣告或跨 App 追蹤。\n\n通知權限用於本機提醒，以及家庭日記、照顧、健康、提醒與聊天通知。App 保存與帳戶關聯的安裝及推送代碼資料，並透過 Expo 及裝置通知服務傳送。聊天通知可顯示發訊者暱稱，並附帶導向家庭聊天室的識別資料，但不包含聊天正文、日記內容、照顧或健康備註、藥物詳情。拒絕通知權限不會阻止使用核心功能。\n\n啟用 Family Plus 購買時，付款由 Apple 處理，RevenueCat 負責核驗訂閱。HomeyPaw 與 RevenueCat 會處理帳戶識別資料、商店交易識別資料、商品、訂閱狀態及續訂／到期資料，用於提供家庭共享權益、恢復購買及防止重複認領。HomeyPaw 不接收你的信用卡或銀行資料。購買記錄只用於 App 功能，不用於廣告或跨 App 追蹤。\n\nHomeyPaw 不使用廣告追蹤、聯絡人或 GPS。你可在「我的 → 帳戶與安全」刪除帳戶；Owner 須先轉移擁有權或刪除家庭。共享歷史可保留，但作者帳戶連結會被移除。公開政策：https://homeypaw.vercel.app/privacy。支援：lenny996@163.com。",
+    "privacyUpdated": "更新日期：2026 年 12 月 21 日",
+    "privacyBody": "HomeyPaw 使用你的帳戶、個人檔案、毛孩、家庭、日記、照顧、提醒、排班及推送裝置資料，提供私人家庭毛孩照顧功能。日記相片、短影片及縮圖儲存在 Supabase，只按角色分享給獲授權家庭成員。私人家庭聊天只供家庭擁有者及一般成員使用，切換毛孩不會改變聊天室。\n\n只有你選擇拍照時，App 才要求相機權限。相片庫權限用於選擇相片或影片，以及將內容儲存到相片庫。影片來自你選擇的相片庫內容，可保留原有聲音；App 不錄製影片，也不使用麥克風。\n\n家庭擁有者、成員及只讀成員如有權查看某篇日記，都可看到讚好和留言數目、讚好名單、留言內容及發表時間，以及當前參與者的暱稱和頭像。只有家庭擁有者及一般成員可新增讚好和留言。\n\n我們會記錄相關日記、帳戶、互動時間和留言內容。你可取消自己的讚好或刪除自己的留言，家庭擁有者也可刪除家人的留言。\n\n當你主動打開其他成員的日記詳情、相片或影片檢視器，App 會記錄該篇日記、你的帳戶及首次查看時間，用於家庭協作。只在 Feed 瀏覽或預載媒體不算查看；重複打開不會改變首次查看時間。獲授權家庭成員可查看目前讀者的暱稱、頭像及首次查看時間。這些記錄只用於 App 功能，不用於瀏覽量分析、廣告或跨 App 追蹤。作者查看自己的日記不計入人數。查看日記不會發送通知。\n\n家人讚好你的日記或留言時，只有你可在通知中心查看相關通知，前提是你仍有權查看該篇日記。自己的互動不會通知自己。通知可顯示家人的暱稱、頭像、毛孩名稱及留言摘要。同一篇日記的讚好會合併顯示。\n\n我們記錄通知所屬的帳戶、家庭、日記及互動，以及建立和已讀時間。開啟通知或選擇全部已讀會更新已讀狀態。\n\n通知中心及未讀數目只涵蓋最近 90 天。當你收到新的日記互動通知時，系統才會清理你超過 90 天的站內通知，因此資料可能保留更久。取消讚好、刪除留言或移除收件人的家庭成員資格，會移除相應的站內通知。\n\n通知權限用於本機提醒，以及家庭日記、照顧、健康、提醒與聊天通知。App 保存與帳戶關聯的安裝識別碼、推送代碼、平台、App 版本及裝置支援的通知類型，並透過 Expo 及裝置通知服務傳送。聊天通知可顯示發訊者暱稱，並附帶導向家庭聊天室的識別資料，但不包含聊天正文、日記內容、照顧或健康備註、藥物詳情。拒絕通知權限不會阻止使用核心功能。\n\n日記互動推送只向仍符合資格的日記作者發送，限已開啟通知且支援此功能的家庭擁有者或一般成員裝置。推送包含一般提示及通知識別碼，不包含家人姓名、留言或日記正文。關閉系統推送後，仍可查看站內通知。推送傳送紀錄及回執不受站內通知的 90 天顯示期限限制。\n\n當你離開家庭或被移除，你在該家庭的讚好會被移除。舊留言可繼續顯示為前成員所寫，隱去暱稱及頭像，即使重新加入也不會恢復。系統仍可保留帳戶關聯。你的查看記錄會從名單及人數中排除，重新加入後可能再次顯示。\n\n刪除留言會清除正文。為免重複提交令留言再次出現，系統會保留識別碼及時間等記錄，直至日記被刪除。刪除日記也會刪除相關讚好、留言、查看記錄及站內通知。\n\n刪除帳戶會移除你的讚好，並解除留言及查看記錄與帳戶的連結。家人仍可能從保留的留言內容認出你。\n\n啟用 Family Plus 購買時，付款由 Apple 處理，RevenueCat 負責核驗訂閱。HomeyPaw 與 RevenueCat 會處理帳戶識別資料、商店交易識別資料、商品、訂閱狀態及續訂／到期資料，用於提供家庭共享權益、恢復購買及防止重複認領。HomeyPaw 不接收你的信用卡或銀行資料。RevenueCat 也會使用購買記錄分析訂閱及收入，不用於廣告或跨 App 追蹤。刪除帳戶不會取消 Apple 訂閱。\n\nHomeyPaw 不使用廣告追蹤、聯絡人或 GPS。你可在「我的 → 帳戶與安全」刪除帳戶；Owner 須先轉移擁有權或刪除家庭。共享歷史可保留，但作者帳戶連結會被移除。公開政策：https://homeypaw.vercel.app/privacy。支援：lenny996@163.com。",
     "termsBody": "你須為自己的帳戶憑據與分享邀請碼負責，並只上載你有權使用的內容。家庭成員可依角色查看或管理共享毛孩資料；移除成員會停止其之後的存取，但已發佈內容會依產品列明的資料生命週期處理。提醒屬輔助工具，不應取代獸醫或緊急照護建議。服務可能因維護或網絡中斷而暫時不可用。刪除帳戶或毛孩是不可復原操作。如需支援，請電郵 lenny996@163.com。公開條款：https://homeypaw.vercel.app/terms。\n\n開放購買後，Family Plus 為 Apple 按月或按年自動續訂的訂閱。購買頁顯示 Apple 提供的本地價格及扣款週期；年付為每年一次扣款。付款、續訂、取消及退款申請按 Apple 條款處理，可於 Apple「訂閱」管理或取消。取消續訂不會立即終止仍有效的權益。一個家庭共享訂閱；轉移家庭擁有權、離開家庭或刪除 HomeyPaw 帳戶，不會轉移或取消原付款人的 Apple 訂閱。到期或儲存超額不會自動刪除歷史媒體，核心家庭照顧功能繼續免費。"
   },
   "accountSecurity": {
@@ -1387,25 +1509,28 @@
     "hideScenes": "收起情境",
     "rolePreview": "角色預覽僅改變此頁示例，不會更改實際家庭角色或權限。",
     "headline": "給家人的回憶，多一點空間。",
+    "heroSharing": "一人訂閱，全家共享。",
+    "heroMembers": "最多 {{limit}} 人",
     "loading": "正在讀取家庭會員狀態…",
     "retry": "重新載入",
     "previewOnly": "目前為開發預覽，尚未開放購買、恢復或管理訂閱。",
-    "ownerOnly": "家庭會員由擁有者管理。你仍可查看家庭方案與儲存用量。",
+    "ownerOnly": "全家共享方案，僅擁有者可管理訂閱。",
     "disabled": "此預覽僅供本機開發環境使用。",
     "linkError": "暫時無法開啟連結，請稍後再試。",
     "compareTitle": "家庭方案比較",
     "choosePlan": "訂閱週期",
-    "referencePrices": "美元參考價，並非結算金額；正式購買以 Apple 回傳的本地幣種及售價為準。",
+    "referencePrices": "美元參考價 · 實際價格以 Apple 商店為準。",
     "storePrices": "價格由 Apple 商店提供。",
     "priceUnavailable": "商店價格尚未提供",
     "previewPurchase": "繼續 · 開發預覽",
     "restore": "恢復購買 · 預覽",
     "manage": "管理 Apple 訂閱 · 預覽",
-    "yearlySaving": "按美元參考價，較連續 12 個月月付約省 37%。",
-    "videoLimits": "每段影片最長 15 秒，仍受現有單檔大小與家庭空間限制。",
+    "yearlySaving": "約省 {{percent}}%",
+    "monthlyAverage": "平均每月約 {{price}}",
+    "videoLimits": "相片、影片及縮圖共用空間。影片最長 15 秒，受單檔大小及剩餘空間限制。",
     "coreFree": "照顧、提醒、排班、家庭聊天及通知等基本協作功能繼續免費。",
-    "renewal": "月付及年付皆自動續訂。年付每年一次性扣款，非按月分期。可在 Apple 訂閱設定取消續訂。",
-    "payer": "家庭擁有權轉讓不會轉移 Apple 付款關係。現有訂閱請由原付款人管理，避免重複購買。",
+    "renewal": "月付及年付均自動續訂，年付一次扣收全年費用。可在 Apple 訂閱設定取消。",
+    "payer": "轉讓家庭不會轉移 Apple 付款關係。請由原付款人管理訂閱，避免重複扣款。",
     "scenes": {
       "free": "Free",
       "active": "Plus 有效",
@@ -1433,30 +1558,30 @@
     "statusBody": {
       "free": "基本家庭協作完整保留，媒體額度由全家共用。",
       "active": "家庭所有成員共享 Plus 媒體空間。",
-      "grace": "示例：商店仍授權有效存取，付款狀態有待處理。實際有效期以服務端確認為準。",
-      "cancelled": "不再自動續訂；已確認有效期內仍保留 Plus 權益。",
-      "expired": "歷史資料不會自動刪除，基本家庭照顧功能不受影響。",
-      "unavailable": "未能取得可信狀態；不會將未知狀態視為已開通或已到期。",
-      "transition": "符合資格的超額 Free 家庭，由容量政策啟用起享有一次性 15 天、約 1.1 GB 過渡期。到期後保留歷史媒體，超額時只暫停新增媒體。",
-      "revoked": "會員存取已撤銷，歷史媒體與基本照顧功能仍保留。"
+      "grace": "Plus 權益仍然有效，請付款人檢查 Apple 付款方式。",
+      "cancelled": "有效期內仍可使用 Plus 權益。",
+      "expired": "保留歷史媒體和基本照顧功能。",
+      "unavailable": "請稍後再查看，確認前請勿重複訂閱。",
+      "transition": "Free 家庭享一次性 15 天 {{capacity}} 過渡額度。到期後保留原有媒體，超額只暫停新增媒體。",
+      "revoked": "歷史媒體和基本照顧功能仍可使用。"
     },
     "transitionDeadline_one": "尚餘 {{count}} 天 · 截止 {{date}}",
     "transitionDeadline_other": "尚餘 {{count}} 天 · 截止 {{date}}",
     "transitionEnded": "過渡期已結束。正在重新確認家庭方案；歷史媒體仍保留。",
     "dataState": {
-      "empty": "加入或建立家庭後，可在這裡查看家庭會員。這裡沒有真實用量可供顯示。",
+      "empty": "加入或建立家庭後即可查看方案。",
       "error": "暫時無法載入家庭資料，請重新載入。",
-      "offline": "目前無法連線，會員狀態及用量暫不可用。連線後請重新載入。"
+      "offline": "連線後請重新載入方案和用量。"
     },
     "storage": {
       "title": "家庭儲存空間",
       "used": "已使用",
       "remaining": "剩餘 {{amount}}",
       "over": "超出方案空間 {{amount}}",
-      "retained": "歷史媒體仍可查看、下載和刪除。正式啟用配額後，超額只限制新增媒體。",
+      "retained": "原有媒體仍可查看、下載及刪除。限額生效後，超額只暫停新增媒體。",
       "noData": "暫時未能取得家庭儲存用量。",
       "unlimited": "每月影片不限段數，仍受空間與單檔限制。",
-      "enforcementOff": "配額限制尚未啟用。",
+      "enforcementOff": "暫未限制用量",
       "videosUsed_one": "本月已發布 {{count}} 段影片",
       "videosUsed_other": "本月已發布 {{count}} 段影片",
       "videosRemaining_one": "本月尚餘 {{count}} 段免費影片",
@@ -1470,16 +1595,16 @@
       "members": "家庭總人數"
     },
     "free": {
-      "space": "300 MB",
+      "space": "{{capacity}}",
       "video": "受家庭空間限制",
       "care": "完整保留",
-      "members": "最多 2 人（包含擁有者）"
+      "members": "最多 {{limit}} 人（包含擁有者）"
     },
     "plus": {
-      "space": "5 GB",
+      "space": "{{capacity}}",
       "video": "受家庭空間限制",
       "care": "完整保留",
-      "members": "最多 10 人（包含擁有者）"
+      "members": "最多 {{limit}} 人（包含擁有者）"
     },
     "period": {
       "monthly": "月付",
@@ -1490,23 +1615,23 @@
       "yearly": "年"
     },
     "charge": {
-      "monthly": "每月扣款，自動續訂。",
-      "yearly": "每年一次性扣款，自動續訂。"
+      "monthly": "按月自動續訂，可在 Apple 訂閱設定取消。",
+      "yearly": "按年自動續訂，可在 Apple 訂閱設定取消。"
     },
     "previewSummary": "開發預覽 · 資料均為示例",
     "benefits": {
       "title": "Family Plus 權益",
-      "upgradeTitle": "升級 Family Plus 可享",
-      "resubscribeTitle": "重新訂閱 Family Plus 可享",
-      "offeredTitle": "Family Plus 提供的權益",
-      "learnTitle": "了解 Family Plus 權益",
-      "space": "5 GB 家庭媒體空間",
-      "video": "相片與短影片共用家庭空間",
-      "sharing": "一位家庭擁有者訂閱，全家庭共享",
-      "members": "最多 10 位家庭成員共同照顧毛孩"
+      "upgradeTitle": "升級 Family Plus",
+      "resubscribeTitle": "重新訂閱 Family Plus",
+      "offeredTitle": "Family Plus 共享方案",
+      "learnTitle": "認識 Family Plus",
+      "space": "{{capacity}} 家庭媒體空間",
+      "video": "相片與短影片",
+      "sharing": "一人訂閱，全家共享",
+      "members": "最多 {{limit}} 位家庭成員共同照顧毛孩"
     },
     "legal": {
-      "video": "影片限制",
+      "video": "空間與成員",
       "subscription": "訂閱與取消",
       "payer": "家庭付款關係",
       "links": "條款與私隱"
@@ -1531,7 +1656,7 @@
     "readLocal": "讀取本機資料（唯讀）",
     "localReadInfo": "讀取本機服務端確認的方案及用量，不會寫入權益或啟用配額。點選情境可返回開發預覽。",
     "localNotReady": "本機會員資料暫未就緒，或暫時無法讀取。請確認本機資料庫版本及連線後重試。",
-    "meteringPending": "媒體計量尚未完成確認，暫不顯示已使用空間。",
+    "meteringPending": "用量統計中，暫未能顯示。",
     "videoPolicyPending": "本月影片統計尚未就緒，暫不顯示使用次數。",
     "videoPolicyCandidate": "影片月份與計數方式目前為本機測試設定，尚未鎖定正式規則。",
     "usage": {
@@ -1550,7 +1675,7 @@
     "entrySandbox": "Family Plus · Sandbox",
     "entryServer": "全家共享會員方案",
     "purchase": {
-      "sandboxNotice": "Apple Sandbox 測試 · 會員及用量為測試資料，不代表 Production 權益。儲存限額的啟用狀態顯示於下方。",
+      "sandboxNotice": "Apple Sandbox 測試 · 方案與用量僅供測試，不代表正式權益。",
       "restore": "恢復購買",
       "manage": "管理 Apple 訂閱",
       "restoring": "正在向 Apple 恢復購買，並核對家庭會員狀態…",
@@ -1568,17 +1693,17 @@
       "openingStore": "正在開啟 Apple 購買確認，請完成 Apple 的提示…",
       "verifying": "正在核對 Apple 交易及家庭會員狀態…",
       "loadingPrices": "正在載入 Apple 商店價格…",
-      "pricesNotLoaded": "Apple 商店價格尚未載入。可重新載入價格。",
-      "productsUnavailable": "暫時無法載入所選方案的 Apple 價格。請檢查網絡並重新載入 Apple 價格。",
+      "pricesNotLoaded": "尚未載入 Apple 價格。",
+      "productsUnavailable": "未能取得 Apple 價格，請檢查網絡並重載價格。",
       "timedOut": "讀取 Apple 商店資料逾時，尚未開始付款。請檢查網絡並重新載入 Apple 價格。",
       "preflightFailed": "購買前核對未完成，尚未開始新的 Apple 付款。請先更新會員狀態後再試。",
       "operationInProgress": "另一項 Apple 操作仍在處理中，請稍候再試。",
       "accessDenied": "目前登入或測試授權已變更。請返回並重新登入後再試。",
-      "notReady": "訂閱操作暫未開放，暫時無法購買、恢復購買或管理訂閱。",
-      "blocked": "家庭已有有效訂閱或待確認的購買。請先恢復購買或更新狀態，避免重複付款。",
-      "pendingPurchase": "家庭有一筆尚待確認的購買。請更新會員狀態或恢復購買，確認前請勿重複付款。",
-      "storeNotice": "以上價格由你的 Apple 商店提供。購買前，Apple 會確認最終價格及續訂週期。",
-      "reload": "重新載入 Apple 價格",
+      "notReady": "暫時無法購買、恢復或管理訂閱。",
+      "blocked": "已有訂閱或交易待確認。請先恢復購買或更新狀態，避免重複付款。",
+      "pendingPurchase": "交易待確認，請勿重複付款。請更新狀態或恢復購買。",
+      "storeNotice": "付款前，Apple 會確認最終價格及續訂週期。",
+      "reload": "重載價格",
       "refresh": "更新會員狀態",
       "confirmed": "服務端已確認家庭會員權益。",
       "pending": "Apple 交易或會員驗證仍待確認。請勿重複購買，稍後再更新狀態。",
@@ -1590,7 +1715,7 @@
       "identityReview": "此購買身份需要核查。請使用原付款人的 HomeyPaw 帳戶恢復購買，勿透過再次購買轉移訂閱。",
       "summaryUnavailable": "暫時無法讀取家庭方案，未能確認會員狀態或儲存用量。"
     },
-    "membersIncludeOwner": "10 人為整個家庭的總人數，包含擁有者；月付及年付相同。到期後保留所有現有成員，只限制新增邀請。"
+    "membersIncludeOwner": "月付及年付人數上限相同，包含擁有者。到期後保留現有成員，僅限制新增邀請。"
   },
   "billingTestAccount": {
     "title": "測試帳戶登入",

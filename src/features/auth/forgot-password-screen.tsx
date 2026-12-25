@@ -5,14 +5,17 @@ import { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
 import { requireSupabase } from '@/lib/supabase/client';
 
 import { getAuthErrorMessage } from './auth-errors';
 import { createEmailSchema, type EmailValues } from './auth-schemas';
 import { useAuth } from './auth-context';
 import { AuthField } from './components/auth-field';
-import { AuthScreen } from './components/auth-screen';
+import {
+  AuthBackAction,
+  AuthScreen,
+  AuthSubmit,
+} from './components/auth-screen';
 import { FormMessage } from './components/form-message';
 
 export default function ForgotPasswordScreen() {
@@ -54,20 +57,29 @@ export default function ForgotPasswordScreen() {
 
   return (
     <AuthScreen
+      account="recovery"
+      footer={
+        <AuthBackAction
+          label={t('common.back')}
+          onPress={() => router.back()}
+        />
+      }
       subtitle={t('auth.forgotPassword.subtitle')}
       title={t('auth.forgotPassword.title')}
     >
       {!isConfigured ? (
-        <FormMessage message={t('auth.errors.configuration')} />
+        <FormMessage account message={t('auth.errors.configuration')} />
       ) : null}
       {message ? (
-        <FormMessage message={message.text} tone={message.tone} />
+        <FormMessage account message={message.text} tone={message.tone} />
       ) : null}
       <Controller
         control={control}
         name="email"
         render={({ field, fieldState }) => (
           <AuthField
+            grouped
+            ref={field.ref}
             autoComplete="email"
             error={fieldState.error?.message}
             keyboardType="email-address"
@@ -75,23 +87,17 @@ export default function ForgotPasswordScreen() {
             onBlur={field.onBlur}
             onChangeText={field.onChange}
             onSubmitEditing={() => void onSubmit()}
-            placeholder={t('auth.fields.emailPlaceholder')}
             returnKeyType="done"
             textContentType="emailAddress"
             value={field.value}
           />
         )}
       />
-      <AppButton
+      <AuthSubmit
         disabled={!isConfigured}
         label={t('auth.forgotPassword.submit')}
         loading={isSubmitting}
         onPress={() => void onSubmit()}
-      />
-      <AppButton
-        label={t('common.back')}
-        onPress={() => router.back()}
-        variant="ghost"
       />
     </AuthScreen>
   );

@@ -1,3 +1,4 @@
+import { familyPlanStorageBytes } from './family-plus-presentation';
 import type {
   FamilyPlusAction,
   FamilyPlusRole,
@@ -72,10 +73,10 @@ export function familyPlusPreviewSnapshot(
       : {
           usedBytes: (scene === 'expired' ? 480 : 87.4) * 1024 ** 2,
           limitBytes: plus
-            ? 5 * 1024 ** 3
+            ? familyPlanStorageBytes.plus
             : scene === 'transition'
-              ? 1024 ** 3
-              : 300 * 1024 ** 2,
+              ? familyPlanStorageBytes.transition
+              : familyPlanStorageBytes.free,
         },
     videos: missing
       ? null

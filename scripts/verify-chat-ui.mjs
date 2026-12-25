@@ -47,6 +47,12 @@ assert.doesNotMatch(
 );
 assert.match(screen, /const chatTitle = t\('chat\.live\.header\.title'\)/u);
 assert.match(screen, /const familyId = familyState\.currentFamilyId/u);
+// Both siblings reset on family changes, but must never share a React key.
+assert.match(
+  screen,
+  /<ProductionChatMessageList\b[\s\S]*?key=\{`messages:\$\{familyId\}`\}/u,
+);
+assert.match(screen, /<ProductionChatComposer\b[\s\S]*?key=\{familyId\}/u);
 assert.match(screen, /count: members\.length/u);
 for (const source of [screen, memberModal]) {
   assert.doesNotMatch(
@@ -111,7 +117,7 @@ const { header: modalHeader } = extractHeader(
 );
 assert.ok(titleDeclaration);
 const compiled = ts.transpileModule(
-  `function renderHeader(familyState, members, t, isSubscribed, setIsMembersOpen, styles) {
+  `function renderHeader(familyState, members, t, isSubscribed, setIsMembersOpen, styles, membersQuery = {data:members}, accessLost=false) {
     const ${titleDeclaration};
     return (${header});
   }
@@ -133,10 +139,10 @@ const { renderHeader, renderMembersHeader } = new Function(
   'Pressable',
   'Ionicons',
   'IconButton',
-  'lightColors',
+  'chatColors',
   `${compiled}\nreturn { renderHeader, renderMembersHeader };`,
 )(React, 'View', 'AppText', 'Pressable', 'Ionicons', 'IconButton', {
-  secondary: 'existing-green',
+  text: '#171717',
 });
 function descendants(node) {
   if (Array.isArray(node)) return node.flatMap(descendants);
@@ -262,7 +268,7 @@ for (const [language, resources, expectedTitle] of [
   );
   const icon = mochi.find((node) => node.type === 'Ionicons');
   assert.equal(icon.props.name, 'people-outline');
-  assert.equal(icon.props.color, 'existing-green');
+  assert.equal(icon.props.color, '#171717');
   assert.equal(icon.props.size, 22);
 }
 
@@ -361,3 +367,166 @@ console.log(
 );
 console.log('PASS: long press replaces permanent message action affordances.');
 console.log('PASS: iPhone sheet and iPad centered action modal variants.');
+
+// Exercise the production list callbacks without mounting a native screen.
+const { outputText } = ts.transpileModule(list, {
+  compilerOptions: {
+    jsx: ts.JsxEmit.ReactJSX,
+    module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2022,
+  },
+});
+const modules = {
+  react: {
+    useCallback: (fn) => fn,
+    useRef: (current) => ({ current }),
+    useState: (value) => [value, () => {}],
+    useEffect: () => {},
+  },
+  'react/jsx-runtime': await import('react/jsx-runtime'),
+  'react-native': {
+    Platform: { OS: 'ios' },
+    StyleSheet: { create: (s) => s },
+    FlatList: 'FlatList',
+    View: 'View',
+    Pressable: 'Pressable',
+  },
+  'react-i18next': {
+    useTranslation: () => ({ i18n: { language: 'en' }, t: (key) => key }),
+  },
+  '@expo/vector-icons/Ionicons': { default: 'Icon' },
+  '@/components/app-text': { AppText: 'AppText' },
+  '@/components/avatar': { Avatar: 'Avatar' },
+  '@/components/content-container': { contentStyles: {} },
+  '@/features/family/historical-actor': {
+    resolveHistoricalActorDisplayName: ({ displayName }) => displayName,
+  },
+  '@/features/media/storage-signed-url': {
+    createStorageImageSource: () => null,
+  },
+  '@/theme': { lightColors: {}, radius: {}, spacing: {} },
+  '../chat-colors': { chatColors: {} },
+  '../chat-message-grouping': { isChatMessageConsecutive },
+  '../chat-date': {
+    formatChatTime: (date) => date.slice(11, 16),
+    getChatDateOnly: (date) => date.slice(0, 10),
+    formatChatDateLabel: () => 'Today',
+  },
+};
+const chat = {};
+new Function('require', 'exports', outputText)((id) => modules[id] ?? {}, chat);
+const rows = [
+  { ...first, id: 'a', body: 'Hello' },
+  {
+    ...first,
+    id: 'b',
+    body: '長文\n'.repeat(600),
+    created_at: '2026-09-11T02:01:00.000Z',
+  },
+  {
+    ...first,
+    id: 'c',
+    sender_id: 'me',
+    body: 'Retry',
+    optimistic: true,
+    deliveryState: 'failed',
+  },
+  {
+    ...first,
+    id: 'd',
+    sender_id: 'me',
+    body: 'Sending',
+    optimistic: true,
+    deliveryState: 'sending',
+  },
+];
+let retried, visible;
+let jumps = 0,
+  loads = 0;
+const props = chat.ProductionChatMessageList({
+  messages: rows,
+  currentUserId: 'me',
+  members: [{ userId: 'member-a', displayName: 'Alex' }],
+  isChatActive: true,
+  hasEarlier: true,
+  earlierFailed: true,
+  onLoadEarlier: () => loads++,
+  onRetry: (item) => {
+    retried = item;
+  },
+  onVisibleMessageChange: (id) => {
+    visible = id;
+  },
+}).props.children[0].props;
+const rendered = rows.map((item, index) =>
+  descendants(props.renderItem({ item, index })),
+);
+const pressable = (index) =>
+  rendered[index].find((node) => node.type === 'Pressable').props;
+assert.equal(rendered[0].filter((node) => node.type === 'Avatar').length, 1);
+assert.equal(rendered[1].filter((node) => node.type === 'Avatar').length, 0);
+assert.equal(
+  pressable(1).accessibilityLabel,
+  'Alex, ' + rows[1].body + ', 02:01',
+);
+assert.equal(
+  rendered[1].find((node) => node.props.children === rows[1].body).props
+    .numberOfLines,
+  undefined,
+);
+assert.match(pressable(2).accessibilityLabel, /02:00, chat.live.sendFailed/);
+pressable(2).onPress();
+assert.equal(retried, rows[2]);
+assert.match(pressable(3).accessibilityLabel, /chat.live.sending/);
+assert.deepEqual(pressable(3).accessibilityActions, []);
+props.onViewableItemsChanged({ viewableItems: rows.map((item) => ({ item })) });
+assert.equal(visible, 'b', 'optimistic rows cannot advance the read cursor');
+props.ref.current = { scrollToEnd: () => jumps++ };
+props.onLayout();
+assert.equal(jumps, 1);
+assert.equal(props.maintainVisibleContentPosition.minIndexForVisible, 0);
+assert.ok(
+  descendants(props.ListHeaderComponent).some(
+    (node) => node.props.children === 'chat.live.retryEarlier',
+  ),
+);
+props.ListHeaderComponent.props.onPress();
+assert.equal(loads, 1);
+props.onContentSizeChange();
+props.onLayout();
+assert.equal(
+  jumps,
+  1,
+  'prepending history and resizing must preserve the anchor',
+);
+props.onScrollEndDrag({
+  nativeEvent: {
+    contentSize: { height: 1200 },
+    layoutMeasurement: { height: 500 },
+    contentOffset: { y: 700 },
+  },
+});
+props.onLayout();
+assert.equal(
+  jumps,
+  2,
+  'follow the newest message again after returning to the bottom',
+);
+const composer = await readFile(
+  new URL(
+    '../src/features/chat/components/production-chat-composer.tsx',
+    import.meta.url,
+  ),
+  'utf8',
+);
+assert.match(composer, /submitBehavior="newline"/);
+assert.match(composer, /!disabled && trimmedDraft.length > 0/);
+assert.match(composer, /if \(onSend\(trimmedDraft\)\) setDraft\(''\)/);
+assert.doesNotMatch(composer, /useSafeAreaInsets|KeyboardAvoidingView/);
+assert.match(
+  screen,
+  /messages.length === 0[\s\S]*chat.live.singleMember.title[\s\S]*chat.live.empty.title/,
+);
+console.log(
+  'PASS: chat grouping, long text, delivery, retry, visible cursor, history anchor, composer and empty states.',
+);

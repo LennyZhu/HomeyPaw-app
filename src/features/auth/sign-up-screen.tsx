@@ -1,13 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as Linking from 'expo-linking';
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { TextInput, View } from 'react-native';
+import { TextInput } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
-import { AppText } from '@/components/app-text';
 import type { SupportedLanguage } from '@/i18n';
 import { requireSupabase } from '@/lib/supabase/client';
 
@@ -15,7 +13,12 @@ import { getAuthErrorMessage } from './auth-errors';
 import { createSignUpSchema, type SignUpValues } from './auth-schemas';
 import { useAuth } from './auth-context';
 import { AuthField } from './components/auth-field';
-import { AuthScreen } from './components/auth-screen';
+import {
+  AuthScreen,
+  AuthFields,
+  AuthLink,
+  AuthSubmit,
+} from './components/auth-screen';
 import { FormMessage } from './components/form-message';
 
 export default function SignUpScreen() {
@@ -91,111 +94,108 @@ export default function SignUpScreen() {
 
   return (
     <AuthScreen
+      account="signUp"
       footer={
-        <View>
-          <AppText tone="secondary" variant="subheadline">
-            {t('auth.signUp.hasAccount')}
-          </AppText>
-          <Link href="/sign-in" asChild>
-            <AppButton
-              label={t('auth.signUp.signIn')}
-              onPress={() => undefined}
-              variant="ghost"
-            />
-          </Link>
-        </View>
+        <AuthLink
+          prompt={t('auth.signUp.hasAccount')}
+          href="/sign-in"
+          label={t('auth.signUp.signIn')}
+        />
       }
       subtitle={t('auth.signUp.subtitle')}
       title={t('auth.signUp.title')}
     >
       {!isConfigured ? (
-        <FormMessage message={t('auth.errors.configuration')} />
+        <FormMessage account message={t('auth.errors.configuration')} />
       ) : null}
-      {submitError ? <FormMessage message={submitError} /> : null}
+      {submitError ? <FormMessage account message={submitError} /> : null}
 
-      <Controller
-        control={control}
-        name="displayName"
-        render={({ field, fieldState }) => (
-          <AuthField
-            autoCapitalize="words"
-            autoComplete="name"
-            error={fieldState.error?.message}
-            label={t('auth.fields.displayName')}
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            onSubmitEditing={() => emailRef.current?.focus()}
-            placeholder={t('auth.fields.displayNamePlaceholder')}
-            returnKeyType="next"
-            textContentType="name"
-            value={field.value}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="email"
-        render={({ field, fieldState }) => (
-          <AuthField
-            autoComplete="email"
-            error={fieldState.error?.message}
-            keyboardType="email-address"
-            label={t('auth.fields.email')}
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            onSubmitEditing={() => passwordRef.current?.focus()}
-            placeholder={t('auth.fields.emailPlaceholder')}
-            ref={emailRef}
-            returnKeyType="next"
-            textContentType="emailAddress"
-            value={field.value}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="password"
-        render={({ field, fieldState }) => (
-          <AuthField
-            autoComplete="new-password"
-            error={fieldState.error?.message}
-            label={t('auth.fields.password')}
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            onSubmitEditing={() => confirmPasswordRef.current?.focus()}
-            placeholder={t('auth.fields.passwordCreatePlaceholder')}
-            ref={passwordRef}
-            returnKeyType="next"
-            secureTextEntry
-            secureToggleLabel={t('auth.fields.togglePassword')}
-            textContentType="newPassword"
-            value={field.value}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="confirmPassword"
-        render={({ field, fieldState }) => (
-          <AuthField
-            autoComplete="new-password"
-            error={fieldState.error?.message}
-            label={t('auth.fields.confirmPassword')}
-            onBlur={field.onBlur}
-            onChangeText={field.onChange}
-            onSubmitEditing={() => void onSubmit()}
-            placeholder={t('auth.fields.confirmPasswordPlaceholder')}
-            ref={confirmPasswordRef}
-            returnKeyType="done"
-            secureTextEntry
-            secureToggleLabel={t('auth.fields.togglePassword')}
-            textContentType="newPassword"
-            value={field.value}
-          />
-        )}
-      />
-
-      <AppButton
+      <AuthFields>
+        <Controller
+          control={control}
+          name="displayName"
+          render={({ field, fieldState }) => (
+            <AuthField
+              grouped
+              autoCapitalize="words"
+              autoComplete="name"
+              error={fieldState.error?.message}
+              label={t('auth.fields.displayName')}
+              ref={field.ref}
+              onBlur={field.onBlur}
+              onChangeText={field.onChange}
+              onSubmitEditing={() => emailRef.current?.focus()}
+              returnKeyType="next"
+              textContentType="name"
+              value={field.value}
+            />
+          )}
+        />
+        <Controller
+          control={control}
+          name="email"
+          render={({ field, fieldState }) => (
+            <AuthField
+              grouped
+              autoComplete="email"
+              error={fieldState.error?.message}
+              keyboardType="email-address"
+              label={t('auth.fields.email')}
+              onBlur={field.onBlur}
+              onChangeText={field.onChange}
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              ref={emailRef}
+              returnKeyType="next"
+              textContentType="emailAddress"
+              value={field.value}
+            />
+          )}
+        />
+        <Controller
+          control={control}
+          name="password"
+          render={({ field, fieldState }) => (
+            <AuthField
+              grouped
+              autoComplete="new-password"
+              error={fieldState.error?.message}
+              label={t('auth.fields.password')}
+              onBlur={field.onBlur}
+              onChangeText={field.onChange}
+              onSubmitEditing={() => confirmPasswordRef.current?.focus()}
+              placeholder={t('auth.fields.passwordCreatePlaceholder')}
+              ref={passwordRef}
+              returnKeyType="next"
+              secureTextEntry
+              secureToggleLabel={t('auth.fields.togglePassword')}
+              textContentType="newPassword"
+              value={field.value}
+            />
+          )}
+        />
+        <Controller
+          control={control}
+          name="confirmPassword"
+          render={({ field, fieldState }) => (
+            <AuthField
+              grouped
+              autoComplete="new-password"
+              error={fieldState.error?.message}
+              label={t('auth.fields.confirmPassword')}
+              onBlur={field.onBlur}
+              onChangeText={field.onChange}
+              onSubmitEditing={() => void onSubmit()}
+              ref={confirmPasswordRef}
+              returnKeyType="done"
+              secureTextEntry
+              secureToggleLabel={t('auth.fields.togglePassword')}
+              textContentType="newPassword"
+              value={field.value}
+            />
+          )}
+        />
+      </AuthFields>
+      <AuthSubmit
         disabled={!isConfigured}
         label={t('auth.signUp.submit')}
         loading={isSubmitting}

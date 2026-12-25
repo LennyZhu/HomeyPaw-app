@@ -11,7 +11,13 @@ import {
   useState,
 } from 'react';
 
-import i18n, { isSupportedLanguage } from '@/i18n';
+import { AppState } from 'react-native';
+import i18n, {
+  isSupportedLanguage,
+  getLanguagePreference,
+  saveLanguagePreference,
+  resolveLanguage,
+} from '@/i18n';
 import {
   isSupabaseConfigured,
   registerSupabaseAutoRefresh,
@@ -94,6 +100,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const profileSetupSignUpIntent = useRef(false);
 
   useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      const id = latestUserId.current;
+      if (id && getLanguagePreference(id) !== 'system') return;
+      const language = resolveLanguage();
+      if (language !== i18n.resolvedLanguage)
+        void i18n.changeLanguage(language);
+    });
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
     if (!supabase) {
       return;
     }
@@ -118,6 +136,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       );
       if (nextUserId && isProfileSetupSignUpSession) {
         markPendingProfileSetup(nextUserId);
+        saveLanguagePreference(nextUserId, 'system');
         profileSetupSignUpIntent.current = false;
       }
       setIsProfileSetupPending(
@@ -137,49 +156,48 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setIsProfileSetupPending(false);
       }
 
-      if (event === 'INITIAL_SESSION') {
-        localeRestoreDeadline = setTimeout(() => {
-          if (isActive) {
-            setIsRestoring(false);
-          }
-        }, localeRestoreDeadlineMs);
+      const preference = nextUserId
+        ? getLanguagePreference(nextUserId)
+        : undefined;
+      if (previousUserId !== nextUserId || event === 'INITIAL_SESSION') {
+        const language = resolveLanguage(preference);
+        if (i18n.resolvedLanguage !== language)
+          void i18n.changeLanguage(language);
+      }
 
+      const initial = event === 'INITIAL_SESSION';
+      if (initial) {
+        localeRestoreDeadline = setTimeout(() => {
+          if (isActive) setIsRestoring(false);
+        }, localeRestoreDeadlineMs);
+      }
+      if (initial || event === 'SIGNED_IN') {
         setTimeout(() => {
-          void getStoredLocale(nextSession)
-            .then(async (locale) => {
-              if (
-                locale &&
-                isActive &&
-                latestUserId.current === nextSession?.user.id
-              ) {
+          const restore = async () => {
+            if (!nextUserId || preference === 'system') return;
+            const locale = await getStoredLocale(nextSession);
+            if (
+              !isActive ||
+              latestUserId.current !== nextUserId ||
+              getLanguagePreference(nextUserId) !== preference
+            )
+              return;
+            if (locale) {
+              saveLanguagePreference(nextUserId, locale);
+              if (i18n.resolvedLanguage !== locale)
                 await i18n.changeLanguage(locale);
-              }
-            })
+            }
+          };
+          void restore()
             .catch(() => undefined)
             .finally(() => {
+              if (!initial) return;
               if (localeRestoreDeadline) {
                 clearTimeout(localeRestoreDeadline);
                 localeRestoreDeadline = null;
               }
-
-              if (isActive) {
-                setIsRestoring(false);
-              }
+              if (isActive) setIsRestoring(false);
             });
-        }, 0);
-      } else if (event === 'SIGNED_IN') {
-        setTimeout(() => {
-          void getStoredLocale(nextSession)
-            .then(async (locale) => {
-              if (
-                locale &&
-                isActive &&
-                latestUserId.current === nextSession?.user.id
-              ) {
-                await i18n.changeLanguage(locale);
-              }
-            })
-            .catch(() => undefined);
         }, 0);
       }
     });
@@ -206,6 +224,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const registerPendingProfileSetup = useCallback((userId: string) => {
     markPendingProfileSetup(userId);
+    saveLanguagePreference(userId, 'system');
     profileSetupSignUpIntent.current = false;
     if (latestUserId.current === userId) {
       setIsProfileSetupPending(true);

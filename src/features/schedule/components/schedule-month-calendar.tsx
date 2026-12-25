@@ -8,6 +8,8 @@ import { Avatar } from '@/components/avatar';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
 import { IconButton } from '@/components/icon-button';
+import { checkInAppearance } from '@/features/care/check-in-appearance';
+import { homeColors, journalAvatarColors } from '@/theme/home-and-tabs';
 import { lightColors, radius, spacing } from '@/theme';
 
 import {
@@ -23,7 +25,6 @@ import {
 import type { CareScheduleItem } from '../care-schedule-types';
 
 type Props = {
-  fixedSixWeeks?: boolean;
   isUpdating?: boolean;
   items: CareScheduleItem[];
   month: string;
@@ -35,7 +36,6 @@ type Props = {
 };
 
 export function ScheduleMonthCalendar({
-  fixedSixWeeks = false,
   isUpdating = false,
   items,
   month,
@@ -46,8 +46,8 @@ export function ScheduleMonthCalendar({
   today,
 }: Props) {
   const { i18n, t } = useTranslation();
-  const { isWide } = useContentLayout();
-  const cells = buildCalendarMonth(month, { fixedSixWeeks });
+  const { isWide, width } = useContentLayout();
+  const cells = buildCalendarMonth(month);
   const weekdays = getCalendarWeekdayLabels(i18n.language);
   const itemsByDate = scheduleItemsByDate(items);
 
@@ -67,11 +67,15 @@ export function ScheduleMonthCalendar({
             <IconButton
               accessibilityLabel={t('schedule.previousMonth')}
               icon="chevron-back"
+              color={homeColors.text}
+              size={20}
               onPress={onPreviousMonth}
             />
             <IconButton
               accessibilityLabel={t('schedule.nextMonth')}
               icon="chevron-forward"
+              color={homeColors.text}
+              size={20}
               onPress={onNextMonth}
             />
           </View>
@@ -83,6 +87,7 @@ export function ScheduleMonthCalendar({
           <View key={`${weekday}-${index}`} style={styles.weekdayCell}>
             <AppText
               maxFontSizeMultiplier={1.4}
+              style={styles.weekday}
               tone="tertiary"
               variant="caption"
             >
@@ -98,6 +103,16 @@ export function ScheduleMonthCalendar({
           const isSelected = selectedDate === cell.date;
           const isToday = today === cell.date;
           const overflow = Math.max(summary.members.length - 2, 0);
+          const crowded =
+            !isWide &&
+            (overflow > 0 || summary.unassignedCount > 0 || width < 355);
+          const visibleMembers =
+            crowded && summary.members.length > 1
+              ? summary.members.slice(0, 1)
+              : summary.members.slice(0, 2);
+          const remaining = summary.members.length - visibleMembers.length;
+          const denseMarkers =
+            !isWide && remaining > 0 && summary.unassignedCount > 0;
           const disabled = !cell.inMonth;
           const accessibilityLabel = t('schedule.calendar.dateAccessibility', {
             completedCount: summary.completedCount,
@@ -120,42 +135,48 @@ export function ScheduleMonthCalendar({
                 style={({ pressed }) => [
                   styles.cell,
                   isWide && styles.wideCell,
-                  isSelected && styles.selectedCell,
                   disabled && styles.disabledCell,
                   pressed && styles.pressedCell,
                 ]}
               >
-                <AppText
-                  maxFontSizeMultiplier={1.35}
+                <View
                   style={[
-                    styles.dayNumber,
-                    isToday && styles.todayNumber,
-                    isSelected && styles.selectedNumber,
-                    !cell.inMonth && styles.outsideNumber,
+                    styles.dateBadge,
+                    isSelected && styles.selectedDate,
+                    isToday && !disabled && styles.todayRing,
                   ]}
-                  variant="footnote"
                 >
-                  {cell.day}
-                </AppText>
+                  <AppText
+                    maxFontSizeMultiplier={1.35}
+                    style={[
+                      styles.dayNumber,
+                      (isToday || isSelected) && styles.emphasis,
+                      disabled && styles.outsideNumber,
+                    ]}
+                    variant="footnote"
+                  >
+                    {cell.day}
+                  </AppText>
+                </View>
                 <View
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
                   style={styles.markerArea}
                 >
                   <View style={styles.memberCluster}>
-                    {summary.members.slice(0, 2).map((member, index) => (
+                    {visibleMembers.map((member, index) => (
                       <View
                         key={member.userId}
                         style={[
                           styles.avatarRing,
                           index > 0 && styles.overlapAvatar,
-                          isSelected && styles.selectedAvatarRing,
                         ]}
                       >
                         <Avatar
                           accessibilityLabel={member.displayName ?? ''}
                           name={member.displayName ?? ''}
-                          size={18}
+                          size={denseMarkers ? 14 : 16}
+                          fallbackColors={journalAvatarColors}
                           source={createStorageImageSource(
                             profileAvatarBucket,
                             member.avatarPath ?? '',
@@ -164,21 +185,26 @@ export function ScheduleMonthCalendar({
                         />
                       </View>
                     ))}
-                    {overflow > 0 ? (
+                    {remaining > 0 ? (
                       <AppText
                         allowFontScaling
                         maxFontSizeMultiplier={1.15}
                         style={styles.overflowCount}
                         variant="caption"
                       >
-                        +{overflow}
+                        +{remaining}
                       </AppText>
                     ) : null}
                   </View>
                   {summary.unassignedCount > 0 ? (
-                    <View style={styles.unassignedMarker}>
+                    <View
+                      style={[
+                        styles.unassignedMarker,
+                        denseMarkers && styles.denseHand,
+                      ]}
+                    >
                       <Ionicons
-                        color={lightColors.warning}
+                        color={checkInAppearance.feeding.ink}
                         name="hand-left-outline"
                         size={10}
                       />
@@ -195,44 +221,71 @@ export function ScheduleMonthCalendar({
 }
 
 const styles = StyleSheet.create({
-  calendar: { gap: spacing.sm },
+  calendar: { gap: 2 },
   monthHeader: {
-    minHeight: 48,
+    paddingLeft: 10,
+    minHeight: 44,
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
-  monthTitle: { flex: 1 },
+  monthTitle: {
+    flex: 1,
+    color: homeColors.text,
+    fontWeight: '600',
+    fontSize: 18,
+    lineHeight: 24,
+  },
+  weekday: {
+    color: homeColors.secondaryText,
+    fontWeight: '500',
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  cellFrame: { width: `${100 / 7}%` },
+  cell: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.md,
+  },
+  wideCell: { minHeight: 50 },
+  dateBadge: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 26,
+    minHeight: 26,
+    paddingHorizontal: 2,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  selectedDate: { backgroundColor: '#D9EBE0' },
+  todayRing: { borderColor: checkInAppearance.walk.ink },
+  emphasis: { color: '#274F40', fontWeight: '700' },
+  dayNumber: {
+    fontVariant: ['tabular-nums'],
+    color: homeColors.text,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '500',
+  },
+
+  denseHand: { width: 12, height: 12, marginLeft: -1 },
   monthActions: { flexDirection: 'row', gap: spacing.xs },
   weekdays: { flexDirection: 'row' },
   weekdayCell: { alignItems: 'center', width: `${100 / 7}%` },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cellFrame: { padding: 2, width: `${100 / 7}%` },
-  cell: {
-    minHeight: 58,
-    alignItems: 'center',
-    borderColor: 'transparent',
-    borderRadius: radius.md,
-    borderWidth: 2,
-    gap: 2,
-    justifyContent: 'center',
-    paddingHorizontal: 1,
-    paddingVertical: 3,
-  },
-  wideCell: { minHeight: 72 },
-  selectedCell: {
-    backgroundColor: lightColors.primarySoft,
-    borderColor: lightColors.primary,
-  },
   disabledCell: { opacity: 0.3 },
   pressedCell: { opacity: 0.62 },
-  dayNumber: { fontVariant: ['tabular-nums'], fontWeight: '600' },
-  todayNumber: { textDecorationLine: 'underline' },
-  selectedNumber: { color: lightColors.primary, fontWeight: '700' },
   outsideNumber: { color: lightColors.textTertiary },
   markerArea: {
     width: '100%',
-    height: 20,
+    minHeight: 18,
+    flexDirection: 'row',
+    gap: 1,
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -243,15 +296,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarRing: {
-    borderColor: lightColors.surface,
+    borderColor: homeColors.surface,
     borderRadius: radius.full,
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
-  overlapAvatar: { marginLeft: -4 },
-  selectedAvatarRing: {
-    borderColor: lightColors.primary,
-  },
+  overlapAvatar: { marginLeft: -6 },
   overflowCount: {
+    color: homeColors.secondaryText,
     fontSize: 9,
     fontWeight: '700',
     lineHeight: 12,
@@ -261,13 +312,8 @@ const styles = StyleSheet.create({
     width: 14,
     height: 14,
     alignItems: 'center',
-    backgroundColor: '#FFF4DD',
-    borderColor: lightColors.warning,
+    backgroundColor: checkInAppearance.feeding.tint,
     borderRadius: radius.full,
-    borderWidth: StyleSheet.hairlineWidth,
     justifyContent: 'center',
-    position: 'absolute',
-    right: 0,
-    top: -22,
   },
 });

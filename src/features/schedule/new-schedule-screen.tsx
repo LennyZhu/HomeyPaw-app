@@ -7,22 +7,25 @@ import {
   useRouter,
 } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppButton } from '@/components/app-button';
-import { AppText } from '@/components/app-text';
-import { EmptyState } from '@/components/empty-state';
 import { useFeedback } from '@/components/feedback-provider';
-import { IconButton } from '@/components/icon-button';
-import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
 import { getLocalDateOnly } from '@/features/care/care-date';
 import { usePetMembers } from '@/features/family/family-queries';
+import { NoPetState } from '@/features/pets/components/no-pet-state';
 import { useCurrentPet } from '@/features/pets/use-current-pet';
 import { useCareTaskOccurrences } from '@/features/reminders/care-task-queries';
 import type { CareTaskOccurrence } from '@/features/reminders/care-task-types';
-import { lightColors, radius, spacing, typography } from '@/theme';
+import {
+  ScheduleEditor,
+  ScheduleNote,
+  EditorAction,
+  EditorSection,
+  EditorStatus,
+  editorStyles,
+} from './components/schedule-editor';
 
 import {
   addCalendarDays,
@@ -65,6 +68,8 @@ export default function NewScheduleScreen() {
   const petId = pet?.id ?? null;
   const [draftId] = useState(() => Crypto.randomUUID());
   const [date, setDate] = useState(() => initialDate(params.date));
+  // Keep partial keyboard input out of the date-only query helpers.
+  const [partialDate, setPartialDate] = useState<string | null>(null);
   const [assigneeUserId, setAssigneeUserId] = useState<string | null>(
     user?.id ?? null,
   );
@@ -121,7 +126,9 @@ export default function NewScheduleScreen() {
     [occurrences, selectedKeys],
   );
   const dateError =
-    !parseCalendarDate(date) || date < getLocalDateOnly()
+    partialDate !== null ||
+    !parseCalendarDate(date) ||
+    date < getLocalDateOnly()
       ? t('schedule.form.dateInvalid')
       : undefined;
 
@@ -235,167 +242,120 @@ export default function NewScheduleScreen() {
     }
   };
 
+  const title = t('schedule.add');
   if (!pet && petsState.isSuccess) {
     return (
-      <Screen contentContainerStyle={styles.content} scroll>
-        <ScreenHeader onBack={() => router.back()} title={t('schedule.add')} />
-        <EmptyState
-          actionLabel={t('pets.empty.action')}
-          body={t('schedule.noPetBody')}
-          icon="paw-outline"
-          onActionPress={() => router.push('/pets/new')}
+      <ScheduleEditor title={title}>
+        <NoPetState
+          petsState={petsState}
           title={t('schedule.noPetTitle')}
+          body={t('schedule.noPetBody')}
         />
-      </Screen>
+      </ScheduleEditor>
+    );
+  }
+  if (
+    !pet ||
+    membersQuery.isPending ||
+    (membersQuery.isError && !membersQuery.data)
+  ) {
+    const failed = petsState.isError || membersQuery.isError;
+    return (
+      <ScheduleEditor title={title} pet={pet}>
+        <EditorStatus
+          message={failed ? t('schedule.errors.load') : t('schedule.loading')}
+          retry={
+            failed
+              ? () => void (pet ? refetchMembers() : refetchPets())
+              : undefined
+          }
+        />
+      </ScheduleEditor>
     );
   }
 
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <ScreenHeader onBack={() => router.back()} title={t('schedule.add')} />
-      <AppText tone="secondary">{t('schedule.form.createSubtitle')}</AppText>
+    <ScheduleEditor
+      title={title}
+      pet={pet}
+      error={submitError}
+      disabled={Boolean(dateError) || selectedOccurrences.length === 0}
+      saveLabel={t('schedule.form.create')}
+      loading={createShift.isPending}
+      onSave={() => void submit()}
+    >
+      <View style={editorStyles.group}>
+        <ScheduleDateField
+          error={dateError}
+          label={t('schedule.form.date')}
+          onChange={(value) => {
+            const valid = parseCalendarDate(value);
+            setPartialDate(valid ? null : value);
+            if (valid) setDate(value);
+            setSelectedKeys(new Set());
+          }}
+          value={partialDate ?? date}
+        />
 
-      <ScheduleDateField
-        error={dateError}
-        label={t('schedule.form.date')}
-        onChange={(value) => {
-          setDate(value);
-          setSelectedKeys(new Set());
-        }}
-        value={date}
-      />
-
-      <ScheduleAssigneeSelector
-        currentUserId={user?.id}
-        members={membersQuery.data ?? []}
-        onChange={setAssigneeUserId}
-        role={role}
-        value={role === 'member' ? (user?.id ?? null) : assigneeUserId}
-      />
-
-      <View style={styles.field}>
-        <View style={styles.fieldHeading}>
-          <View style={styles.fieldHeadingCopy}>
-            <AppText variant="subheadline">{t('schedule.form.tasks')}</AppText>
-            <AppText tone="secondary" variant="footnote">
-              {formatCalendarDate(date, i18n.language)}
-            </AppText>
-          </View>
-          <AppButton
-            label={t('schedule.addCareTask')}
-            onPress={() => {
-              setSubmitError(null);
-              router.push({
-                pathname: '/reminders/new',
-                params: {
-                  date,
-                  petId: petId ?? '',
-                  scheduleDate: date,
-                  scheduleDraftId: draftId,
-                  source: 'schedule',
-                  returnTo: `/schedule/new?date=${date}`,
-                },
-              } as Href);
-            }}
-            style={styles.addTaskButton}
-            variant="ghost"
-          />
-        </View>
-        {occurrencesQuery.isPending || assignedQuery.isPending ? (
-          <AppText tone="secondary">{t('schedule.loadingOccurrences')}</AppText>
-        ) : occurrencesQuery.isError || assignedQuery.isError ? (
-          <View style={styles.errorState}>
-            <AppText tone="error">{t('schedule.errors.occurrences')}</AppText>
-            <AppButton
-              label={t('common.retry')}
-              onPress={() =>
+        <View style={editorStyles.divider} />
+        <ScheduleAssigneeSelector
+          currentUserId={user?.id}
+          members={membersQuery.data ?? []}
+          onChange={setAssigneeUserId}
+          role={role}
+          value={role === 'member' ? (user?.id ?? null) : assigneeUserId}
+        />
+      </View>
+      {partialDate === null ? (
+        <EditorSection
+          title={t('schedule.form.tasks')}
+          action={
+            <EditorAction
+              label={t('schedule.addCareTask')}
+              accessibilityLabel={[
+                t('schedule.addCareTask'),
+                formatCalendarDate(date, i18n.language),
+              ].join(', ')}
+              onPress={() => {
+                setSubmitError(null);
+                router.push({
+                  pathname: '/reminders/new',
+                  params: {
+                    date,
+                    petId: petId ?? '',
+                    scheduleDate: date,
+                    scheduleDraftId: draftId,
+                    source: 'schedule',
+                    returnTo: `/schedule/new?date=${date}`,
+                  },
+                } as Href);
+              }}
+            />
+          }
+        >
+          {occurrencesQuery.isPending || assignedQuery.isPending ? (
+            <EditorStatus message={t('schedule.loadingOccurrences')} />
+          ) : occurrencesQuery.isError || assignedQuery.isError ? (
+            <EditorStatus
+              message={t('schedule.errors.occurrences')}
+              retry={() =>
                 void Promise.all([
                   occurrencesQuery.refetch(),
                   assignedQuery.refetch(),
                 ])
               }
-              variant="secondary"
             />
-          </View>
-        ) : (
-          <CareTaskOccurrencePicker
-            assignedKeys={assignedKeys}
-            occurrences={occurrences}
-            onToggle={toggleOccurrence}
-            selectedKeys={selectedKeys}
-          />
-        )}
-      </View>
-
-      <View style={styles.field}>
-        <AppText variant="subheadline">{t('schedule.form.note')}</AppText>
-        <TextInput
-          accessibilityLabel={t('schedule.form.note')}
-          maxLength={300}
-          multiline
-          onChangeText={setNote}
-          placeholder={t('schedule.form.notePlaceholder')}
-          placeholderTextColor={lightColors.textTertiary}
-          style={styles.noteInput}
-          textAlignVertical="top"
-          value={note}
-        />
-      </View>
-
-      {submitError ? <AppText tone="error">{submitError}</AppText> : null}
-      <AppButton
-        disabled={Boolean(dateError) || selectedOccurrences.length === 0}
-        label={t('schedule.form.create')}
-        loading={createShift.isPending}
-        onPress={() => void submit()}
-      />
-    </Screen>
+          ) : (
+            <CareTaskOccurrencePicker
+              assignedKeys={assignedKeys}
+              occurrences={occurrences}
+              onToggle={toggleOccurrence}
+              selectedKeys={selectedKeys}
+            />
+          )}
+        </EditorSection>
+      ) : null}
+      <ScheduleNote value={note} onChange={setNote} />
+    </ScheduleEditor>
   );
 }
-
-function ScreenHeader({
-  onBack,
-  title,
-}: {
-  onBack: () => void;
-  title: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <View style={styles.header}>
-      <IconButton
-        accessibilityLabel={t('common.back')}
-        icon="chevron-back"
-        onPress={onBack}
-      />
-      <AppText
-        accessibilityRole="header"
-        style={styles.headerTitle}
-        variant="largeTitle"
-      >
-        {title}
-      </AppText>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  content: { gap: spacing.xl, paddingTop: spacing.md },
-  header: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
-  headerTitle: { flex: 1 },
-  field: { gap: spacing.sm },
-  fieldHeading: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
-  fieldHeadingCopy: { flex: 1, gap: spacing.xxs },
-  addTaskButton: { minHeight: 44, paddingHorizontal: spacing.md },
-  errorState: { alignItems: 'flex-start', gap: spacing.md },
-  noteInput: {
-    minHeight: 112,
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    color: lightColors.textPrimary,
-    padding: spacing.lg,
-    ...typography.body,
-  },
-});

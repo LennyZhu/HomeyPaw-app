@@ -167,7 +167,9 @@ assert(!journal.includes('key={listStateKey}'));
 assert(journal.includes('maintainVisibleContentPosition'));
 assert(journal.includes('setJournalScrollOffset'));
 assert(store.includes('journalScrollOffsets'));
-assert(query.includes('queryKey: postKeys.list(user?.id, petId, dateRange)'));
+assert(
+  query.includes('queryKey: postKeys.list(user?.id, petId, dateRange, filter)'),
+);
 assert(query.includes(".gte('created_at', createdAtBounds.startUtc)"));
 assert(query.includes(".lt('created_at', createdAtBounds.endExclusiveUtc)"));
 assert(query.includes('postKeys.listRoot(user?.id, post.pet_id)'));
@@ -182,7 +184,7 @@ assert(!journal.includes('name="calendar-outline"'));
 assert(journal.includes('ellipsizeMode="tail"'));
 assert(journal.includes('numberOfLines={1}'));
 assert(journal.includes('const petId = petsState.currentPetId'));
-assert(journal.includes('usePosts(petId, dateRange)'));
+assert(journal.includes('usePosts(petId, dateRange, filter)'));
 assert(journal.includes('usePetPostAuthors(petId)'));
 assert(!journal.includes('PetSwitcherModal'));
 assert(!journal.includes('setCurrentPetId'));

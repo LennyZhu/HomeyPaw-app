@@ -117,7 +117,7 @@ function PreviewHeader({
       <Pressable
         accessibilityHint={t('chat.preview.header.switchHint')}
         accessibilityLabel={t('chat.preview.header.switchPet', {
-          name: pet.name,
+          name: t(pet.nameKey),
         })}
         accessibilityRole="button"
         onPress={onPetPress}
@@ -125,9 +125,9 @@ function PreviewHeader({
       >
         <Avatar
           accessibilityLabel={t('pets.avatar.accessibility', {
-            name: pet.name,
+            name: t(pet.nameKey),
           })}
-          name={pet.name}
+          name={t(pet.nameKey)}
           size={42}
         />
         <View style={styles.headerCopy}>
@@ -137,7 +137,7 @@ function PreviewHeader({
             style={styles.headerTitle}
             variant="headline"
           >
-            {t('chat.preview.header.title', { name: pet.name })}
+            {t('chat.preview.header.title', { name: t(pet.nameKey) })}
           </AppText>
           <View style={styles.headerMetaRow}>
             <AppText
@@ -271,6 +271,7 @@ function ScenarioSheet({
                 ]}
               >
                 <AppText
+                  style={styles.languageLabel}
                   tone={selected ? 'brand' : 'secondary'}
                   variant="subheadline"
                 >
@@ -357,13 +358,13 @@ function PetSwitcherSheet({
               >
                 <Avatar
                   accessibilityLabel={t('pets.avatar.accessibility', {
-                    name: pet.name,
+                    name: t(pet.nameKey),
                   })}
-                  name={pet.name}
+                  name={t(pet.nameKey)}
                   size={50}
                 />
                 <View style={styles.petRowCopy}>
-                  <AppText variant="headline">{pet.name}</AppText>
+                  <AppText variant="headline">{t(pet.nameKey)}</AppText>
                   <AppText tone="secondary" variant="footnote">
                     {t('chat.preview.header.memberCount', {
                       count: pet.memberCount,
@@ -1023,7 +1024,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginTop: spacing.xl,
   },
+  languageLabel: { textAlign: 'center' },
   languageButton: {
+    paddingVertical: spacing.xs,
     minHeight: 44,
     alignItems: 'center',
     borderColor: lightColors.border,

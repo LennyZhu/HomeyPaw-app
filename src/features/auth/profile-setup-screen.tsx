@@ -22,7 +22,7 @@ export default function ProfileSetupScreen() {
   }, [completeProfileSetup, router, user]);
 
   return (
-    <AuthScreen title={t('profileSetup.title')}>
+    <AuthScreen account="profileSetup" title={t('profileSetup.title')}>
       <ProfileForm
         emptyAvatarActionLabel={t('profileSetup.addPhoto')}
         nicknameLabel={t('profileSetup.nickname')}

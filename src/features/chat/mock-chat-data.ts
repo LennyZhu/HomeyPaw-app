@@ -22,7 +22,7 @@ export const MOCK_CHAT_PETS: MockChatPet[] = [
       'chat.preview.mock.members.sister',
       'chat.preview.mock.members.dad',
     ],
-    name: '豆豆',
+    nameKey: 'chat.preview.mock.petNames.doudou',
   },
   {
     accent: '#6F8C78',
@@ -33,7 +33,7 @@ export const MOCK_CHAT_PETS: MockChatPet[] = [
       'chat.preview.mock.members.mum',
       'chat.preview.mock.members.sister',
     ],
-    name: 'Mochi',
+    nameKey: 'chat.preview.mock.petNames.mochi',
   },
 ];
 
@@ -42,7 +42,7 @@ export const SINGLE_MEMBER_MOCK_PET: MockChatPet = {
   id: 'mock-pet-solo',
   memberCount: 1,
   memberNameKeys: ['chat.preview.mock.members.lenny'],
-  name: '豆豆',
+  nameKey: 'chat.preview.mock.petNames.doudou',
 };
 
 function mockInstant(

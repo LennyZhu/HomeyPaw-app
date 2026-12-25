@@ -3,13 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { useFeedback } from '@/components/feedback-provider';
 import { IconButton } from '@/components/icon-button';
 import { LoadingView } from '@/components/loading-view';
 import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
-import { spacing } from '@/theme';
+import { usePet } from '@/features/pets/pet-queries';
+import { homeColors } from '@/theme/home-and-tabs';
 
 import { PostForm } from './components/post-form';
 import { existingMediaToDraft, type PostMediaDraft } from './post-media';
@@ -19,6 +21,7 @@ import {
   usePostVideoThumbnailUrls,
   useUpdatePost,
 } from './post-queries';
+import { isPostReadAccessError } from './post-read-state';
 import type { PublishProgress } from './post-publishing';
 import type { PostFormValues } from './post-schema';
 import {
@@ -35,6 +38,9 @@ export default function EditPostScreen() {
   const { user } = useAuth();
   const postQuery = usePost(id);
   const updatePost = useUpdatePost();
+  const petQuery = usePet(
+    user && postQuery.data?.author_id === user.id ? postQuery.data.pet_id : '',
+  );
   const paths = useMemo(
     () => postQuery.data?.post_media.map((item) => item.storage_path) ?? [],
     [postQuery.data],
@@ -204,56 +210,82 @@ export default function EditPostScreen() {
     return <LoadingView label={t('posts.loading.edit')} />;
   }
 
+  const back = (
+    <IconButton
+      accessibilityLabel={t('common.back')}
+      icon="chevron-back"
+      color={homeColors.text}
+      size={24}
+      style={styles.back}
+      onPress={requestLeave}
+    />
+  );
+
+  const unavailable = (message: string, retry?: () => void) => (
+    <Screen
+      modal
+      scroll
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+    >
+      <View style={styles.errorHeader}>{back}</View>
+      <AppText accessibilityRole="alert" style={styles.error}>
+        {message}
+      </AppText>
+      {retry ? (
+        <AppButton
+          style={styles.retry}
+          label={t('common.retry')}
+          onPress={retry}
+        />
+      ) : null}
+    </Screen>
+  );
+
   if (!postQuery.data || !initialValues) {
-    return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('posts.errors.notFound')}</AppText>
-      </Screen>
-    );
+    if (postQuery.isError && !isPostReadAccessError(postQuery.error))
+      return unavailable(
+        t('posts.errors.load'),
+        () => void postQuery.refetch(),
+      );
+    return unavailable(t('posts.errors.notFound'));
   }
 
   if (postQuery.data.author_id !== user?.id) {
-    return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('posts.errors.authorOnly')}</AppText>
-      </Screen>
-    );
+    return unavailable(t('posts.errors.authorOnly'));
   }
 
+  // Never mount an incomplete draft: a missing remote item would look like a deletion.
   if (paths.length > 0 && initialMedia.length !== paths.length) {
-    return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('posts.errors.mediaLoad')}</AppText>
-      </Screen>
-    );
+    return unavailable(t('posts.errors.mediaLoad'), () => {
+      for (const path of new Set(paths)) {
+        if (!urlsQuery.data[path])
+          void urlsQuery.refetchPath(path).catch(() => {
+            /* Keep the incomplete draft blocked and retryable. */
+          });
+      }
+    });
   }
 
   if (videoThumbnailPath && !initialVideo) {
-    return (
-      <Screen contentContainerStyle={styles.content}>
-        <AppText tone="error">{t('posts.errors.mediaLoad')}</AppText>
-      </Screen>
+    return unavailable(
+      t('posts.errors.mediaLoad'),
+      () => void videoThumbnailUrlsQuery.refetch(),
     );
   }
 
+  const pet = petQuery.data;
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
+    <Screen modal style={styles.screen} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ gestureEnabled: !isNavigationBlocked }} />
-      <View style={styles.header}>
-        <IconButton
-          accessibilityLabel={t('common.back')}
-          icon="chevron-back"
-          onPress={requestLeave}
-        />
-        <AppText
-          accessibilityRole="header"
-          style={styles.headerTitle}
-          variant="largeTitle"
-        >
-          {t('posts.edit.title')}
-        </AppText>
-      </View>
       <PostForm
+        key={postQuery.data.id}
+        composer={{
+          title: t('posts.edit.title'),
+          petName: pet?.name ?? t('pets.form.unnamedPet'),
+          avatarPath: pet?.avatar_path ?? null,
+          back,
+        }}
         initialMedia={initialMedia}
         initialVideo={initialVideo}
         initialValues={initialValues}
@@ -273,11 +305,23 @@ export default function EditPostScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: spacing.xl,
-    paddingBottom: spacing.huge,
-    paddingTop: spacing.md,
+  screen: { backgroundColor: homeColors.surface },
+  content: { paddingHorizontal: 0, maxWidth: 640 },
+  back: { backgroundColor: 'transparent' },
+  errorHeader: {
+    minHeight: 56,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
   },
-  header: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
-  headerTitle: { flex: 1 },
+  retry: {
+    backgroundColor: homeColors.controlText,
+    alignSelf: 'center',
+    paddingVertical: 10,
+  },
+  error: {
+    color: homeColors.danger,
+    textAlign: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
 });

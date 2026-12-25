@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { forwardRef, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,6 +10,8 @@ import {
   Pressable,
   StyleSheet,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ViewToken,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,13 +27,14 @@ import { modalSupportedOrientations } from '@/config/orientation';
 import { resolveHistoricalActorDisplayName } from '@/features/family/historical-actor';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { profileAvatarBucket } from '@/features/profile/profile-avatar';
-import { lightColors, radius, shadows, spacing } from '@/theme';
+import { lightColors, radius, spacing } from '@/theme';
 
 import {
   formatChatDateLabel,
   formatChatTime,
   getChatDateOnly,
 } from '../chat-date';
+import { chatColors } from '../chat-colors';
 import { isChatMessageConsecutive } from '../chat-message-grouping';
 import type { ChatListMessage, ChatMemberSummary } from '../chat-queries';
 
@@ -39,6 +42,8 @@ type ProductionChatMessageListProps = {
   canModerate: boolean;
   currentUserId: string;
   hasEarlier: boolean;
+  earlierFailed: boolean;
+  isChatActive: boolean;
   isLoadingEarlier: boolean;
   members: ChatMemberSummary[];
   messages: ChatListMessage[];
@@ -54,25 +59,54 @@ const CHAT_VIEWABILITY_CONFIG = {
   minimumViewTime: 250,
 };
 
-export const ProductionChatMessageList = forwardRef<
-  FlatList<ChatListMessage>,
-  ProductionChatMessageListProps
->(function ProductionChatMessageList(
-  {
-    canModerate,
+export function ProductionChatMessageList({
+  isChatActive,
+  earlierFailed,
+  canModerate,
+  currentUserId,
+  hasEarlier,
+  isLoadingEarlier,
+  members,
+  messages,
+  onDelete,
+  onEdit,
+  onLoadEarlier,
+  onRetry,
+  onVisibleMessageChange,
+}: ProductionChatMessageListProps) {
+  const listRef = useRef<FlatList<ChatListMessage>>(null);
+  const followLatest = useRef(true);
+  const latest = messages.at(-1);
+
+  // Resizing the keyboard or composer should preserve the reader’s scroll intent.
+  const finishScroll = ({
+    nativeEvent,
+  }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+    followLatest.current =
+      contentSize.height - layoutMeasurement.height - contentOffset.y <= 44;
+  };
+  const followIfNeeded = useCallback(() => {
+    if (isChatActive && followLatest.current) {
+      listRef.current?.scrollToEnd({ animated: false });
+    }
+  }, [isChatActive]);
+  useEffect(() => {
+    if (
+      latest?.deliveryState === 'sending' &&
+      latest.sender_id === currentUserId
+    ) {
+      followLatest.current = true;
+    }
+    followIfNeeded();
+  }, [
     currentUserId,
-    hasEarlier,
-    isLoadingEarlier,
-    members,
-    messages,
-    onDelete,
-    onEdit,
-    onLoadEarlier,
-    onRetry,
-    onVisibleMessageChange,
-  },
-  ref,
-) {
+    latest?.id,
+    latest?.deliveryState,
+    latest?.sender_id,
+    followIfNeeded,
+  ]);
+
   const { i18n, t } = useTranslation();
   const [actionTarget, setActionTarget] = useState<ChatListMessage | null>(
     null,
@@ -167,29 +201,49 @@ export const ProductionChatMessageList = forwardRef<
               accessibilityRole="button"
               accessibilityState={{ busy: isLoadingEarlier }}
               disabled={isLoadingEarlier}
-              onPress={onLoadEarlier}
+              onPress={() => {
+                followLatest.current = false;
+                onLoadEarlier();
+              }}
               style={({ pressed }) => [
                 styles.loadEarlier,
                 pressed && styles.pressed,
               ]}
             >
               {isLoadingEarlier ? (
-                <ActivityIndicator color={lightColors.secondary} size="small" />
+                <ActivityIndicator color={chatColors.muted} size="small" />
               ) : (
                 <Ionicons
-                  color={lightColors.secondary}
-                  name="arrow-up-circle-outline"
+                  color={chatColors.muted}
+                  name="chevron-up"
                   size={17}
                 />
               )}
-              <AppText tone="secondary" variant="footnote">
-                {t('chat.live.loadEarlier')}
+              <AppText
+                style={styles.historyLabel}
+                tone="secondary"
+                variant="footnote"
+              >
+                {earlierFailed && !isLoadingEarlier
+                  ? t('chat.live.retryEarlier')
+                  : t('chat.live.loadEarlier')}
               </AppText>
             </Pressable>
           ) : null
         }
         maxToRenderPerBatch={16}
-        ref={ref}
+        ref={listRef}
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        onLayout={followIfNeeded}
+        onContentSizeChange={followIfNeeded}
+        onScrollBeginDrag={() => {
+          followLatest.current = false;
+        }}
+        onMomentumScrollBegin={() => {
+          followLatest.current = false;
+        }}
+        onScrollEndDrag={finishScroll}
+        onMomentumScrollEnd={finishScroll}
         renderItem={({ index, item }) => {
           const previous = messages[index - 1];
           const startsDate =
@@ -197,6 +251,8 @@ export const ProductionChatMessageList = forwardRef<
             getChatDateOnly(item.created_at) !==
               getChatDateOnly(previous.created_at);
           const consecutive = isChatMessageConsecutive(item, previous);
+          const next = messages[index + 1];
+          const continues = next && isChatMessageConsecutive(next, item);
           const isOwn = item.sender_id === currentUserId;
           const member = item.sender_id
             ? memberById.get(item.sender_id)
@@ -212,6 +268,11 @@ export const ProductionChatMessageList = forwardRef<
           const canDelete = !item.optimistic && (isOwn || canModerate);
           const canEdit = !item.optimistic && isOwn;
           const canRetry = item.deliveryState === 'failed';
+          const status = canRetry
+            ? t('chat.live.sendFailed')
+            : item.deliveryState === 'sending'
+              ? t('chat.live.sending')
+              : null;
           const actions = [
             ...(canRetry
               ? [{ label: t('chat.live.retry'), name: 'activate' as const }]
@@ -233,11 +294,13 @@ export const ProductionChatMessageList = forwardRef<
             <View>
               {startsDate ? (
                 <View style={styles.dateDivider}>
-                  <View style={styles.dateLine} />
-                  <AppText tone="tertiary" variant="caption">
+                  <AppText
+                    style={styles.dateLabel}
+                    tone="tertiary"
+                    variant="caption"
+                  >
                     {formatChatDateLabel(item.created_at, i18n.language, t)}
                   </AppText>
-                  <View style={styles.dateLine} />
                 </View>
               ) : null}
 
@@ -257,6 +320,7 @@ export const ProductionChatMessageList = forwardRef<
                         'chat.live.accessibility.memberAvatar',
                         { name: authorName },
                       )}
+                      fallbackColors={chatColors.avatar}
                       name={authorName}
                       size={34}
                       source={createStorageImageSource(
@@ -278,7 +342,9 @@ export const ProductionChatMessageList = forwardRef<
                         ? t('chat.live.accessibility.actionsHint')
                         : undefined
                   }
-                  accessibilityLabel={`${authorName}, ${item.body}, ${time}`}
+                  accessibilityLabel={[authorName, item.body, time, status]
+                    .filter(Boolean)
+                    .join(', ')}
                   accessibilityRole={
                     canRetry || canEdit || canDelete ? 'button' : 'text'
                   }
@@ -315,40 +381,60 @@ export const ProductionChatMessageList = forwardRef<
                       : null,
                   ]}
                 >
-                  {!isOwn && !consecutive ? (
-                    <AppText
-                      style={styles.authorName}
-                      tone="secondary"
-                      variant="caption"
-                    >
-                      {authorName}
-                    </AppText>
-                  ) : null}
                   <View
                     style={[
                       styles.bubble,
                       isOwn ? styles.ownBubble : styles.otherBubble,
-                      canRetry && styles.failedBubble,
+                      consecutive &&
+                        (isOwn ? styles.joinRightTop : styles.joinLeftTop),
+                      continues &&
+                        (isOwn
+                          ? styles.joinRightBottom
+                          : styles.joinLeftBottom),
                     ]}
                   >
-                    <AppText style={styles.body}>{item.body}</AppText>
-                    <View style={styles.messageMeta}>
-                      {item.deliveryState ? (
-                        <Ionicons
-                          color={
-                            canRetry
-                              ? lightColors.error
-                              : lightColors.textTertiary
-                          }
-                          name={canRetry ? 'alert-circle' : 'time-outline'}
-                          size={13}
-                        />
-                      ) : null}
-                      <AppText tone="tertiary" variant="caption">
-                        {canRetry ? t('chat.live.sendFailed') : time}
+                    {!isOwn && !consecutive ? (
+                      <AppText
+                        style={styles.authorName}
+                        tone="secondary"
+                        variant="caption"
+                      >
+                        {authorName}
                       </AppText>
+                    ) : null}
+                    <View style={styles.messageLine}>
+                      <AppText style={styles.body}>{item.body}</AppText>
+                      <View style={styles.messageMeta}>
+                        {item.deliveryState === 'sending' ? (
+                          <Ionicons
+                            color={chatColors.muted}
+                            name="time-outline"
+                            size={13}
+                          />
+                        ) : null}
+                        <AppText style={styles.time} variant="caption">
+                          {time}
+                        </AppText>
+                      </View>
                     </View>
                   </View>
+                  {canRetry ? (
+                    <View style={styles.failure}>
+                      <Ionicons
+                        name="alert-circle-outline"
+                        size={15}
+                        color={lightColors.error}
+                      />
+                      <AppText
+                        accessibilityLiveRegion="polite"
+                        style={styles.failureText}
+                        tone="error"
+                        variant="caption"
+                      >
+                        {status}
+                      </AppText>
+                    </View>
+                  ) : null}
                 </Pressable>
               </View>
             </View>
@@ -381,7 +467,7 @@ export const ProductionChatMessageList = forwardRef<
       />
     </>
   );
-});
+}
 
 function ChatMessageActionsModal({
   canDelete,
@@ -473,7 +559,7 @@ function ChatActionRow({
   label: string;
   onPress: () => void;
 }) {
-  const color = destructive ? lightColors.error : lightColors.textPrimary;
+  const color = destructive ? lightColors.error : chatColors.text;
 
   return (
     <Pressable
@@ -495,7 +581,7 @@ function ChatActionRow({
 const styles = StyleSheet.create({
   listContent: {
     flexGrow: 1,
-    paddingBottom: spacing.lg,
+    paddingBottom: 10,
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
   },
@@ -511,56 +597,82 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.62 },
   actionPressed: { opacity: 0.7 },
-  dateDivider: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginVertical: spacing.lg,
-  },
-  dateLine: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: lightColors.border,
-    flex: 1,
+  historyLabel: { color: chatColors.muted, flexShrink: 1, textAlign: 'center' },
+  dateDivider: { alignItems: 'center', marginTop: 12, marginBottom: 2 },
+  dateLabel: {
+    color: chatColors.muted,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '500',
+    textAlign: 'center',
   },
   messageRow: {
-    alignItems: 'flex-end',
+    alignItems: 'flex-start',
     flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.md,
+    gap: 8,
+    marginTop: 12,
   },
-  consecutiveRow: { marginTop: spacing.xs },
+  consecutiveRow: { marginTop: 4 },
   ownRow: { justifyContent: 'flex-end' },
   otherRow: { justifyContent: 'flex-start' },
   avatarSpacer: { width: 34 },
-  messageColumn: { flexShrink: 1, maxWidth: '79%' },
+  messageColumn: { flexShrink: 1, maxWidth: '80%' },
   ownColumn: { alignItems: 'flex-end' },
   otherColumn: { alignItems: 'flex-start' },
-  authorName: { marginBottom: spacing.xs, marginLeft: spacing.sm },
+  authorName: {
+    color: chatColors.accent,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
   bubble: {
-    borderRadius: radius.lg,
-    gap: spacing.xs,
-    minWidth: 64,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    maxWidth: '100%',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  ownBubble: {
-    backgroundColor: lightColors.primarySoft,
-    borderBottomRightRadius: radius.sm,
+  messageLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    columnGap: 8,
+    rowGap: 2,
   },
-  otherBubble: {
-    backgroundColor: lightColors.surface,
-    borderBottomLeftRadius: radius.sm,
-    borderColor: lightColors.border,
-    borderWidth: StyleSheet.hairlineWidth,
+  ownBubble: { backgroundColor: chatColors.outgoing, borderTopRightRadius: 8 },
+  otherBubble: { backgroundColor: chatColors.incoming, borderTopLeftRadius: 8 },
+  joinRightTop: { borderTopRightRadius: 5 },
+  joinRightBottom: { borderBottomRightRadius: 5 },
+  joinLeftTop: { borderTopLeftRadius: 5 },
+  joinLeftBottom: { borderBottomLeftRadius: 5 },
+  body: {
+    maxWidth: '100%',
+    color: chatColors.text,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '400',
   },
-  failedBubble: { borderColor: lightColors.error, borderWidth: 1 },
-  body: { flexShrink: 1 },
   messageMeta: {
+    maxWidth: '100%',
+    marginLeft: 'auto',
     alignItems: 'center',
-    alignSelf: 'flex-end',
     flexDirection: 'row',
     gap: 3,
   },
+  time: {
+    flexShrink: 1,
+    fontSize: 11,
+    lineHeight: 16,
+    color: chatColors.timestamp,
+    fontVariant: ['tabular-nums'],
+  },
+  failure: {
+    flexDirection: 'row',
+    gap: 4,
+    alignItems: 'center',
+    paddingTop: 5,
+  },
+  failureText: { flexShrink: 1 },
   actionOverlay: {
     flex: 1,
     backgroundColor: lightColors.overlay,
@@ -575,21 +687,21 @@ const styles = StyleSheet.create({
     ...contentStyles.modal,
   },
   actionGroup: {
-    backgroundColor: lightColors.surface,
+    backgroundColor: chatColors.surface,
     borderRadius: radius.xl,
     overflow: 'hidden',
-    ...shadows.subtle,
   },
   actionTitle: {
+    color: chatColors.text,
     paddingBottom: spacing.md,
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
+    paddingTop: spacing.lg,
   },
   actionRow: {
     minHeight: 56,
     alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderTopColor: lightColors.border,
+    backgroundColor: chatColors.surface,
+    borderTopColor: chatColors.border,
     borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: spacing.md,
@@ -600,7 +712,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     borderTopWidth: 0,
     marginTop: spacing.sm,
-    ...shadows.subtle,
   },
   actionLabel: { flex: 1 },
 });

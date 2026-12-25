@@ -258,6 +258,9 @@ export function useFamilyPlusPurchases(input: {
       period:
         p.packageType === 'ANNUAL' ? ('yearly' as const) : ('monthly' as const),
       priceString: p.product.priceString,
+      amount: p.product.price,
+      currencyCode: p.product.currencyCode,
+      pricePerMonthString: p.product.pricePerMonthString,
       source: 'apple' as const,
     })),
     action,

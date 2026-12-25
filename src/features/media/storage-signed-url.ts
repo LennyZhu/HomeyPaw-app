@@ -73,17 +73,64 @@ export function useStorageSignedUrl(bucket: string, path: string | null) {
   });
 }
 
-export function useStorageSignedUrls(bucket: string, paths: string[]) {
+// Only cache misses that start together share a request. Each path still
+// owns its query, expiry, cancellation and failure state.
+export function createBatchSigner(bucket: string) {
+  type Entry = { path: string; signal: AbortSignal | undefined };
+  let pending:
+    { entries: Entry[]; result: Promise<Map<string, string>> } | undefined;
+  return async (path: string, signal?: AbortSignal) => {
+    if (!pending) {
+      const entries: Entry[] = [];
+      const result = Promise.resolve().then(async () => {
+        if (pending?.entries === entries) pending = undefined;
+        const paths = entries
+          .filter((entry) => !entry.signal?.aborted)
+          .map((entry) => entry.path);
+        if (!paths.length) return new Map<string, string>();
+        const { data, error } = await requireSupabase()
+          .storage.from(bucket)
+          .createSignedUrls(paths, storageSignedUrlTtlSeconds);
+        if (error) throw error;
+        const urls = new Map<string, string>();
+        for (const item of data) {
+          if (item.path && item.signedUrl && !item.error)
+            urls.set(item.path, item.signedUrl);
+        }
+        return urls;
+      });
+      pending = { entries, result };
+    }
+    const batch = pending;
+    batch.entries.push({ path, signal });
+    if (batch.entries.length === 100) pending = undefined;
+    const url = (await batch.result).get(path);
+    if (!url || signal?.aborted)
+      throw new Error('STORAGE_SIGNED_URL_UNAVAILABLE');
+    return url;
+  };
+}
+
+export function useStorageSignedUrls(
+  bucket: string,
+  paths: string[],
+  { batch = false } = {},
+) {
   const queryClient = useQueryClient();
+  const sign = useMemo(
+    () => (batch ? createBatchSigner(bucket) : null),
+    [batch, bucket],
+  );
   const pathKey = [...new Set(paths.filter(Boolean))].sort().join('\u0000');
   const stablePaths = useMemo(
     () => (pathKey ? pathKey.split('\u0000') : []),
     [pathKey],
   );
   const results = useQueries({
-    queries: stablePaths.map((path) =>
-      storageSignedUrlQueryOptions(bucket, path),
-    ),
+    queries: stablePaths.map((path) => ({
+      ...storageSignedUrlQueryOptions(bucket, path),
+      ...(sign ? { queryFn: () => sign(path) } : {}),
+    })),
   });
   const data = useMemo(
     () =>

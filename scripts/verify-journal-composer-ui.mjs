@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import ts from 'typescript';
 
 import {
   getPostPhotoAddPresentation,
@@ -80,10 +81,9 @@ assert.ok(form.includes('styles.addPhotoTile'));
 assert.equal((form.match(/onPress=\{showPhotoSourceMenu\}/g) ?? []).length, 2);
 assert.equal((form.match(/t\('posts\.photos\.count'/g) ?? []).length, 1);
 assert.ok(form.includes("t('posts.photos.countAccessibility'"));
-assert.ok(
-  form.includes(
-    'style={styles.addPhotoLabel}\n                    tone="brand"\n                    variant="subheadline"\n                  >\n                    {t(\'posts.media.addPhotos\')}',
-  ),
+assert.match(
+  form,
+  /!composer \? \(\s*<AppText\s+numberOfLines=\{2\}\s+style=\{styles.addPhotoLabel\}\s+tone="brand"\s+variant="subheadline"\s*>\s*\{t\('posts.media.addPhotos'\)\}/,
 );
 assert.ok(form.includes("width: '48.5%'"));
 assert.ok(form.includes('icon="ellipsis-horizontal"'));
@@ -163,4 +163,338 @@ assert.equal(zh.posts.photos.remove, '刪除相片');
 
 console.log(
   'PASS: Journal Composer uses compact media add actions, selected-media controls, photo grid additions, and shared Create/Edit behavior.',
+);
+
+const composer = await read(
+  'src/features/posts/components/journal-composer.tsx',
+);
+const jsx = (type, props, key) => ({ type, props, key });
+let tagsOpen = false;
+const modules = {
+  'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+  react: {
+    useState: () => [
+      tagsOpen,
+      (next) => {
+        tagsOpen = typeof next === 'function' ? next(tagsOpen) : next;
+      },
+    ],
+  },
+  'react-native': {
+    StyleSheet: { create: (styles) => styles },
+    View: 'View',
+    Pressable: 'Pressable',
+    TextInput: 'TextInput',
+    ScrollView: 'ScrollView',
+    ActivityIndicator: 'ActivityIndicator',
+    Keyboard: { dismiss() {} },
+  },
+  'react-hook-form': {
+    Controller: 'Controller',
+    useWatch: ({ control, name }) => control[name],
+  },
+  'react-i18next': { useTranslation: () => ({ t: (key) => key }) },
+  '@/theme/home-and-tabs': { homeColors: {} },
+  '@/features/pets/components/pet-avatar': { PetAvatar: 'PetAvatar' },
+  '@/features/journal/components/journal-date-field': {
+    JournalDateField: 'JournalDateField',
+  },
+  '@/features/journal/journal-feed': { tagIcons: {} },
+  '../post-schema': { postTags: Object.keys(zh.posts.tags) },
+  '@/components/app-text': { AppText: 'AppText' },
+};
+const output = ts.transpileModule(composer, {
+  fileName: 'composer.tsx',
+  compilerOptions: {
+    jsx: ts.JsxEmit.ReactJSX,
+    module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const exports = {};
+new Function('exports', 'require', output)(
+  exports,
+  (key) => modules[key] ?? {},
+);
+function nodes(tree) {
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  if (!tree?.props) return [];
+  return [tree, ...nodes(tree.props.children)];
+}
+const find = (tree, type) =>
+  nodes(tree).find((node) => node.type === type)?.props;
+let published = 0;
+const render = (options = {}) =>
+  exports.JournalComposer({
+    context: {
+      title: 'New journal entry',
+      petName: 'Mochi',
+      avatarPath: 'pet/avatar',
+    },
+    control: { content: '' },
+    onPublish: () => published++,
+    submitLabel: 'Post',
+    ...options,
+  });
+const composerTree = render();
+assert.equal(find(composerTree, 'PetAvatar').name, 'Mochi');
+assert.equal(find(composerTree, 'PetAvatar').avatarPath, 'pet/avatar');
+assert.equal(find(composerTree, 'Pressable').disabled, true);
+assert.equal(
+  find(render({ control: { content: '   ' } }), 'Pressable').disabled,
+  true,
+);
+assert.equal(
+  find(render({ hasMedia: true, disabled: true }), 'Pressable').disabled,
+  true,
+);
+assert.equal(
+  find(render({ hasMedia: true, submitting: true }), 'Pressable').disabled,
+  true,
+);
+for (const props of [{ hasMedia: true }, { control: { content: 'A walk' } }]) {
+  const publish = find(render(props), 'Pressable');
+  assert.equal(publish.disabled, false);
+  publish.onPress();
+}
+assert.equal(published, 2);
+const fields = () =>
+  nodes(render())
+    .filter((n) => n.type === 'Controller')
+    .map((n) => n.props);
+assert.deepEqual(
+  fields().map((f) => f.name),
+  ['content', 'tag', 'locationName', 'eventDate'],
+);
+const drawField = (name, field = {}) =>
+  fields()
+    .find((f) => f.name === name)
+    .render({ field, fieldState: {} });
+assert.equal(find(drawField('content'), 'TextInput').maxLength, 4000);
+assert.equal(find(drawField('locationName'), 'TextInput').maxLength, 160);
+assert.equal(
+  find(drawField('eventDate', { value: '2026-12-12' }), 'JournalDateField')
+    .value,
+  '2026-12-12',
+);
+let selection = null;
+const tags = () =>
+  drawField('tag', {
+    value: selection,
+    onChange: (value) => {
+      selection = value;
+    },
+  });
+const radios = () =>
+  nodes(tags()).filter((n) => n.props.accessibilityRole === 'radio');
+for (const expected of ['walk', null]) {
+  assert.equal(radios().length, 0);
+  find(tags(), 'Pressable').onPress();
+  assert.equal(radios().length, 9);
+  radios()
+    .find((n) => n.key === 'walk')
+    .props.onPress();
+  assert.equal(selection, expected);
+}
+assert.ok(form.includes('disabled={submitDisabled || isBusy}'));
+assert.ok(form.includes('hasMedia={media.length > 0 || Boolean(video)}'));
+assert.ok(form.includes('onPublish={() => void submit()}'));
+assert.ok(edit.includes('composer={'));
+assert.ok(!edit.includes('useCurrentPet'));
+assert.ok(!form.includes("{' '}"));
+console.log(
+  'PASS: S21 pet scope, publish gating, media-only and text-only drafts, optional tag selection, date and field limits.',
+);
+
+// Run the edit screen and save pipeline with local stand-ins for native and network I/O.
+function loadEditModule(source, overrides = {}) {
+  const result = {};
+  const js = ts.transpileModule(source, {
+    fileName: 'screen.tsx',
+    compilerOptions: {
+      jsx: ts.JsxEmit.ReactJSX,
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  new Function('exports', 'require', js)(
+    result,
+    (key) => overrides[key] ?? modules[key] ?? {},
+  );
+  return result;
+}
+const postMedia = loadEditModule(
+  await read('src/features/posts/post-media.ts'),
+);
+const videoStorage = loadEditModule(
+  await read('src/features/posts/video/post-video-storage.ts'),
+);
+const uploads = [],
+  requests = [],
+  feedback = [],
+  petIds = [];
+const { savePostEdit } = loadEditModule(publishing, {
+  './post-media': {
+    preparePostPhoto: async (draft) => ({ ...draft, base64: 'fixture' }),
+    uploadPostPhoto: async (input) => {
+      uploads.push(input);
+      return { ...input, storagePath: 'new/' + input.mediaId };
+    },
+    removePostMedia: () => assert.fail('Unexpected media cleanup'),
+  },
+  './video/post-video-storage': {
+    uploadPostVideo: () => assert.fail('Existing video reuploaded'),
+  },
+  '@/lib/supabase/client': {
+    requireSupabase: () => ({
+      rpc: async (name, args) => {
+        requests.push({ name, args });
+        return { data: { id: args.target_post_id } };
+      },
+    }),
+  },
+});
+const entry = {
+  id: 'entry',
+  author_id: 'author',
+  pet_id: 'original-pet',
+  content: 'A walk',
+  tag: 'walk',
+  location_name: 'Park',
+  event_date: '2026-09-29',
+  post_media: ['a', 'b', 'c'].map((id) => ({
+    id,
+    storage_path: 'original/' + id,
+    height: 800,
+    width: 600,
+  })),
+  post_videos: null,
+};
+let viewer = 'author',
+  photoUrls = Object.fromEntries(
+    entry.post_media.map((m) => [m.storage_path, 'signed/' + m.id]),
+  ),
+  thumbUrls = {},
+  backs = 0;
+const editScreen = loadEditModule(edit, {
+  react: {
+    useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
+    useState: (value) => [value, () => {}],
+    useRef: (current) => ({ current }),
+    useEffect: () => {},
+  },
+  'expo-router': {
+    Stack: { Screen: 'StackScreen' },
+    useLocalSearchParams: () => ({ id: entry.id }),
+    useRouter: () => ({ canGoBack: () => true, back: () => backs++ }),
+  },
+  '@/components/screen': { Screen: 'Screen' },
+  '@/components/feedback-provider': {
+    useFeedback: () => ({ showFeedback: (key) => feedback.push(key) }),
+  },
+  '@/features/auth/auth-context': { useAuth: () => ({ user: { id: viewer } }) },
+  '@/features/pets/pet-queries': {
+    usePet: (id) => {
+      petIds.push(id);
+      return { data: { id, name: 'Mochi', avatar_path: 'original/avatar' } };
+    },
+  },
+  './components/post-form': { PostForm: 'PostForm' },
+  './post-media': postMedia,
+  './video/post-video-storage': videoStorage,
+  './post-queries': {
+    usePost: () => ({ data: entry }),
+    usePostMediaUrls: () => ({ data: photoUrls }),
+    usePostVideoThumbnailUrls: (_, petId) => {
+      assert.equal(petId, entry.pet_id);
+      return { data: thumbUrls };
+    },
+    useUpdatePost: () => ({
+      mutateAsync: (input) => {
+        assert.equal(input.petId, entry.pet_id);
+        assert.equal(input.originalMedia, entry.post_media);
+        assert.equal(input.originalVideo, entry.post_videos);
+        return savePostEdit({ ...input, userId: viewer });
+      },
+    }),
+  },
+}).default;
+const getEdit = () => find(editScreen(), 'PostForm');
+const draft = getEdit();
+assert.equal(petIds.at(-1), entry.pet_id);
+assert.equal(draft.composer.title, 'posts.edit.title');
+assert.equal(draft.composer.petName, 'Mochi');
+assert.equal(draft.composer.avatarPath, 'original/avatar');
+assert.equal(draft.submitLabel, 'common.save');
+assert.deepEqual(draft.initialValues, {
+  content: 'A walk',
+  tag: 'walk',
+  locationName: 'Park',
+  eventDate: '2026-09-29',
+});
+assert.deepEqual(
+  draft.initialMedia.map((m) => [m.kind, m.uri]),
+  [
+    ['existing', 'signed/a'],
+    ['existing', 'signed/b'],
+    ['existing', 'signed/c'],
+  ],
+);
+const mixed = removePostPhoto(
+  movePostPhoto(
+    [
+      ...draft.initialMedia,
+      { kind: 'new', id: 'd', height: 800, width: 600, uri: 'file://local' },
+    ],
+    3,
+    -1,
+  ),
+  'b',
+);
+await draft.onSubmit(draft.initialValues, mixed, null);
+assert.deepEqual(
+  uploads.map((u) => [u.mediaId, u.petId, u.postId]),
+  [['d', 'original-pet', 'entry']],
+);
+assert.equal(requests[0].name, 'update_post');
+assert.deepEqual(
+  requests[0].args.media_items.map((m) => [m.position, m.storage_path]),
+  [
+    [0, 'original/a'],
+    [1, 'new/d'],
+    [2, 'original/c'],
+  ],
+);
+photoUrls = {};
+assert.equal(getEdit(), undefined, 'never save a partially signed photo set');
+entry.post_media = [];
+entry.post_videos = {
+  id: 'clip',
+  thumbnail_path: 'thumb',
+  storage_path: 'remote/video',
+  duration_ms: 3000,
+  height: 800,
+  width: 600,
+};
+assert.equal(
+  getEdit(),
+  undefined,
+  'never save without the existing video thumbnail',
+);
+thumbUrls = { thumb: 'signed-thumb' };
+const clip = getEdit();
+assert.equal(clip.initialVideo.kind, 'existing');
+assert.equal(clip.initialVideo.thumbnailUri, 'signed-thumb');
+await clip.onSubmit(clip.initialValues, [], clip.initialVideo);
+assert.equal(requests[1].name, 'update_post_v2');
+assert.equal(requests[1].args.video_item.storage_path, 'remote/video');
+assert.deepEqual(feedback, ['posts.edit.saved', 'posts.edit.saved']);
+assert.equal(backs, 2);
+viewer = 'another-member';
+assert.equal(getEdit(), undefined);
+assert.equal(petIds.at(-1), '');
+assert.equal(requests.length, 2);
+console.log(
+  'PASS: author-only editing, original pet, field hydration, mixed media ordering, upload isolation and retained video.',
 );

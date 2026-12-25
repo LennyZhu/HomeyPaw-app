@@ -148,6 +148,7 @@ function page(
   owner = true,
   unavailable = false,
   legacy = false,
+  session,
 ) {
   const capacity = model.familyMemberCapacityView(
     {
@@ -175,14 +176,7 @@ function page(
     isPending: false,
   };
   const components = Object.fromEntries(
-    [
-      'app-button',
-      'app-text',
-      'avatar',
-      'icon-button',
-      'loading-view',
-      'screen',
-    ].map((p) => [
+    ['app-button', 'app-text', 'avatar', 'settings-row'].map((p) => [
       `@/components/${p}`,
       {
         [p
@@ -195,7 +189,7 @@ function page(
   const { default: Screen } = load(
     'src/features/family/pet-members-screen.tsx',
     {
-      react: hooks,
+      react: session?.hooks ?? hooks,
       'react/jsx-runtime': runtime,
       'react-native': {
         Alert: { alert: noop },
@@ -240,7 +234,12 @@ function page(
           isError: false,
         }),
       },
-      '@/theme': { lightColors: {}, radius: {}, spacing: {} },
+      '@/theme/home-and-tabs': load('src/theme/home-and-tabs.ts', {}),
+      './family-management-layout': {
+        FamilyActionSheet: 'FamilyActionSheet',
+        FamilyManagementPage: 'FamilyManagementPage',
+        FamilyNotice: 'FamilyNotice',
+      },
       './family-member-limit': model,
       './use-family-member-capacity': {
         useFamilyMemberCapacity: () => ({
@@ -254,16 +253,18 @@ function page(
       './family-queries': {
         usePetMembers: () => ({ data: members, refetch: noop }),
         useActivePetInvite: () => ({
-          data: legacy
-            ? {
-                expires_at: new Date(serverTime + 1000).toISOString(),
-                max_uses: 5,
-                used_count: 3,
-              }
-            : null,
+          data:
+            session?.invite ??
+            (legacy
+              ? {
+                  expires_at: new Date(serverTime + 1000).toISOString(),
+                  max_uses: 5,
+                  used_count: 3,
+                }
+              : null),
           refetch: noop,
         }),
-        useCreatePetInvite: () => mutation,
+        useCreatePetInvite: () => session?.create ?? mutation,
         useRevokePetInvite: () => mutation,
         useRemovePetMember: () => mutation,
       },
@@ -279,7 +280,7 @@ const copies = (nodes) =>
       ? [JSON.parse(n.props.children)]
       : [],
   );
-for (const [count, plus, disabled] of [
+for (const [count, plus, full] of [
   [1, false, false],
   [2, false, true],
   [5, false, true],
@@ -287,7 +288,18 @@ for (const [count, plus, disabled] of [
   [10, true, true],
 ]) {
   const tree = page(count, plus);
-  assert.equal(button(tree, 'family.invite.create').props.disabled, disabled);
+  if (full) {
+    assert.equal(button(tree, 'family.invite.create'), undefined);
+    assert.ok(
+      copies(tree).some(
+        (c) =>
+          c.key ===
+          (plus ? 'family.invite.memberLimit' : 'family.invite.freeLimit'),
+      ),
+    );
+  } else {
+    assert.equal(button(tree, 'family.invite.create').props.disabled, false);
+  }
   assert.equal(
     tree.filter((n) => n.type === 'avatar').length,
     count,
@@ -305,12 +317,146 @@ assert.equal(
   true,
 );
 const old = page(3, false, true, false, true);
-assert.equal(button(old, 'family.invite.regenerate').props.disabled, true);
-assert.ok(
-  button(old, 'family.invite.revoke'),
-  'Legacy invitations remain manageable',
+const expiredInvite = {
+  invite: {
+    id: 'expired',
+    expires_at: new Date(serverTime - 1000).toISOString(),
+    max_uses: 1,
+    used_count: 0,
+  },
+};
+for (const full of [
+  old,
+  page(2, false, true, false, false, expiredInvite),
+  page(10, true, true, false, false, expiredInvite),
+]) {
+  for (const key of ['create', 'regenerate', 'revoke', 'copy', 'share']) {
+    assert.equal(button(full, 'family.invite.' + key), undefined);
+  }
+  assert.ok(
+    !copies(full).some((c) =>
+      [
+        'family.invite.expired',
+        'family.invite.fixedRules',
+        'family.invite.legacy',
+        'family.invite.reserved',
+      ].includes(c.key),
+    ),
+  );
+}
+const available = page(1, false, true, false, false, expiredInvite);
+assert.ok(copies(available).some((c) => c.key === 'family.invite.expired'));
+assert.equal(
+  button(available, 'family.invite.regenerate').props.disabled,
+  false,
 );
-assert.ok(copies(old).some((c) => c.key === 'family.invite.legacy'));
+const legacyWithSpace = page(3, true, true, false, true);
+assert.ok(
+  button(legacyWithSpace, 'family.invite.revoke'),
+  'Legacy invitations remain manageable when space is available',
+);
+assert.ok(
+  copies(legacyWithSpace).some((c) => c.key === 'family.invite.legacy'),
+);
+
+const removable = (tree) =>
+  tree.filter(
+    (node) =>
+      node.props?.label &&
+      JSON.parse(node.props.label).key === 'family.members.remove',
+  );
+assert.equal(
+  removable(old).length,
+  2,
+  'Owner may remove the Member and Viewer, never self',
+);
+assert.equal(button(old, 'family.invite.copy'), undefined);
+assert.equal(button(old, 'family.invite.share'), undefined);
+const readOnly = page(3, false, false, false, true);
+assert.equal(removable(readOnly).length, 0);
+for (const key of ['regenerate', 'revoke', 'copy', 'share', 'upgrade']) {
+  assert.equal(button(readOnly, 'family.invite.' + key), undefined);
+}
+assert.ok(button(page(1, false, true, true), 'familyPlus.retry'));
+
+// Render the real invitation/permission handlers across successive screen states.
+{
+  const state = [];
+  let cursor = 0;
+  let created = 0;
+  const session = {
+    hooks: {
+      ...hooks,
+      useState(initial) {
+        const slot = cursor++;
+        if (!(slot in state)) state[slot] = hooks.useState(initial)[0];
+        return [
+          state[slot],
+          (next) => {
+            state[slot] = typeof next === 'function' ? next(state[slot]) : next;
+          },
+        ];
+      },
+    },
+    create: {
+      isPending: false,
+      async mutateAsync() {
+        created++;
+        session.invite = {
+          id: 'current',
+          expires_at: new Date(serverTime + 1000).toISOString(),
+          used_count: 0,
+          max_uses: 1,
+        };
+        return { id: 'current', code: 'ABCD2345' };
+      },
+    },
+  };
+  const draw = (owner = true, legacy = false) => {
+    cursor = 0;
+    return page(3, true, owner, false, legacy, session);
+  };
+  const sheet = (tree) =>
+    tree.find((node) => node.type === 'FamilyActionSheet')?.props;
+  button(draw(), 'family.members.remove').props.onPress();
+  assert.equal(
+    JSON.parse(sheet(draw()).body).key,
+    'family.lifecycle.removeBody',
+  );
+  assert.equal(sheet(draw(false)), undefined);
+  sheet(draw()).onClose();
+  assert.equal(sheet(draw()), undefined);
+  button(draw(true, true), 'family.invite.regenerate').props.onPress();
+  assert.equal(
+    JSON.parse(sheet(draw(true, true)).body).key,
+    'family.invite.replaceLegacyBody',
+  );
+  assert.equal(created, 0);
+  sheet(draw(true, true)).onClose();
+  assert.equal(created, 0);
+  button(draw(), 'family.invite.create').props.onPress();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(created, 1);
+  assert.ok(sheet(draw()));
+  assert.ok(button(draw(), 'family.invite.share'));
+  assert.equal(button(draw(false), 'family.invite.copy'), undefined);
+  sheet(draw()).onClose();
+  assert.ok(button(draw(), 'family.invite.copy'));
+  button(draw(), 'family.invite.revoke').props.onPress();
+  assert.equal(
+    JSON.parse(sheet(draw()).body).key,
+    'family.invite.revokeConfirm',
+  );
+  session.invite.id = 'replacement';
+  assert.equal(sheet(draw()), undefined);
+  assert.equal(button(draw(), 'family.invite.share'), undefined);
+  session.invite.id = 'current';
+  session.invite.used_count = 1;
+  assert.equal(button(draw(), 'family.invite.copy'), undefined);
+  session.invite.used_count = 0;
+  session.invite.expires_at = new Date(serverTime - 1).toISOString();
+  assert.equal(button(draw(), 'family.invite.share'), undefined);
+}
 
 // Exercise the actual read hook with controlled query results; only one RPC exists.
 let identity = userId,
@@ -384,14 +530,29 @@ assert.equal(
 );
 for (const locale of ['en', 'zh-HK']) {
   const copy = JSON.parse(read(`src/i18n/locales/${locale}.json`));
-  assert.match(copy.familyPlus.free.members, /2/);
-  assert.match(copy.familyPlus.plus.members, /10/);
+  assert.match(
+    copy.familyPlus.free.members.replace(
+      '{{limit}}',
+      model.freeFamilyMemberLimit,
+    ),
+    /2/,
+  );
+  assert.match(
+    copy.familyPlus.plus.members.replace(
+      '{{limit}}',
+      model.plusFamilyMemberLimit,
+    ),
+    /10/,
+  );
   assert.match(
     copy.familyPlus.membersIncludeOwner,
     locale === 'en' ? /includes the Owner/ : /包含擁有者/,
   );
   assert.equal(
-    copy.familyPlus.benefits.members,
+    copy.familyPlus.benefits.members.replace(
+      '{{limit}}',
+      model.plusFamilyMemberLimit,
+    ),
     locale === 'en'
       ? 'Care for your pets with up to 10 family members'
       : '最多 10 位家庭成員共同照顧毛孩',
@@ -403,7 +564,7 @@ assert.match(
 );
 assert.match(
   read('src/features/billing/family-plus-screen.tsx'),
-  /\['space', 'members', 'video', 'sharing'\]/,
+  /familyPlus\.benefits\.space[\s\S]*familyPlus\.benefits\.members[\s\S]*familyPlus\.benefits\.sharing[\s\S]*familyPlus\.benefits\.video/,
 );
 console.log(
   'PASS: capacity parsing/expiry/identity isolation, Free and Plus counts, historical lists, Owner-only invite controls, legacy display, offline/read-only query, bilingual paywall and Owner-inclusive totals. Mocks only.',

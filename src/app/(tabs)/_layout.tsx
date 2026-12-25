@@ -1,9 +1,16 @@
 import { useContentLayout } from '@/components/content-container';
+import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import {
+  GlassView,
+  isGlassEffectAPIAvailable,
+  isLiquidGlassAvailable,
+} from 'expo-glass-effect';
 import { Tabs, useRouter } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { PlatformPressable } from 'expo-router/react-navigation';
+import { type ComponentProps, useEffect, useState } from 'react';
 import type { ColorValue } from 'react-native';
-import { StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -13,29 +20,87 @@ import {
   useChatSession,
 } from '@/features/chat/chat-session-provider';
 import { formatChatBadge } from '@/features/chat/chat-presentation';
-import { lightColors, layout, radius, shadows, spacing } from '@/theme';
+import { layout } from '@/theme';
+import { homeColors, tabColors } from '@/theme/home-and-tabs';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
-type TabIconProps = {
-  color: ColorValue;
-  focused: boolean;
-  name: IoniconName;
-  nameFocused: IoniconName;
-  size: number;
-};
+const tabBarHeight = 58;
 
-function TabIcon({ color, focused, name, nameFocused, size }: TabIconProps) {
+function TabBarMaterial() {
+  const [reduced, setReduced] = useState(Platform.OS === 'ios');
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    let pending = true;
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceTransparencyChanged',
+      (value) => {
+        pending = false;
+        setReduced(value);
+      },
+    );
+    void AccessibilityInfo.isReduceTransparencyEnabled()
+      .then((value) => {
+        if (pending) setReduced(value);
+      })
+      .catch(() => {
+        // Keep the accessible solid surface if the preference is unavailable.
+      });
+    return () => {
+      pending = false;
+      subscription.remove();
+    };
+  }, []);
+
+  const glass =
+    !reduced && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   return (
-    <Ionicons color={color} name={focused ? nameFocused : name} size={size} />
+    <View pointerEvents="none" style={styles.capsule}>
+      {glass ? (
+        <GlassView
+          colorScheme="light"
+          glassEffectStyle="regular"
+          tintColor={tabColors.tint}
+          style={styles.material}
+        />
+      ) : (
+        <View
+          style={[
+            styles.material,
+            { backgroundColor: reduced ? tabColors.solid : tabColors.fallback },
+          ]}
+        />
+      )}
+      <View style={styles.rim} />
+    </View>
   );
 }
 
-function CreateTabIcon() {
+type TabIconProps = {
+  color: ColorValue;
+  name: IoniconName;
+};
+
+function TabIcon({ color, name }: TabIconProps) {
+  return <Ionicons accessible={false} color={color} name={name} size={26} />;
+}
+
+function TabButton({
+  children,
+  style,
+  ...props
+}: ComponentProps<typeof PlatformPressable>) {
   return (
-    <View style={styles.createIcon}>
-      <Ionicons color={lightColors.onPrimary} name="add" size={29} />
-    </View>
+    <PlatformPressable
+      {...props}
+      pressOpacity={0.72}
+      style={[style, styles.button]}
+    >
+      {props['aria-selected'] ? (
+        <View pointerEvents="none" style={styles.selection} />
+      ) : null}
+      {children}
+    </PlatformPressable>
   );
 }
 
@@ -51,51 +116,53 @@ function TabsNavigator() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isWide, width, fontScale } = useContentLayout();
+  const { isWide, width } = useContentLayout();
   const chatSession = useChatSession();
   const chatBadge = formatChatBadge(chatSession.unreadCount);
+
+  const safeInset = Math.max(insets.left, insets.right);
+  const preferredMargin = Math.max(
+    safeInset + 20,
+    isWide ? (width - layout.contentMaxWidth) / 2 : 0,
+  );
+  const minimumWidth = (CHAT_ENABLED ? 5 : 4) * layout.minimumTouchTarget;
+  const marginHorizontal = Math.max(
+    safeInset,
+    Math.min(preferredMargin, (width - minimumWidth) / 2),
+  );
+  const paddingBottom = Math.max(12, insets.bottom);
+  const barLayout = {
+    height: tabBarHeight + paddingBottom,
+    paddingBottom,
+    marginHorizontal,
+  };
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: lightColors.tabActive,
-        tabBarInactiveTintColor: lightColors.tabInactive,
+        tabBarActiveBackgroundColor: 'transparent',
+        tabBarActiveTintColor: tabColors.active,
+        tabBarInactiveTintColor: tabColors.inactive,
+        tabBarInactiveBackgroundColor: 'transparent',
+        tabBarShowLabel: false,
         tabBarHideOnKeyboard: true,
         tabBarLabelPosition: 'below-icon',
-        tabBarLabelStyle: styles.label,
-        tabBarStyle: [
-          styles.tabBar,
-          {
-            height:
-              Math.max(60, layout.tabBarBaseHeight + insets.bottom) +
-              Math.max(0, fontScale - 1) * 14,
-            ...(isWide
-              ? {
-                  paddingHorizontal: Math.max(
-                    insets.left,
-                    (width - layout.contentMaxWidth) / 2,
-                  ),
-                }
-              : {}),
-            paddingBottom: Math.max(insets.bottom, spacing.sm),
-          },
-        ],
+        tabBarIconStyle: styles.icon,
+        tabBarItemStyle: styles.item,
+        tabBarButton: TabButton,
+        tabBarBackground: () => <TabBarMaterial />,
+        tabBarStyle: [styles.tabBar, barLayout, styles.overlay],
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: t('tabs.home'),
+          sceneStyle: { backgroundColor: homeColors.background },
           tabBarAccessibilityLabel: t('tabs.home'),
-          tabBarIcon: ({ color, focused, size }) => (
-            <TabIcon
-              color={color}
-              focused={focused}
-              name="home-outline"
-              nameFocused="home"
-              size={size}
-            />
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon color={color} name={focused ? 'home' : 'home-outline'} />
           ),
         }}
       />
@@ -104,19 +171,13 @@ function TabsNavigator() {
         options={{
           title: t('tabs.journal'),
           tabBarAccessibilityLabel: t('tabs.journal'),
-          tabBarIcon: ({ color, focused, size }) => (
-            <TabIcon
-              color={color}
-              focused={focused}
-              name="book-outline"
-              nameFocused="book"
-              size={size}
-            />
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon color={color} name={focused ? 'book' : 'book-outline'} />
           ),
         }}
       />
       <Tabs.Screen
-        name="create"
+        name="compose"
         listeners={{
           tabPress: (event) => {
             event.preventDefault();
@@ -126,8 +187,14 @@ function TabsNavigator() {
         options={{
           title: t('tabs.create'),
           tabBarAccessibilityLabel: t('posts.create.title'),
-          tabBarIcon: CreateTabIcon,
-          tabBarLabel: () => null,
+          tabBarIcon: () => (
+            <Feather
+              accessible={false}
+              color={tabColors.inactive}
+              name="plus"
+              size={28}
+            />
+          ),
         }}
       />
       <Tabs.Screen
@@ -137,14 +204,15 @@ function TabsNavigator() {
           ...(chatBadge === undefined ? {} : { tabBarBadge: chatBadge }),
           title: t('tabs.chat'),
           tabBarAccessibilityLabel: t('tabs.chat'),
+          // Keep the fixed composer above the bar and let the navigator reclaim its space on keyboard open.
+          tabBarStyle: [styles.tabBar, barLayout],
           tabBarBadgeStyle: styles.chatBadge,
-          tabBarIcon: ({ color, focused, size }) => (
+          tabBarIcon: ({ color, focused }) => (
             <TabIcon
               color={color}
-              focused={focused}
-              name="chatbubble-ellipses-outline"
-              nameFocused="chatbubble-ellipses"
-              size={size}
+              name={
+                focused ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'
+              }
             />
           ),
         }}
@@ -154,13 +222,10 @@ function TabsNavigator() {
         options={{
           title: t('tabs.profile'),
           tabBarAccessibilityLabel: t('tabs.profile'),
-          tabBarIcon: ({ color, focused, size }) => (
+          tabBarIcon: ({ color, focused }) => (
             <TabIcon
               color={color}
-              focused={focused}
-              name="person-outline"
-              nameFocused="person"
-              size={size}
+              name={focused ? 'person' : 'person-outline'}
             />
           ),
         }}
@@ -171,28 +236,55 @@ function TabsNavigator() {
 
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: lightColors.surface,
-    borderTopColor: lightColors.border,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: spacing.sm,
+    backgroundColor: 'transparent',
+    borderTopWidth: 0,
+    paddingHorizontal: 0,
+    elevation: 0,
+    shadowOpacity: 0,
   },
-  label: {
-    fontSize: 11,
-    fontWeight: '500',
-    lineHeight: 14,
+  overlay: { position: 'absolute' },
+  capsule: {
+    height: tabBarHeight,
+    borderRadius: tabBarHeight / 2,
+    boxShadow: '0 3px 14px rgba(0,0,0,0.08)',
+  },
+  material: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: tabBarHeight / 2,
+  },
+  rim: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: tabBarHeight / 2,
+    borderWidth: 1.5,
+    borderColor: tabColors.rim,
+  },
+  selection: {
+    ...StyleSheet.absoluteFill,
+    top: 5,
+    bottom: 5,
+    left: 3,
+    right: 3,
+    borderRadius: 24,
+    backgroundColor: tabColors.selected,
+  },
+  item: {
+    flex: 1,
+    minWidth: layout.minimumTouchTarget,
+  },
+  icon: { width: 28, height: 28 },
+  button: {
+    flex: 1,
+    minHeight: layout.minimumTouchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 0,
   },
   chatBadge: {
+    backgroundColor: tabColors.badgeBackground,
+    borderColor: tabColors.onBadge,
+    borderWidth: StyleSheet.hairlineWidth,
+    color: tabColors.onBadge,
     fontSize: 10,
     minWidth: 18,
-  },
-  createIcon: {
-    width: 50,
-    height: 50,
-    alignItems: 'center',
-    backgroundColor: lightColors.primary,
-    borderRadius: radius.full,
-    justifyContent: 'center',
-    transform: [{ translateY: -5 }],
-    ...shadows.floating,
   },
 });

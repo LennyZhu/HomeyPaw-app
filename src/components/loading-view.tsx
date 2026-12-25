@@ -1,6 +1,7 @@
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { lightColors, spacing } from '@/theme';
+import { spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 import { AppText } from './app-text';
 
@@ -15,8 +16,8 @@ export function LoadingView({ label }: LoadingViewProps) {
       accessibilityRole="progressbar"
       style={styles.container}
     >
-      <ActivityIndicator color={lightColors.primary} />
-      <AppText tone="secondary" variant="subheadline">
+      <ActivityIndicator color={homeColors.controlText} />
+      <AppText style={styles.label} variant="subheadline">
         {label}
       </AppText>
     </View>
@@ -24,7 +25,10 @@ export function LoadingView({ label }: LoadingViewProps) {
 }
 
 const styles = StyleSheet.create({
+  label: { color: homeColors.secondaryText, textAlign: 'center' },
   container: {
+    backgroundColor: homeColors.background,
+    paddingHorizontal: 20,
     alignItems: 'center',
     flex: 1,
     gap: spacing.md,

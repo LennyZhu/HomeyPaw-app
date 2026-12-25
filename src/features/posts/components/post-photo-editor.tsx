@@ -24,7 +24,8 @@ import { useTranslation } from 'react-i18next';
 import { contentStyles } from '@/components/content-container';
 import { AppText } from '@/components/app-text';
 import { modalSupportedOrientations } from '@/config/orientation';
-import { lightColors, layout, radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 import {
   clampPhotoEditorValue,
@@ -211,220 +212,258 @@ export function PostPhotoEditor({ draft, onCancel, onDone }: Props) {
           edges={['top', 'bottom', 'left', 'right']}
           style={styles.safeArea}
         >
-          <StatusBar style="light" />
+          <StatusBar style="dark" />
           <View style={[contentStyles.readable, styles.topBar]}>
-            <EditorTextButton
-              disabled={isExporting}
-              label={t('common.cancel')}
-              onPress={onCancel}
-            />
+            <View style={styles.side}>
+              <EditorIconButton
+                icon="close"
+                label={t('common.cancel')}
+                disabled={isExporting}
+                onPress={onCancel}
+              />
+            </View>
             <AppText
+              accessibilityRole="header"
               style={styles.editorTitle}
-              tone="onPrimary"
               variant="headline"
             >
               {t('posts.photoEditor.title')}
             </AppText>
-            <EditorTextButton
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('common.done')}
+              accessibilityState={{
+                busy: isExporting,
+                disabled: !isImageReady || isExporting,
+              }}
               disabled={!isImageReady || isExporting}
-              label={t('common.done')}
-              loading={isExporting}
               onPress={() => void finishEditing()}
-            />
+              style={({ pressed }) => [
+                styles.side,
+                styles.doneTarget,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View style={[styles.done, !isImageReady && styles.muted]}>
+                {isExporting ? (
+                  <ActivityIndicator color={homeColors.surface} size="small" />
+                ) : (
+                  <AppText
+                    style={[styles.doneText, !isImageReady && styles.mutedText]}
+                    variant="subheadline"
+                  >
+                    {t('common.done')}
+                  </AppText>
+                )}
+              </View>
+            </Pressable>
           </View>
 
           <View
-            style={styles.stage}
-            onLayout={({ nativeEvent }) => setStageSize(nativeEvent.layout)}
+            pointerEvents={isExporting ? 'none' : 'auto'}
+            style={styles.workspace}
           >
             <View
-              style={{
-                width: canvasWidth * displayScale,
-                height: canvasHeight * displayScale + layout.minimumTouchTarget,
-              }}
+              style={styles.stage}
+              onLayout={({ nativeEvent }) => setStageSize(nativeEvent.layout)}
             >
               <View
-                style={[
-                  styles.canvasShell,
-                  {
-                    width: canvasWidth,
-                    height: canvasHeight,
-                    transform: [{ scale: displayScale }],
-                    transformOrigin: 'top left',
-                  },
-                ]}
+                style={{
+                  width: canvasWidth * displayScale,
+                  height:
+                    canvasHeight * displayScale + layout.minimumTouchTarget,
+                }}
               >
                 <View
-                  collapsable={false}
-                  ref={canvasRef}
                   style={[
-                    styles.canvas,
-                    { height: canvasHeight, width: canvasWidth },
+                    styles.canvasShell,
+                    {
+                      width: canvasWidth,
+                      height: canvasHeight,
+                      transform: [{ scale: displayScale }],
+                      transformOrigin: 'top left',
+                    },
                   ]}
                 >
-                  <EditablePhotoLayer
-                    canvasHeight={canvasHeight}
-                    canvasWidth={canvasWidth}
-                    displayScale={displayScale}
-                    key={`${rotation}-${canvasWidth}-${canvasHeight}`}
-                    onError={() => {
-                      setIsImageReady(false);
-                      setError(t('posts.photoEditor.errors.unsupported'));
-                    }}
-                    onReady={() => setIsImageReady(true)}
-                    rotation={rotation}
-                    sourceHeight={sourceHeight}
-                    sourceWidth={sourceWidth}
-                    uri={draft.uri}
-                  />
-                  {stickers.map((sticker) => (
-                    <EditableSticker
-                      canvasHeight={canvasHeight}
-                      canvasWidth={canvasWidth}
-                      exporting={isExporting}
-                      displayScale={displayScale}
-                      key={sticker.id}
-                      onChange={updateSticker}
-                      onSelect={setSelectedStickerId}
-                      selected={selectedStickerId === sticker.id}
-                      sticker={sticker}
-                    />
-                  ))}
-                </View>
-              </View>
-              {tool === 'crop' && aspect === 'free' ? (
-                <GestureDetector gesture={resizeGesture}>
                   <View
-                    accessibilityLabel={t('posts.photoEditor.resizeCrop')}
-                    accessibilityRole="adjustable"
+                    collapsable={false}
+                    ref={canvasRef}
                     style={[
-                      styles.cropHandleTouch,
-                      { top: canvasHeight * displayScale },
+                      styles.canvas,
+                      { height: canvasHeight, width: canvasWidth },
                     ]}
                   >
-                    <View style={styles.cropHandle} />
+                    <EditablePhotoLayer
+                      canvasHeight={canvasHeight}
+                      canvasWidth={canvasWidth}
+                      displayScale={displayScale}
+                      key={`${rotation}-${canvasWidth}-${canvasHeight}`}
+                      onError={() => {
+                        setIsImageReady(false);
+                        setError(t('posts.photoEditor.errors.unsupported'));
+                      }}
+                      onReady={() => setIsImageReady(true)}
+                      rotation={rotation}
+                      sourceHeight={sourceHeight}
+                      sourceWidth={sourceWidth}
+                      uri={draft.uri}
+                    />
+                    {stickers.map((sticker) => (
+                      <EditableSticker
+                        canvasHeight={canvasHeight}
+                        canvasWidth={canvasWidth}
+                        exporting={isExporting}
+                        displayScale={displayScale}
+                        key={sticker.id}
+                        onChange={updateSticker}
+                        onSelect={setSelectedStickerId}
+                        selected={selectedStickerId === sticker.id}
+                        sticker={sticker}
+                      />
+                    ))}
                   </View>
-                </GestureDetector>
+                </View>
+                {tool === 'crop' && aspect === 'free' ? (
+                  <GestureDetector gesture={resizeGesture}>
+                    <View
+                      accessibilityLabel={t('posts.photoEditor.resizeCrop')}
+                      accessibilityRole="adjustable"
+                      style={[
+                        styles.cropHandleTouch,
+                        { top: canvasHeight * displayScale },
+                      ]}
+                    >
+                      <View style={styles.cropHandle} />
+                    </View>
+                  </GestureDetector>
+                ) : null}
+              </View>
+              {!isImageReady && !error ? (
+                <View style={styles.loading}>
+                  <ActivityIndicator
+                    color={homeColors.controlText}
+                    size="large"
+                  />
+                </View>
               ) : null}
             </View>
-            {!isImageReady && !error ? (
-              <ActivityIndicator color={lightColors.onPrimary} size="large" />
-            ) : null}
             {error ? (
               <AppText
                 accessibilityRole="alert"
                 style={styles.error}
-                tone="onPrimary"
                 variant="footnote"
               >
                 {error}
               </AppText>
             ) : null}
-          </View>
-
-          <ScrollView
-            style={[contentStyles.readable, styles.bottomPanel]}
-            contentContainerStyle={styles.bottomContent}
-            bounces={false}
-          >
-            {tool === 'crop' ? (
-              <View style={styles.toolOptions}>
-                <View style={styles.aspectRow}>
-                  {(
-                    [
-                      ['free', t('posts.photoEditor.aspects.free')],
-                      ['square', '1:1'],
-                      ['fourThree', '4:3'],
-                      ['sixteenNine', '16:9'],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <OptionPill
-                      key={value}
-                      label={label}
-                      onPress={() => chooseAspect(value)}
-                      selected={aspect === value}
-                    />
-                  ))}
-                </View>
-                {aspect === 'free' ? (
-                  <View style={styles.freeCropActions}>
-                    <View style={styles.cropCopy}>
-                      <AppText tone="secondary" variant="footnote">
-                        {t('posts.photoEditor.adjustCrop')}
-                      </AppText>
-                      <AppText tone="tertiary" variant="caption">
-                        {t('posts.photoEditor.cropGestureHint')}
-                      </AppText>
+            {tool ? (
+              <ScrollView
+                key={tool}
+                style={[contentStyles.readable, styles.bottomPanel]}
+                contentContainerStyle={styles.bottomContent}
+                bounces={false}
+              >
+                {tool === 'crop' ? (
+                  <View style={styles.toolOptions}>
+                    <View style={styles.aspectRow}>
+                      {(
+                        [
+                          ['free', t('posts.photoEditor.aspects.free')],
+                          ['square', '1:1'],
+                          ['fourThree', '4:3'],
+                          ['sixteenNine', '16:9'],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <OptionPill
+                          key={value}
+                          label={label}
+                          onPress={() => chooseAspect(value)}
+                          selected={aspect === value}
+                        />
+                      ))}
                     </View>
-                    <View style={styles.cropButtons}>
-                      <EditorIconButton
-                        icon="remove"
-                        label={t('posts.photoEditor.reduceCrop')}
-                        onPress={() => setFreeCropHeight(freeHeight - 24)}
-                      />
-                      <EditorIconButton
-                        icon="add"
-                        label={t('posts.photoEditor.increaseCrop')}
-                        onPress={() => setFreeCropHeight(freeHeight + 24)}
-                      />
-                    </View>
+                    {aspect === 'free' ? (
+                      <View style={styles.freeCropActions}>
+                        <View style={styles.cropCopy}>
+                          <AppText style={styles.cropTitle} variant="footnote">
+                            {t('posts.photoEditor.adjustCrop')}
+                          </AppText>
+                          <AppText style={styles.hint} variant="footnote">
+                            {t('posts.photoEditor.cropGestureHint')}
+                          </AppText>
+                        </View>
+                        <View style={styles.cropButtons}>
+                          <EditorIconButton
+                            icon="remove"
+                            label={t('posts.photoEditor.reduceCrop')}
+                            onPress={() => setFreeCropHeight(freeHeight - 24)}
+                          />
+                          <EditorIconButton
+                            icon="add"
+                            label={t('posts.photoEditor.increaseCrop')}
+                            onPress={() => setFreeCropHeight(freeHeight + 24)}
+                          />
+                        </View>
+                      </View>
+                    ) : null}
                   </View>
-                ) : null}
-              </View>
-            ) : tool === 'sticker' ? (
-              <View style={styles.toolOptions}>
-                <ScrollView
-                  contentContainerStyle={styles.stickerChoices}
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                >
-                  {photoStickerChoices.map((emoji) => (
-                    <Pressable
-                      accessibilityLabel={t('posts.photoEditor.addSticker', {
-                        sticker: emoji,
-                      })}
-                      accessibilityRole="button"
-                      key={emoji}
-                      onPress={() => addSticker(emoji)}
-                      style={({ pressed }) => [
-                        styles.stickerChoice,
-                        pressed && styles.pressed,
-                      ]}
+                ) : (
+                  <View style={styles.toolOptions}>
+                    <ScrollView
+                      contentContainerStyle={styles.stickerChoices}
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
                     >
-                      <AppText style={styles.stickerChoiceText}>
-                        {emoji}
-                      </AppText>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-                {selectedStickerId ? (
-                  <Pressable
-                    accessibilityLabel={t(
-                      'posts.photoEditor.removeStickerAccessibility',
-                    )}
-                    accessibilityRole="button"
-                    onPress={removeSelectedSticker}
-                    style={({ pressed }) => [
-                      styles.deleteSticker,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Ionicons
-                      color={lightColors.error}
-                      name="trash-outline"
-                      size={18}
-                    />
-                    <AppText tone="error" variant="footnote">
-                      {t('posts.photoEditor.deleteSticker')}
-                    </AppText>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : (
-              <View style={styles.toolPlaceholder} />
-            )}
+                      {photoStickerChoices.map((emoji) => (
+                        <Pressable
+                          accessibilityLabel={t(
+                            'posts.photoEditor.addSticker',
+                            {
+                              sticker: emoji,
+                            },
+                          )}
+                          accessibilityRole="button"
+                          key={emoji}
+                          onPress={() => addSticker(emoji)}
+                          style={({ pressed }) => [
+                            styles.stickerChoice,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <AppText style={styles.stickerChoiceText}>
+                            {emoji}
+                          </AppText>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                    {selectedStickerId ? (
+                      <Pressable
+                        accessibilityLabel={t(
+                          'posts.photoEditor.removeStickerAccessibility',
+                        )}
+                        accessibilityRole="button"
+                        onPress={removeSelectedSticker}
+                        style={({ pressed }) => [
+                          styles.deleteSticker,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons
+                          color={homeColors.danger}
+                          name="trash-outline"
+                          size={18}
+                        />
+                        <AppText style={styles.errorText} variant="footnote">
+                          {t('posts.photoEditor.deleteSticker')}
+                        </AppText>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                )}
+              </ScrollView>
+            ) : null}
 
-            <View style={styles.toolBar}>
+            <View style={[contentStyles.readable, styles.toolBar]}>
               <EditorToolButton
                 icon="crop-outline"
                 label={t('posts.photoEditor.crop')}
@@ -444,7 +483,7 @@ export function PostPhotoEditor({ draft, onCancel, onDone }: Props) {
                 selected={tool === 'sticker'}
               />
             </View>
-          </ScrollView>
+          </View>
         </SafeAreaView>
       </SafeAreaProvider>
     </Modal>
@@ -685,41 +724,6 @@ function EditableSticker({
   );
 }
 
-function EditorTextButton({
-  disabled,
-  label,
-  loading = false,
-  onPress,
-}: {
-  disabled: boolean;
-  label: string;
-  loading?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      accessibilityState={{ busy: loading, disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.topAction,
-        disabled && styles.disabled,
-        pressed && styles.pressed,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator color={lightColors.onPrimary} size="small" />
-      ) : (
-        <AppText tone="onPrimary" variant="subheadline">
-          {label}
-        </AppText>
-      )}
-    </Pressable>
-  );
-}
-
 function EditorToolButton({
   icon,
   label,
@@ -744,11 +748,14 @@ function EditorToolButton({
       ]}
     >
       <Ionicons
-        color={selected ? lightColors.primary : lightColors.textPrimary}
+        color={selected ? homeColors.text : homeColors.secondaryText}
         name={icon}
         size={23}
       />
-      <AppText tone={selected ? 'brand' : 'primary'} variant="caption">
+      <AppText
+        style={[styles.toolLabel, selected && styles.activeLabel]}
+        variant="footnote"
+      >
         {label}
       </AppText>
     </Pressable>
@@ -756,6 +763,7 @@ function EditorToolButton({
 }
 
 function EditorIconButton({
+  disabled = false,
   icon,
   label,
   onPress,
@@ -763,18 +771,26 @@ function EditorIconButton({
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
+  disabled?: boolean;
 }) {
   return (
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="button"
+      disabled={disabled}
+      accessibilityState={{ disabled }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.editorIconButton,
+        disabled && styles.disabled,
         pressed && styles.pressed,
       ]}
     >
-      <Ionicons color={lightColors.textPrimary} name={icon} size={20} />
+      <Ionicons
+        color={homeColors.text}
+        name={icon}
+        size={icon === 'close' ? 25 : 20}
+      />
     </Pressable>
   );
 }
@@ -800,7 +816,10 @@ function OptionPill({
         pressed && styles.pressed,
       ]}
     >
-      <AppText tone={selected ? 'onPrimary' : 'secondary'} variant="footnote">
+      <AppText
+        style={[styles.ratioText, selected && styles.selectedRatioText]}
+        variant="subheadline"
+      >
         {label}
       </AppText>
     </Pressable>
@@ -808,26 +827,53 @@ function OptionPill({
 }
 
 const styles = StyleSheet.create({
-  editorTitle: { flexShrink: 1, textAlign: 'center' },
-  safeArea: { flex: 1, backgroundColor: '#141210' },
+  editorTitle: { flex: 1, textAlign: 'center', color: homeColors.text },
+  safeArea: { flex: 1, backgroundColor: homeColors.surface },
   topBar: {
     minHeight: 56,
     alignItems: 'center',
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
   },
-  topAction: {
-    minWidth: 72,
-    minHeight: layout.minimumTouchTarget,
+  side: {
+    width: '23%',
+    minWidth: 54,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+  },
+  doneTarget: { alignItems: 'flex-end' },
+  done: {
+    minWidth: 54,
+    minHeight: 34,
+    borderRadius: 22,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: homeColors.controlText,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  doneText: {
+    fontWeight: '600',
+    textAlign: 'center',
+    color: homeColors.surface,
+  },
+  muted: { backgroundColor: homeColors.controlSurface },
+  mutedText: { color: homeColors.secondaryText },
+  workspace: { flex: 1 },
   stage: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: homeColors.background,
     minHeight: 80,
+  },
+  loading: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: homeColors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   canvasShell: { alignItems: 'center', justifyContent: 'center' },
   canvas: {
@@ -846,7 +892,7 @@ const styles = StyleSheet.create({
   cropHandle: {
     width: 48,
     height: 5,
-    backgroundColor: 'rgba(255,255,255,0.72)',
+    backgroundColor: homeColors.secondaryText,
     borderRadius: radius.full,
   },
   editableSticker: {
@@ -863,64 +909,72 @@ const styles = StyleSheet.create({
   },
   selectedSticker: {
     backgroundColor: 'rgba(255,255,255,0.12)',
-    borderColor: lightColors.onPrimary,
+    borderColor: homeColors.surface,
   },
   editableStickerText: { fontSize: 42, lineHeight: 52 },
   error: {
-    maxWidth: 320,
-    marginTop: spacing.md,
+    alignSelf: 'center',
+    maxWidth: layout.contentMaxWidth,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
     textAlign: 'center',
+    color: homeColors.danger,
   },
-  bottomPanel: {
-    flexGrow: 0,
-    maxHeight: '45%',
-    backgroundColor: lightColors.background,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-  },
-  bottomContent: { paddingBottom: spacing.sm },
-  toolOptions: { minHeight: 112, gap: spacing.sm },
+  bottomPanel: { flexGrow: 0, maxHeight: '40%' },
+  bottomContent: { paddingHorizontal: 16, paddingVertical: 12 },
+  toolOptions: { minHeight: 112, gap: 10, justifyContent: 'center' },
   aspectRow: {
-    flexWrap: 'wrap',
     flexDirection: 'row',
-    gap: spacing.sm,
+    flexWrap: 'wrap',
+    gap: 8,
     justifyContent: 'center',
   },
   optionPill: {
-    minWidth: 56,
-    minHeight: layout.minimumTouchTarget,
+    flexGrow: 1,
+    flexBasis: 58,
+    maxWidth: 110,
+    minHeight: 44,
     alignItems: 'center',
-    backgroundColor: lightColors.surfaceSecondary,
     borderRadius: radius.full,
     justifyContent: 'center',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 4,
+    paddingVertical: 6,
+    backgroundColor: homeColors.controlSurface,
   },
-  optionPillSelected: { backgroundColor: lightColors.primary },
+  optionPillSelected: { backgroundColor: homeColors.controlText },
+  ratioText: {
+    color: homeColors.controlText,
+    fontWeight: '500',
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  selectedRatioText: { color: homeColors.surface },
   freeCropActions: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: spacing.sm,
+    flexWrap: 'wrap',
+    gap: 8,
     justifyContent: 'space-between',
   },
-  cropCopy: { flex: 1, gap: 2 },
-  cropButtons: { flexDirection: 'row', gap: spacing.xs },
+  cropCopy: { flexGrow: 1, flexBasis: 154, gap: 2 },
+  cropTitle: { fontWeight: '600', color: homeColors.text },
+  hint: { color: homeColors.secondaryText },
+  cropButtons: {
+    flexDirection: 'row',
+    borderRadius: radius.full,
+    backgroundColor: homeColors.controlSurface,
+  },
   editorIconButton: {
     width: layout.minimumTouchTarget,
     height: layout.minimumTouchTarget,
     alignItems: 'center',
-    backgroundColor: lightColors.surfaceSecondary,
-    borderRadius: radius.full,
     justifyContent: 'center',
   },
-  stickerChoices: { gap: spacing.sm, paddingHorizontal: spacing.xs },
+  stickerChoices: { gap: 6, alignItems: 'center' },
   stickerChoice: {
-    width: 52,
-    height: 52,
+    minWidth: 52,
+    minHeight: 52,
     alignItems: 'center',
-    backgroundColor: lightColors.surface,
-    borderRadius: radius.md,
     justifyContent: 'center',
   },
   stickerChoiceText: { fontSize: 30, lineHeight: 38 },
@@ -928,31 +982,32 @@ const styles = StyleSheet.create({
     minHeight: 44,
     alignItems: 'center',
     alignSelf: 'flex-end',
-    backgroundColor: 'rgba(183, 68, 68, 0.08)',
-    borderRadius: radius.full,
     flexDirection: 'row',
-    gap: spacing.xs,
+    gap: 6,
     justifyContent: 'center',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 8,
   },
-  toolPlaceholder: { minHeight: 112 },
+  errorText: { color: homeColors.danger, fontWeight: '500' },
   toolBar: {
-    alignItems: 'center',
-    borderTopColor: lightColors.border,
     borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: homeColors.border,
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingTop: spacing.sm,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    gap: 8,
   },
   toolButton: {
-    minWidth: 76,
-    minHeight: 58,
+    flex: 1,
+    minHeight: 56,
     alignItems: 'center',
-    borderRadius: radius.md,
-    gap: spacing.xs,
+    borderRadius: 16,
+    gap: 3,
     justifyContent: 'center',
+    paddingVertical: 5,
   },
-  toolButtonSelected: { backgroundColor: lightColors.primarySoft },
+  toolLabel: { color: homeColors.secondaryText, textAlign: 'center' },
+  activeLabel: { color: homeColors.text, fontWeight: '600' },
+  toolButtonSelected: { backgroundColor: homeColors.controlSurface },
   disabled: { opacity: 0.38 },
   pressed: { opacity: 0.62 },
 });

@@ -9,6 +9,11 @@ type NotificationEventBase = {
 export type FamilyNotificationEvent = NotificationEventBase &
   (
     | {
+        event_type: 'journal_like' | 'journal_comment';
+        activity_kind: 'journal';
+        pet_id: string;
+      }
+    | {
         event_type: 'chat_message';
         activity_kind: 'chat';
         family_id: string;
@@ -35,6 +40,7 @@ export type ExpoPushMessage = {
   body: string;
   sound: 'default';
   data:
+    | { type: 'journal_interaction'; notificationId: string }
     | {
         type: 'journal_created' | 'care_log_created' | 'reminder_created';
         petId: string;
@@ -49,6 +55,8 @@ export type ExpoPushMessage = {
 
 const localizedBodies = {
   en: {
+    journal_like: 'A family member liked your journal entry.',
+    journal_comment: 'A family member commented on your journal entry.',
     chat: 'You received a new family chat message',
     journal: 'A family member added a new journal entry.',
     care: 'A family member recorded pet care.',
@@ -56,6 +64,8 @@ const localizedBodies = {
     reminder: 'A family member added a reminder.',
   },
   'zh-HK': {
+    journal_like: '家人讚好了你的日記。',
+    journal_comment: '家人在你的日記留言。',
     chat: '你收到一則新的家庭聊天訊息',
     journal: '家人新增了一篇日記',
     care: '家人新增了一筆照顧記錄',
@@ -69,6 +79,18 @@ export function buildFamilyPushMessage(
   target: FamilyPushTarget,
 ): ExpoPushMessage {
   const locale = target.recipient_locale === 'en' ? 'en' : 'zh-HK';
+  if (
+    event.event_type === 'journal_like' ||
+    event.event_type === 'journal_comment'
+  ) {
+    return {
+      to: target.expo_push_token,
+      title: 'HomeyPaw',
+      body: localizedBodies[locale][event.event_type],
+      sound: 'default',
+      data: { type: 'journal_interaction', notificationId: event.source_id },
+    };
+  }
   if (event.event_type === 'chat_message') {
     // Never include the message body or Pet metadata. Strip control characters
     // and cap the trusted Profile nickname by Unicode code points.

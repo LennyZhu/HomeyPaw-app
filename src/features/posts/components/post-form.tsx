@@ -7,6 +7,7 @@ import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   Linking,
   Platform,
   StyleSheet,
@@ -22,6 +23,8 @@ import { appCapabilities } from '@/config/capabilities';
 import { createStorageImageSource } from '@/features/media/storage-signed-url';
 import { PetDateField } from '@/features/pets/components/pet-date-field';
 import { lightColors, radius, spacing, typography } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
+import { JournalComposer, type ComposerContext } from './journal-composer';
 
 import {
   createEditedPostMediaDraft,
@@ -68,6 +71,7 @@ import {
 } from '../video/post-video-storage';
 
 type PostFormProps = {
+  composer?: ComposerContext;
   initialMedia?: PostMediaDraft[];
   initialVideo?: PostVideoDraft | null;
   initialValues: PostFormValues;
@@ -90,6 +94,7 @@ type PostFormProps = {
 const emptyInitialMedia: PostMediaDraft[] = [];
 
 export function PostForm({
+  composer,
   initialMedia = emptyInitialMedia,
   initialVideo = null,
   initialValues,
@@ -433,13 +438,117 @@ export function PostForm({
       ]
     : [];
 
-  return (
-    <View style={styles.form}>
-      {submitError ? <AppText tone="error">{submitError}</AppText> : null}
-
-      <View style={styles.mediaSection}>
-        {media.length === 0 && !video ? (
-          <>
+  const photoCount = (
+    <AppText
+      accessibilityLabel={t('posts.photos.countAccessibility', {
+        count: media.length,
+        maximum: maximumPostMedia,
+      })}
+      tone="secondary"
+      variant="footnote"
+    >
+      {t('posts.photos.count', {
+        count: media.length,
+        maximum: maximumPostMedia,
+      })}
+    </AppText>
+  );
+  const tiles = (
+    <>
+      {media.map((item, index) => (
+        <View
+          key={item.id}
+          style={[styles.photoTile, composer && styles.thumbnail]}
+        >
+          <Pressable
+            accessibilityLabel={t('posts.photoEditor.editPosition', {
+              position: index + 1,
+            })}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isBusy }}
+            disabled={isBusy}
+            onPress={() => openPhotoEditor(item)}
+            style={({ pressed }) => [
+              styles.photoPressable,
+              pressed && styles.photoPressed,
+            ]}
+          >
+            <Image
+              accessible={false}
+              cachePolicy={item.kind === 'new' ? 'none' : 'disk'}
+              contentFit="cover"
+              recyclingKey={item.id}
+              source={
+                item.kind === 'existing'
+                  ? createStorageImageSource(
+                      postMediaBucket,
+                      item.storagePath,
+                      item.uri,
+                    )
+                  : item.uri
+              }
+              style={styles.photo}
+            />
+          </Pressable>
+          <View pointerEvents="none" style={styles.photoPosition}>
+            <AppText tone="onPrimary" variant="caption">
+              {index + 1}
+            </AppText>
+          </View>
+          <PhotoOverlayAction
+            disabled={isBusy}
+            icon="ellipsis-horizontal"
+            label={t('posts.photos.actions', {
+              position: index + 1,
+            })}
+            onPress={() => setPhotoActionsId(item.id)}
+          />
+        </View>
+      ))}
+      {addPhotoPresentation === 'tile' ? (
+        <Pressable
+          accessibilityLabel={t('posts.media.addPhotosAccessibility')}
+          accessibilityRole="button"
+          accessibilityState={{ busy: isPicking, disabled: isBusy }}
+          disabled={isBusy}
+          onPress={showPhotoSourceMenu}
+          style={({ pressed }) => [
+            styles.addPhotoTile,
+            composer && styles.morePhotos,
+            pressed && styles.pressed,
+            isBusy && styles.disabled,
+          ]}
+        >
+          {isPicking ? (
+            <ActivityIndicator
+              color={composer ? homeColors.text : lightColors.primary}
+            />
+          ) : (
+            <Ionicons
+              color={composer ? homeColors.text : lightColors.primary}
+              name="add"
+              size={28}
+            />
+          )}
+          {!composer ? (
+            <AppText
+              numberOfLines={2}
+              style={styles.addPhotoLabel}
+              tone="brand"
+              variant="subheadline"
+            >
+              {t('posts.media.addPhotos')}
+            </AppText>
+          ) : null}
+        </Pressable>
+      ) : null}
+    </>
+  );
+  const mediaSection = (
+    <View style={composer ? styles.composerMedia : styles.mediaSection}>
+      {media.length === 0 && !video ? (
+        <>
+          {!composer ? (
             <View style={styles.emptyMediaIntro}>
               <AppText variant="subheadline">
                 {t('posts.media.optionalLabel')}
@@ -448,245 +557,279 @@ export function PostForm({
                 {t('posts.media.helper')}
               </AppText>
             </View>
-            <View style={styles.mediaAddActions}>
+          ) : null}
+          <View style={composer ? styles.toolbar : styles.mediaAddActions}>
+            <MediaAddAction
+              accessibilityLabel={t('posts.media.addPhotosAccessibility')}
+              busy={isPicking}
+              disabled={isBusy}
+              compact={!!composer}
+              icon={composer ? 'images-outline' : 'add'}
+              label={
+                composer
+                  ? t('journal.media.photos')
+                  : t('posts.media.addPhotos')
+              }
+              onPress={showPhotoSourceMenu}
+            />
+            {appCapabilities.journalVideoCreationEnabled ? (
               <MediaAddAction
-                accessibilityLabel={t('posts.media.addPhotosAccessibility')}
-                busy={isPicking}
+                accessibilityLabel={t('posts.media.addVideoAccessibility')}
+                busy={isProcessingVideo}
                 disabled={isBusy}
-                icon="add"
-                label={t('posts.media.addPhotos')}
-                onPress={showPhotoSourceMenu}
+                compact={!!composer}
+                icon={composer ? 'videocam-outline' : 'play'}
+                label={
+                  composer
+                    ? t('journal.media.videos')
+                    : t('posts.media.addVideo')
+                }
+                onPress={() => void selectVideo()}
               />
-              {appCapabilities.journalVideoCreationEnabled ? (
-                <MediaAddAction
-                  accessibilityLabel={t('posts.media.addVideoAccessibility')}
-                  busy={isProcessingVideo}
-                  disabled={isBusy}
-                  icon="play"
-                  label={t('posts.media.addVideo')}
-                  onPress={() => void selectVideo()}
-                />
-              ) : null}
-            </View>
-          </>
-        ) : null}
+            ) : null}
+          </View>
+        </>
+      ) : null}
 
-        {media.length > 0 ? (
-          <>
+      {media.length > 0 ? (
+        <>
+          {!composer ? (
             <View style={styles.mediaHeader}>
               <AppText variant="subheadline">{t('posts.fields.media')}</AppText>
-              <AppText
-                accessibilityLabel={t('posts.photos.countAccessibility', {
-                  count: media.length,
-                  maximum: maximumPostMedia,
-                })}
-                tone="secondary"
-                variant="footnote"
-              >
-                {t('posts.photos.count', {
-                  count: media.length,
-                  maximum: maximumPostMedia,
-                })}
-              </AppText>
+              {photoCount}
             </View>
-            <View style={styles.photoGrid}>
-              {media.map((item, index) => (
-                <View key={item.id} style={styles.photoTile}>
-                  <Pressable
-                    accessibilityLabel={t('posts.photoEditor.editPosition', {
-                      position: index + 1,
-                    })}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: isBusy }}
-                    disabled={isBusy}
-                    onPress={() => openPhotoEditor(item)}
-                    style={({ pressed }) => [
-                      styles.photoPressable,
-                      pressed && styles.photoPressed,
-                    ]}
-                  >
-                    <Image
-                      accessible={false}
-                      cachePolicy={item.kind === 'new' ? 'none' : 'disk'}
-                      contentFit="cover"
-                      recyclingKey={item.id}
-                      source={
-                        item.kind === 'existing'
-                          ? createStorageImageSource(
-                              postMediaBucket,
-                              item.storagePath,
-                              item.uri,
-                            )
-                          : item.uri
-                      }
-                      style={styles.photo}
-                    />
-                  </Pressable>
-                  <View style={styles.photoPosition}>
-                    <AppText tone="onPrimary" variant="caption">
-                      {index + 1}
-                    </AppText>
-                  </View>
-                  <PhotoOverlayAction
-                    disabled={isBusy}
-                    icon="ellipsis-horizontal"
-                    label={t('posts.photos.actions', {
-                      position: index + 1,
-                    })}
-                    onPress={() => setPhotoActionsId(item.id)}
-                  />
-                </View>
-              ))}
-              {addPhotoPresentation === 'tile' ? (
-                <Pressable
-                  accessibilityLabel={t('posts.media.addPhotosAccessibility')}
-                  accessibilityRole="button"
-                  accessibilityState={{ busy: isPicking, disabled: isBusy }}
-                  disabled={isBusy}
-                  onPress={showPhotoSourceMenu}
-                  style={({ pressed }) => [
-                    styles.addPhotoTile,
-                    pressed && styles.pressed,
-                    isBusy && styles.disabled,
-                  ]}
-                >
-                  {isPicking ? (
-                    <ActivityIndicator color={lightColors.primary} />
-                  ) : (
-                    <Ionicons
-                      color={lightColors.primary}
-                      name="add"
-                      size={28}
-                    />
-                  )}
-                  <AppText
-                    numberOfLines={2}
-                    style={styles.addPhotoLabel}
-                    tone="brand"
-                    variant="subheadline"
-                  >
-                    {t('posts.media.addPhotos')}
-                  </AppText>
-                </Pressable>
-              ) : null}
-            </View>
-            <View style={styles.photoMediaFooter}>
-              {appCapabilities.journalVideoCreationEnabled ? (
-                <Pressable
-                  accessibilityLabel={t('posts.media.switchToVideo')}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: isBusy }}
-                  disabled={isBusy}
-                  onPress={() => void selectVideo()}
-                  style={({ pressed }) => [
-                    styles.mediaSwitchAction,
-                    pressed && styles.pressed,
-                    isBusy && styles.disabled,
-                  ]}
-                >
-                  <AppText tone="secondary" variant="footnote">
-                    {t('posts.media.switchToVideo')}
-                  </AppText>
-                </Pressable>
-              ) : null}
-            </View>
-          </>
-        ) : null}
-
-        {video ? (
-          <>
-            <AppText variant="subheadline">{t('posts.fields.media')}</AppText>
-            <View style={styles.videoCard}>
-              <Image
-                accessible={false}
-                cachePolicy={video.kind === 'new' ? 'none' : 'memory-disk'}
-                contentFit="cover"
-                source={videoDraftThumbnailUri(video)}
-                style={styles.videoThumbnail}
-              />
-              <View style={styles.videoOverlay} pointerEvents="none">
-                <Ionicons color={lightColors.onPrimary} name="play" size={26} />
-              </View>
-              <View style={styles.videoDuration} pointerEvents="none">
-                <AppText tone="onPrimary" variant="caption">
-                  {formatVideoDuration(video.durationMs)}
-                </AppText>
-              </View>
-            </View>
-            <View style={styles.videoPreviewActions}>
-              {appCapabilities.journalVideoCreationEnabled ? (
-                <Pressable
-                  accessibilityLabel={t('posts.video.replace')}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: isBusy }}
-                  disabled={isBusy}
-                  onPress={() => void selectVideo()}
-                  style={({ pressed }) => [
-                    styles.previewAction,
-                    pressed && styles.pressed,
-                    isBusy && styles.disabled,
-                  ]}
-                >
-                  <AppText tone="brand" variant="subheadline">
-                    {t('posts.video.replace')}
-                  </AppText>
-                </Pressable>
-              ) : null}
+          ) : null}
+          {composer ? (
+            <ScrollView
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.strip}
+            >
+              {tiles}
+            </ScrollView>
+          ) : (
+            <View style={styles.photoGrid}>{tiles}</View>
+          )}
+          <View
+            style={[styles.photoMediaFooter, composer && styles.stripFooter]}
+          >
+            {composer ? photoCount : null}
+            {appCapabilities.journalVideoCreationEnabled ? (
               <Pressable
-                accessibilityLabel={t('posts.video.remove')}
+                accessibilityLabel={t('posts.media.switchToVideo')}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: isBusy }}
                 disabled={isBusy}
-                onPress={removeVideo}
+                onPress={() => void selectVideo()}
+                style={({ pressed }) => [
+                  styles.mediaSwitchAction,
+                  pressed && styles.pressed,
+                  isBusy && styles.disabled,
+                ]}
+              >
+                <AppText tone="secondary" variant="footnote">
+                  {t('posts.media.switchToVideo')}
+                </AppText>
+              </Pressable>
+            ) : null}
+          </View>
+        </>
+      ) : null}
+
+      {video ? (
+        <>
+          {!composer ? (
+            <AppText variant="subheadline">{t('posts.fields.media')}</AppText>
+          ) : null}
+          <View style={[styles.videoCard, composer && styles.composerVideo]}>
+            <Image
+              accessible={false}
+              cachePolicy={video.kind === 'new' ? 'none' : 'memory-disk'}
+              contentFit="cover"
+              source={videoDraftThumbnailUri(video)}
+              style={styles.videoThumbnail}
+            />
+            <View style={styles.videoOverlay} pointerEvents="none">
+              <Ionicons color={lightColors.onPrimary} name="play" size={26} />
+            </View>
+            <View style={styles.videoDuration} pointerEvents="none">
+              <AppText tone="onPrimary" variant="caption">
+                {formatVideoDuration(video.durationMs)}
+              </AppText>
+            </View>
+          </View>
+          <View style={styles.videoPreviewActions}>
+            {appCapabilities.journalVideoCreationEnabled ? (
+              <Pressable
+                accessibilityLabel={t('posts.video.replace')}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isBusy }}
+                disabled={isBusy}
+                onPress={() => void selectVideo()}
                 style={({ pressed }) => [
                   styles.previewAction,
                   pressed && styles.pressed,
                   isBusy && styles.disabled,
                 ]}
               >
-                <AppText tone="error" variant="subheadline">
-                  {t('posts.video.remove')}
+                <AppText
+                  style={composer && styles.neutral}
+                  tone="brand"
+                  variant="subheadline"
+                >
+                  {t('posts.video.replace')}
                 </AppText>
               </Pressable>
-            </View>
-          </>
-        ) : null}
-
-        {isProcessingVideo ? (
-          <View style={styles.processingRow}>
-            <AppText accessibilityLiveRegion="polite" tone="secondary">
-              {t('posts.video.processing', {
-                progress: Math.round((videoProgress ?? 0) * 100),
-              })}
-            </AppText>
+            ) : null}
             <Pressable
-              accessibilityLabel={t('common.cancel')}
+              accessibilityLabel={t('posts.video.remove')}
               accessibilityRole="button"
-              onPress={cancelVideoProcessing}
+              accessibilityState={{ disabled: isBusy }}
+              disabled={isBusy}
+              onPress={removeVideo}
+              style={({ pressed }) => [
+                styles.previewAction,
+                pressed && styles.pressed,
+                isBusy && styles.disabled,
+              ]}
             >
-              <AppText tone="brand">{t('common.cancel')}</AppText>
+              <AppText tone="error" variant="subheadline">
+                {t('posts.video.remove')}
+              </AppText>
             </Pressable>
           </View>
-        ) : null}
-        {permissionNotice ? (
-          <AppText tone="warning" variant="footnote">
-            {permissionNotice}
-          </AppText>
-        ) : null}
-        {mediaError ? (
-          <AppText tone="error" variant="footnote">
-            {mediaError}
-          </AppText>
-        ) : null}
-        {showPhotoSettings ? (
-          <AppButton
-            label={t('posts.photos.openSettings')}
-            onPress={() => void Linking.openSettings()}
-            variant="ghost"
-          />
-        ) : null}
-      </View>
+        </>
+      ) : null}
 
+      {isProcessingVideo ? (
+        <View style={styles.processingRow}>
+          <AppText accessibilityLiveRegion="polite" tone="secondary">
+            {t('posts.video.processing', {
+              progress: Math.round((videoProgress ?? 0) * 100),
+            })}
+          </AppText>
+          <Pressable
+            accessibilityLabel={t('common.cancel')}
+            accessibilityRole="button"
+            onPress={cancelVideoProcessing}
+          >
+            <AppText style={composer && styles.neutral} tone="brand">
+              {t('common.cancel')}
+            </AppText>
+          </Pressable>
+        </View>
+      ) : null}
+      {permissionNotice ? (
+        <AppText tone="warning" variant="footnote">
+          {permissionNotice}
+        </AppText>
+      ) : null}
+      {mediaError ? (
+        <AppText tone="error" variant="footnote">
+          {mediaError}
+        </AppText>
+      ) : null}
+      {showPhotoSettings ? (
+        <AppButton
+          label={t('posts.photos.openSettings')}
+          onPress={() => void Linking.openSettings()}
+          variant="ghost"
+        />
+      ) : null}
+    </View>
+  );
+  const progressControls = (
+    <>
+      {progress ? (
+        <AppText accessibilityLiveRegion="polite" tone="secondary">
+          {progress.stage === 'saving'
+            ? t('posts.progress.saving')
+            : progress.stage === 'video-uploading'
+              ? t('posts.video.uploading', {
+                  progress: Math.round(progress.progress * 100),
+                })
+              : t(`posts.progress.${progress.stage}`, {
+                  completed: progress.completed,
+                  total: progress.total,
+                })}
+        </AppText>
+      ) : null}
+      {progress?.stage === 'video-uploading' && onCancelPublish ? (
+        <AppButton
+          label={t('common.cancel')}
+          onPress={onCancelPublish}
+          variant="ghost"
+        />
+      ) : null}
+    </>
+  );
+  const dialogs = (
+    <>
+      <PostComposerActionModal
+        actions={photoSourceActions}
+        onCancel={() => setPhotoSourceMenuVisible(false)}
+        title={t('posts.photos.sourceTitle')}
+        visible={photoSourceMenuVisible}
+      />
+      {photoActionsItem ? (
+        <PostComposerActionModal
+          actions={photoTileActions}
+          onCancel={() => setPhotoActionsId(null)}
+          title={t('posts.photos.actions', {
+            position: photoActionsIndex + 1,
+          })}
+          visible
+        />
+      ) : null}
+      {editorDraft ? (
+        <PostPhotoEditor
+          draft={editorDraft}
+          onCancel={() => setEditorDraft(null)}
+          onDone={applyPhotoEdit}
+        />
+      ) : null}
+    </>
+  );
+
+  if (composer) {
+    return (
+      <>
+        <JournalComposer
+          context={composer}
+          control={control}
+          disabled={submitDisabled || isBusy}
+          submitting={isSubmitting}
+          submitLabel={submitLabel}
+          hasMedia={media.length > 0 || Boolean(video)}
+          onPublish={() => void submit()}
+          media={mediaSection}
+          status={
+            progress || submitError ? (
+              <View style={styles.status}>
+                {submitError ? (
+                  <AppText
+                    accessibilityRole="alert"
+                    tone="error"
+                    variant="footnote"
+                  >
+                    {submitError}
+                  </AppText>
+                ) : null}
+                {progressControls}
+              </View>
+            ) : null
+          }
+        />
+        {dialogs}
+      </>
+    );
+  }
+
+  return (
+    <View style={styles.form}>
+      {submitError ? <AppText tone="error">{submitError}</AppText> : null}
+      {mediaSection}
       <Controller
         control={control}
         name="content"
@@ -767,29 +910,7 @@ export function PostForm({
         )}
       />
 
-      {progress ? (
-        <AppText accessibilityLiveRegion="polite" tone="secondary">
-          {progress.stage === 'saving'
-            ? t('posts.progress.saving')
-            : progress.stage === 'video-uploading'
-              ? t('posts.video.uploading', {
-                  progress: Math.round(progress.progress * 100),
-                })
-              : t(`posts.progress.${progress.stage}`, {
-                  completed: progress.completed,
-                  total: progress.total,
-                })}
-        </AppText>
-      ) : null}
-
-      {progress?.stage === 'video-uploading' && onCancelPublish ? (
-        <AppButton
-          label={t('common.cancel')}
-          onPress={onCancelPublish}
-          variant="ghost"
-        />
-      ) : null}
-
+      {progressControls}
       <AppButton
         disabled={submitDisabled}
         label={submitLabel}
@@ -797,31 +918,7 @@ export function PostForm({
         onPress={() => void submit()}
       />
 
-      <PostComposerActionModal
-        actions={photoSourceActions}
-        onCancel={() => setPhotoSourceMenuVisible(false)}
-        title={t('posts.photos.sourceTitle')}
-        visible={photoSourceMenuVisible}
-      />
-
-      {photoActionsItem ? (
-        <PostComposerActionModal
-          actions={photoTileActions}
-          onCancel={() => setPhotoActionsId(null)}
-          title={t('posts.photos.actions', {
-            position: photoActionsIndex + 1,
-          })}
-          visible
-        />
-      ) : null}
-
-      {editorDraft ? (
-        <PostPhotoEditor
-          draft={editorDraft}
-          onCancel={() => setEditorDraft(null)}
-          onDone={applyPhotoEdit}
-        />
-      ) : null}
+      {dialogs}
     </View>
   );
 }
@@ -832,6 +929,7 @@ function formatVideoDuration(durationMs: number) {
 }
 
 function MediaAddAction({
+  compact,
   accessibilityLabel,
   busy,
   disabled,
@@ -840,6 +938,7 @@ function MediaAddAction({
   onPress,
 }: {
   accessibilityLabel: string;
+  compact: boolean;
   busy: boolean;
   disabled: boolean;
   icon: keyof typeof Ionicons.glyphMap;
@@ -854,18 +953,24 @@ function MediaAddAction({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.mediaAddAction,
+        compact ? styles.tool : styles.mediaAddAction,
         pressed && styles.pressed,
         disabled && styles.disabled,
       ]}
     >
       {busy ? (
-        <ActivityIndicator color={lightColors.primary} />
+        <ActivityIndicator
+          color={compact ? homeColors.text : lightColors.primary}
+        />
       ) : (
-        <Ionicons color={lightColors.primary} name={icon} size={20} />
+        <Ionicons
+          color={compact ? homeColors.text : lightColors.primary}
+          name={icon}
+          size={compact ? 22 : 20}
+        />
       )}
       <AppText
-        style={styles.mediaAddActionLabel}
+        style={[styles.mediaAddActionLabel, compact && styles.toolText]}
         tone="brand"
         variant="subheadline"
       >
@@ -931,6 +1036,38 @@ function PostTextField({ label, error, style, ...props }: PostTextFieldProps) {
 }
 
 const styles = StyleSheet.create({
+  composerMedia: { gap: 4, paddingBottom: 10 },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 22 },
+  tool: {
+    minHeight: 44,
+    minWidth: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: '100%',
+  },
+  toolText: { color: homeColors.controlSecondaryText, fontSize: 14 },
+  neutral: { color: homeColors.text },
+  strip: { gap: 8 },
+  stripFooter: { justifyContent: 'space-between' },
+  thumbnail: {
+    width: 112,
+    height: 112,
+    borderRadius: 12,
+    backgroundColor: homeColors.controlSurface,
+  },
+  morePhotos: {
+    width: 112,
+    height: 112,
+    borderRadius: 12,
+    borderWidth: 0,
+    backgroundColor: homeColors.controlSurface,
+  },
+  composerVideo: {
+    backgroundColor: homeColors.controlSurface,
+    borderRadius: 12,
+  },
+  status: { paddingHorizontal: 18, paddingVertical: 6 },
   form: {
     gap: spacing.xl,
   },
@@ -965,6 +1102,7 @@ const styles = StyleSheet.create({
   },
   mediaAddActionLabel: { flexShrink: 1, textAlign: 'center' },
   mediaHeader: {
+    flexWrap: 'wrap',
     minHeight: 44,
     alignItems: 'center',
     flexDirection: 'row',
@@ -1086,6 +1224,9 @@ const styles = StyleSheet.create({
     opacity: 0.62,
   },
   processingRow: {
+    flexWrap: 'wrap',
+    columnGap: spacing.sm,
+    rowGap: spacing.xs,
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',

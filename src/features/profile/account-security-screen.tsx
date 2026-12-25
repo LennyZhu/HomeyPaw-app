@@ -1,22 +1,28 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { IconButton } from '@/components/icon-button';
+import { SettingsRow } from '@/components/settings-row';
 import { Screen } from '@/components/screen';
 import { useAuth } from '@/features/auth/auth-context';
 import { familyLabel } from '@/features/family/family-label';
 import { useFamilies } from '@/features/family/family-queries';
 import { usePets } from '@/features/pets/pet-queries';
 import { requireSupabase } from '@/lib/supabase/client';
-import { lightColors, radius, spacing } from '@/theme';
+import { homeColors } from '@/theme/home-and-tabs';
 
 export default function AccountSecurityScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
+  const { bottom } = useSafeAreaInsets();
+  const email = user?.email ?? t('profile.emailUnavailable');
   const familiesQuery = useFamilies();
   const petsQuery = usePets();
   const ownedFamily = familiesQuery.data?.find(
@@ -112,134 +118,221 @@ export default function AccountSecurityScreen() {
   };
 
   return (
-    <Screen contentContainerStyle={styles.content} scroll>
-      <AppText accessibilityRole="header" variant="largeTitle">
-        {t('accountSecurity.title')}
-      </AppText>
-      <AppText style={styles.subtitle} tone="secondary">
-        {t('accountSecurity.subtitle')}
-      </AppText>
+    <Screen style={styles.screen} contentContainerStyle={styles.content}>
+      <View style={styles.header}>
+        <IconButton
+          accessibilityLabel={t('common.back')}
+          icon="chevron-back"
+          color={homeColors.text}
+          size={26}
+          style={styles.back}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.navigate('/profile')
+          }
+        />
+        <AppText accessibilityRole="header" style={styles.title}>
+          {t('accountSecurity.title')}
+        </AppText>
+        <View style={styles.spacer} />
+      </View>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scroll, { paddingBottom: bottom + 24 }]}
+      >
+        <View style={styles.section}>
+          <AppText accessibilityRole="header" style={styles.sectionTitle}>
+            {t('auth.fields.email')}
+          </AppText>
+          <View style={[styles.group, styles.identity]}>
+            <Ionicons
+              accessible={false}
+              name="mail-outline"
+              size={22}
+              color={homeColors.controlText}
+            />
+            <AppText style={styles.email} accessibilityLabel={email}>
+              {email}
+            </AppText>
+          </View>
+        </View>
 
-      <View style={styles.dangerZone}>
-        <AppText tone="error" variant="footnote">
-          {t('accountSecurity.dangerZone')}
-        </AppText>
-        <AppText variant="headline">
-          {t('accountSecurity.deleteAction')}
-        </AppText>
-        <AppText tone="secondary">
-          {t('accountSecurity.deleteDescription')}
-        </AppText>
-        {deleteError ? <AppText tone="error">{deleteError}</AppText> : null}
         {ownerBlocked ? (
-          <View style={styles.ownerResolution}>
-            <AppText variant="headline">
+          <View style={[styles.group, styles.resolution]}>
+            <AppText accessibilityRole="alert" style={styles.heading}>
               {t('accountSecurity.ownsFamilyTitle')}
             </AppText>
-            <AppText>{t('accountSecurity.ownsFamilyBody')}</AppText>
+            <AppText style={styles.detail} tone="secondary">
+              {t('accountSecurity.ownsFamilyBody')}
+            </AppText>
             {ownedFamily ? (
-              <View style={styles.ownedFamily}>
-                <AppText>
-                  {familyLabel(ownedFamily, petsQuery.data ?? [], t)}
-                </AppText>
-                <AppButton
+              <View style={styles.divider}>
+                <SettingsRow
+                  neutral
+                  last
+                  icon="people-outline"
                   label={t('family.lifecycle.manage')}
+                  subtitle={familyLabel(ownedFamily, petsQuery.data ?? [], t)}
                   onPress={() => router.push('/families')}
-                  variant="secondary"
                 />
               </View>
             ) : null}
             {familiesQuery.isError || petsQuery.isError ? (
-              <AppText tone="error">{t('family.lifecycle.loadError')}</AppText>
+              <AppText
+                accessibilityRole="alert"
+                style={styles.error}
+                tone="error"
+              >
+                {t('family.lifecycle.loadError')}
+              </AppText>
             ) : null}
           </View>
         ) : null}
-        {Platform.OS === 'web' && webConfirmationStep > 0 ? (
-          <View style={styles.webConfirmation}>
-            <AppText variant="headline">
-              {webConfirmationStep === 1
-                ? t('accountSecurity.confirmTitle')
-                : t('accountSecurity.finalConfirmTitle')}
-            </AppText>
-            <AppText>
-              {webConfirmationStep === 1
-                ? t('accountSecurity.confirmBody')
-                : t('accountSecurity.finalConfirmBody')}
-            </AppText>
-            <View style={styles.webConfirmationActions}>
-              <AppButton
-                disabled={isDeleting}
-                label={t('common.cancel')}
-                onPress={() => setWebConfirmationStep(0)}
-                variant="secondary"
+
+        <View style={styles.section}>
+          <AppText accessibilityRole="header" style={styles.sectionTitle}>
+            {t('accountSecurity.dangerZone')}
+          </AppText>
+          <View style={styles.group}>
+            {Platform.OS === 'web' && webConfirmationStep > 0 ? (
+              <View style={styles.confirmation}>
+                <AppText style={styles.heading} accessibilityRole="header">
+                  {webConfirmationStep === 1
+                    ? t('accountSecurity.confirmTitle')
+                    : t('accountSecurity.finalConfirmTitle')}
+                </AppText>
+                <AppText style={styles.detail}>
+                  {webConfirmationStep === 1
+                    ? t('accountSecurity.confirmBody')
+                    : t('accountSecurity.finalConfirmBody')}
+                </AppText>
+                <View style={styles.actions}>
+                  <AppButton
+                    disabled={isDeleting}
+                    label={t('common.cancel')}
+                    onPress={() => setWebConfirmationStep(0)}
+                    variant="secondary"
+                    style={styles.cancel}
+                  />
+                  <AppButton
+                    label={
+                      webConfirmationStep === 1
+                        ? t('common.continue')
+                        : t('accountSecurity.deleteAction')
+                    }
+                    loading={isDeleting}
+                    onPress={() => {
+                      if (webConfirmationStep === 1) {
+                        setWebConfirmationStep(2);
+                      } else {
+                        void deleteAccount();
+                      }
+                    }}
+                    variant="danger"
+                    style={styles.confirmDelete}
+                  />
+                </View>
+              </View>
+            ) : (
+              <SettingsRow
+                neutral
+                danger
+                last
+                icon="trash-outline"
+                accessibilityLabel={`${t('accountSecurity.dangerZone')}: ${t('accountSecurity.deleteAction')}`}
+                label={t('accountSecurity.deleteAction')}
+                busy={isDeleting}
+                onPress={confirmDeletion}
               />
-              <AppButton
-                label={
-                  webConfirmationStep === 1
-                    ? t('common.continue')
-                    : t('accountSecurity.deleteAction')
-                }
-                loading={isDeleting}
-                onPress={() => {
-                  if (webConfirmationStep === 1) {
-                    setWebConfirmationStep(2);
-                  } else {
-                    void deleteAccount();
-                  }
-                }}
-                variant="danger"
-              />
-            </View>
+            )}
           </View>
-        ) : (
-          <AppButton
-            accessibilityLabel={`${t('accountSecurity.dangerZone')}: ${t('accountSecurity.deleteAction')}`}
-            label={t('accountSecurity.deleteAction')}
-            loading={isDeleting}
-            onPress={confirmDeletion}
-            style={styles.deleteButton}
-            variant="danger"
-          />
-        )}
-      </View>
+          <AppText style={styles.note} tone="secondary">
+            {t('accountSecurity.deleteDescription')}
+          </AppText>
+          {deleteError ? (
+            <AppText
+              accessibilityRole="alert"
+              style={[styles.note, styles.error]}
+              tone="error"
+              variant="footnote"
+            >
+              {deleteError}
+            </AppText>
+          ) : null}
+        </View>
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingTop: spacing.md,
+  screen: { backgroundColor: homeColors.background },
+  content: { paddingHorizontal: 0 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 56,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
-  subtitle: {
-    marginTop: spacing.sm,
+  back: { backgroundColor: 'transparent' },
+  spacer: { width: 44 },
+  title: {
+    flex: 1,
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '600',
+    textAlign: 'center',
+    color: homeColors.text,
   },
-  dangerZone: {
-    gap: spacing.md,
-    backgroundColor: lightColors.surface,
-    borderColor: lightColors.border,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginTop: spacing.huge,
-    padding: spacing.xl,
+  scroll: { paddingHorizontal: 20, paddingTop: 12, gap: 24 },
+  section: { gap: 7 },
+  sectionTitle: {
+    marginHorizontal: 16,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: homeColors.secondaryText,
   },
-  deleteButton: {
-    alignSelf: 'flex-start',
-    marginTop: spacing.xs,
+  group: {
+    backgroundColor: homeColors.surface,
+    borderRadius: 18,
+    paddingHorizontal: 16,
   },
-  webConfirmation: {
-    gap: spacing.md,
-    borderTopColor: lightColors.border,
+  identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    minHeight: 56,
+    paddingVertical: 14,
+  },
+  email: {
+    flex: 1,
+    minWidth: 0,
+    color: homeColors.text,
+    fontSize: 16,
+    lineHeight: 23,
+  },
+  resolution: { paddingTop: 16, paddingBottom: 8, gap: 10 },
+  heading: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+    color: homeColors.text,
+  },
+  detail: { fontSize: 14, lineHeight: 21, color: homeColors.secondaryText },
+  divider: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: spacing.lg,
+    borderTopColor: homeColors.border,
   },
-  webConfirmationActions: {
-    gap: spacing.md,
+  note: {
+    marginHorizontal: 16,
+    fontSize: 13,
+    lineHeight: 19,
+    color: homeColors.secondaryText,
   },
-  ownerResolution: {
-    gap: spacing.md,
-    borderTopColor: lightColors.border,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: spacing.lg,
-  },
-  ownedFamily: { gap: spacing.sm, paddingVertical: spacing.sm },
+  error: { color: homeColors.danger, paddingBottom: 8 },
+  confirmation: { paddingVertical: 16, gap: 12 },
+  actions: { gap: 10, marginTop: 4 },
+  cancel: { backgroundColor: homeColors.controlSurface },
+  confirmDelete: { backgroundColor: homeColors.danger },
 });
