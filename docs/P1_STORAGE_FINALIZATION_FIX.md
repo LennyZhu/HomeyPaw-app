@@ -208,5 +208,3 @@ complete SQL file, verify both file/source hashes and target, and submit its
 contents once through the existing verified Production management connection.
 Do not rebuild or manually splice SQL at execution time. If it fails, confirm
 rollback and stop; if it succeeds but has a safety anomaly, report and stop.
-
-

@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import {
+  chatKeys,
+  shouldClearFamilyChatQuery,
+} from '../src/features/chat/chat-scope.ts';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -212,7 +216,25 @@ console.log(
   'PASS: persisted stores, app-wide reconciliation, logout, and revoked-Family cleanup are wired.',
 );
 
-assert.match(chatQueries, /petId/u);
+// The Family room survives pet changes. Only the user and Family own its cache.
+assert.doesNotMatch(chatQueries, /\bpetId\b|target_pet_id|\.eq\('pet_id'/u);
+for (const rpc of [
+  'get_family_chat_messages_page',
+  'get_family_chat_members',
+  'send_family_chat_message',
+  'get_family_chat_unread_count',
+  'get_family_chat_channel_version',
+]) {
+  const call = chatQueries.split(`'${rpc}'`)[1]?.split('}')[0];
+  assert.match(call ?? '', /target_family_id:\s*familyId\b/u, rpc);
+}
+for (const name of ['messages', 'members', 'version', 'unread']) {
+  assert.ok(chatQueries.includes(`chatKeys.${name}(user?.id, familyId`));
+  const key = chatKeys[name]('user-a', familyA.id);
+  assert.equal(shouldClearFamilyChatQuery(key, 'user-a', familyA.id), true);
+  assert.equal(shouldClearFamilyChatQuery(key, 'user-b', familyA.id), false);
+  assert.equal(shouldClearFamilyChatQuery(key, 'user-a', familyB.id), false);
+}
 assert.doesNotMatch(chatQueries, /familyKeys/u);
 assert.match(scheduleQueries, /petId/u);
 assert.doesNotMatch(scheduleQueries, /familyKeys/u);
@@ -221,7 +243,7 @@ assert.match(careQueries, /petId/u);
 assert.match(healthScreen, /currentPet/u);
 assert.match(packageJson, /verify:multi-pet-family-phase-c1/u);
 console.log(
-  'PASS: Chat, Schedule, Journal, Care, and Health remain Pet-scoped.',
+  'PASS: Chat is Family-scoped and account-isolated. Schedule, Journal, Care, and Health remain Pet-scoped.',
 );
 
 const localUrl = process.env.SUPABASE_LOCAL_URL?.trim();

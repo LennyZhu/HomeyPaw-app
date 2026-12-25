@@ -77,12 +77,12 @@ but cannot replace, independent project identity verification. The 90-minute
 forward does not reject Production at installation time: directory/manifest
 isolation is mandatory. **Production must execute none of these four files.**
 
-| Version | File in this directory | Deployment | SHA-256 |
-| --- | --- | --- | --- |
-| `20261025143824` | `20261025143824_family_billing_test_window_guards.sql` | Verified | `a71b2b0925166535369e74a7e0d1bee9bd03ed30b13d9fb315bd1cdc156816b7` |
-| `20261026051034` | `20261026051034_family_billing_app_review_access.sql` | Verified | `591aa2265c01f91de1e1529b2926eb5c3e92dc16e66dc223ccf0403dc980dd5e` |
-| `20261026074212` | `20261026074212_family_billing_abandoned_intent.sql` | Verified | `abb9cad7ee95f04999ef66a90c5cd4dffe8c82f747218c97095c22b0eb7732e6` |
-| `20261031141904` | `20261031141904_family_billing_yearly_abandonment.sql` | Verified | `9431e8e34c144d4b747825e70a3a8373aa6f2c7d78febdb2c75cfd1c63bfb2a6` |
+| Version          | File in this directory                                 | Deployment | SHA-256                                                            |
+| ---------------- | ------------------------------------------------------ | ---------- | ------------------------------------------------------------------ |
+| `20261025143824` | `20261025143824_family_billing_test_window_guards.sql` | Verified   | `a71b2b0925166535369e74a7e0d1bee9bd03ed30b13d9fb315bd1cdc156816b7` |
+| `20261026051034` | `20261026051034_family_billing_app_review_access.sql`  | Verified   | `591aa2265c01f91de1e1529b2926eb5c3e92dc16e66dc223ccf0403dc980dd5e` |
+| `20261026074212` | `20261026074212_family_billing_abandoned_intent.sql`   | Verified   | `abb9cad7ee95f04999ef66a90c5cd4dffe8c82f747218c97095c22b0eb7732e6` |
+| `20261031141904` | `20261031141904_family_billing_yearly_abandonment.sql` | Verified   | `9431e8e34c144d4b747825e70a3a8373aa6f2c7d78febdb2c75cfd1c63bfb2a6` |
 
 On 2026-10-26, the first file moved from the default migration directory to this
 directory with identical bytes, filename, version and SHA-256. No deployed SQL

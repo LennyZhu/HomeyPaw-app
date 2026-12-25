@@ -29,6 +29,7 @@ update public.care_shift_tasks set status='canceled',canceled_at=clock_timestamp
 -- this disposable database, which the verifier always drops.
 begin;
 set local role authenticated;
+set local request.headers='{"x-homeypaw-platform":"ios","x-homeypaw-app-version":"1.3.0","x-homeypaw-build":"10"}';
 set local request.jwt.claim.role='authenticated';
 select set_config('request.jwt.claim.sub',public.rv2_id('owner')::text,true);
 select * from public.complete_care_shift_task_v2(public.ct_id('completion-planned'),public.ct_id('log-planned'),public.ct_id('item-planned'),((current_date-1)+time '13:00') at time zone 'Asia/Hong_Kong');
@@ -82,8 +83,14 @@ select public.ct_error($q$select public.update_care_log(public.ct_id('log-custom
 select set_config('request.jwt.claim.sub',public.rv2_id('member')::text,true);
 -- Force a zone on the opposite side of midnight from UTC to exercise server-now local_date.
 reset role;
+set local request.headers='';
+set local request.jwt.claim.role='';
+set local request.jwt.claim.sub='';
 update public.care_tasks set time_zone=case when extract(hour from clock_timestamp() at time zone 'UTC')<12 then 'Etc/GMT+12' else 'Etc/GMT-14' end where id=public.ct_id('member');
 set local role authenticated;
+set local request.headers='{"x-homeypaw-platform":"ios","x-homeypaw-app-version":"1.3.0","x-homeypaw-build":"10"}';
+set local request.jwt.claim.role='authenticated';
+select set_config('request.jwt.claim.sub',public.rv2_id('member')::text,true);
 select * from public.complete_care_task_v2(public.ct_id('completion-member'),public.ct_id('log-member'),public.ct_id('member'),((current_date-1)+time '13:00') at time zone 'Asia/Hong_Kong',null);
 select public.ct_assert((select l.local_date=(l.occurred_at at time zone l.time_zone)::date and l.local_date<>(l.occurred_at at time zone 'UTC')::date and l.occurred_at=c.completed_at from public.care_logs l join public.care_task_completions c on c.care_log_id=l.id where l.id=public.ct_id('log-member')),'direct v2 server-now across UTC midnight');
 select public.ct_error($q$select public.update_care_log(public.ct_id('log-custom'),clock_timestamp(),'Asia/Hong_Kong',null,null)$q$,'42501');

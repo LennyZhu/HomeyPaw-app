@@ -1,3 +1,4 @@
+import { withPlusFamily } from './lib/plus-family-fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -30,13 +31,7 @@ const args = (db, user = 'postgres') => [
 ];
 const query = (sql, db = database, user = 'postgres') =>
   execFileSync('docker', args(db, user), {
-    input:
-      db === database && user === 'postgres'
-        ? `set homeypaw.pre_cutover_migration_bypass='on';
-         set request.jwt.claim.role='service_role';
-         set request.headers='{"x-homeypaw-platform":"ios","x-homeypaw-app-version":"1.2.0","x-homeypaw-build":"9"}';
-         ${sql}`
-        : sql,
+    input: sql,
     encoding: 'utf8',
     timeout: 60_000,
     maxBuffer: 16 * 1024 * 1024,
@@ -122,6 +117,11 @@ try {
   // Realtime functions, using the local built-in admin only in the scratch DB.
   // Application migration/fixtures still run as postgres, as on the dev DB.
   query(schema, database, 'supabase_admin');
+  // Schema-only copies contain no policy rows. Seed the open release state
+  // in the disposable DB so that client tests run without migration bypass.
+  query(
+    'insert into private.pre_cutover_release_lock(singleton,enabled) values(true,false);',
+  );
   // Family/Owner creation is one transaction, matching the production RPC's
   // deferred exactly-one-Owner constraint.
   // In applied mode the schema-only clone already contains the migration.
@@ -129,7 +129,7 @@ try {
   // re-enable it before exercising new messages and every existing SQL test.
   query(`begin;
     ${applied ? 'alter table public.chat_messages disable trigger enqueue_chat_message_notification;' : ''}
-    ${read('scripts/sql/family-chat-push-before.sql')}
+    ${withPlusFamily(read('scripts/sql/family-chat-push-before.sql'), 'push_test_id')}
     ${applied ? 'alter table public.chat_messages enable trigger enqueue_chat_message_notification;' : ''}
     commit;`);
   if (!applied) query(migration);
@@ -142,7 +142,7 @@ try {
 
   // New Chat events created through the actual RPC, then claimed by independent
   // PostgreSQL worker sessions while the first deliberately retains its lease lock.
-  query(`set request.jwt.claim.role='authenticated';
+  query(`set role authenticated; set request.headers='{"x-homeypaw-platform":"ios","x-homeypaw-app-version":"1.2.0","x-homeypaw-build":"9"}'; set request.jwt.claim.role='authenticated';
     select set_config('request.jwt.claim.sub',public.push_test_id('owner')::text,false);
     select public.send_family_chat_message(public.push_test_id('family'),gen_random_uuid(),'concurrency A');
     select public.send_family_chat_message(public.push_test_id('family'),gen_random_uuid(),'concurrency B');`);
@@ -154,7 +154,7 @@ try {
         ...args(database),
         '-c',
         `begin;
-      set local homeypaw.pre_cutover_migration_bypass='on';
+      set local role service_role;
     set local request.jwt.claim.role='service_role';
       select event_id from public.claim_family_notification_event();
       select pg_sleep(${hold}); commit;`,
@@ -182,7 +182,7 @@ try {
           ...args(database),
           '-c',
           `begin;
-    set local homeypaw.pre_cutover_migration_bypass='on';
+    set local role service_role;
     set local request.jwt.claim.role='service_role';
     select delivery_id from public.claim_family_notification_targets('${eventId}'::uuid);
     select pg_sleep(0.3); commit;`,

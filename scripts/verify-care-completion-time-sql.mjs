@@ -1,3 +1,4 @@
+import { withPlusFamily } from './lib/plus-family-fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -12,9 +13,7 @@ const nowMigration =
   'supabase/migrations/20261014070450_care_completion_server_now.sql';
 const read = (path) =>
   readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const prefix = `set homeypaw.pre_cutover_migration_bypass='on';
-set request.jwt.claim.role='service_role';
-set request.headers='{"x-homeypaw-platform":"ios","x-homeypaw-app-version":"1.3.0","x-homeypaw-build":"10"}';`;
+const prefix = `set request.headers='{"x-homeypaw-platform":"ios","x-homeypaw-app-version":"1.3.0","x-homeypaw-build":"10"}';`;
 const args = (db = database, user = 'postgres') => [
   'exec',
   '-i',
@@ -32,7 +31,7 @@ const args = (db = database, user = 'postgres') => [
 ];
 const query = (sql, db = database, user = 'postgres') =>
   execFileSync('docker', args(db, user), {
-    input: db === database && user === 'postgres' ? `${prefix}\n${sql}` : sql,
+    input: sql,
     encoding: 'utf8',
     timeout: 60_000,
     maxBuffer: 32 * 1024 * 1024,
@@ -93,8 +92,13 @@ try {
   ]);
   created = true;
   query(schema, database, 'supabase_admin');
+  // Schema-only copies contain no policy rows. Seed the open release state
+  // in the disposable DB so that client tests run without migration bypass.
   query(
-    `begin; ${read('scripts/sql/reminder-recurrence-v2-before.sql')} commit;`,
+    'insert into private.pre_cutover_release_lock(singleton,enabled) values(true,false);',
+  );
+  query(
+    `begin; ${withPlusFamily(read('scripts/sql/reminder-recurrence-v2-before.sql'), 'rv2_id')} commit;`,
   );
   const legacyDefinitions = `select json_build_array(pg_get_functiondef('public.complete_care_task(uuid,uuid,uuid,timestamptz,text,integer)'::regprocedure),pg_get_functiondef('public.complete_care_shift_task(uuid,uuid,uuid,text,integer)'::regprocedure));`;
   const legacyBefore = query(legacyDefinitions);

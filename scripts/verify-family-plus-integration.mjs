@@ -359,6 +359,10 @@ const react = {
 };
 const hooked = load('src/features/billing/use-family-plus-purchases.ts', {
   react,
+  '@/lib/logger': { logError: () => {} },
+  './billing-purchase-feedback': load(
+    'src/features/billing/billing-purchase-feedback.ts',
+  ),
   '@tanstack/react-query': {
     useQueryClient: () => ({ invalidateQueries: async () => undefined }),
     useQuery: (options) => {
@@ -405,7 +409,10 @@ const hooked = load('src/features/billing/use-family-plus-purchases.ts', {
     },
     readFamilyBillingState: async () => ({}),
     readBillingReleaseLock: async () => true,
-    reconcileBilling: async () => 'confirmed',
+    reconcileBilling: async () => {
+      actions++;
+      return 'confirmed';
+    },
     restoreFamilyPlus: async () => {
       actions++;
       if (restoreOutcome === 'deferred')
@@ -449,12 +456,38 @@ assert.equal(actions, 1);
 assert.equal(render().message, 'confirmed');
 delayed = true;
 const pending = render().action('purchase', 'yearly');
-const switched = render({ userId: 'other', familyId: 'other-family' });
-assert.equal(switched.busy, true);
+assert.equal(render().busy, true);
+assert.equal(render().message, 'preparing');
+const nextAccount = { userId: 'other', familyId: 'other-family' };
+const switched = render(nextAccount);
+// The visual spinner belongs to the initiating account. The action lock
+// must still block a second transaction even if the new screen looks idle.
+assert.equal(switched.busy, false);
+assert.equal(switched.message, null);
+const otherActions = ['purchase', 'restore', 'manage', 'refresh'].map(
+  (action) => switched.action(action, 'yearly'),
+);
+assert.equal(
+  actions,
+  2,
+  'another account cannot start a concurrent transaction',
+);
+await Promise.all(otherActions);
 finishPurchase('confirmed');
 await pending;
 // Clearing the previous operation must not emit a paid confirmation to another scope.
-assert.equal(slots[1], null, 'late purchase must not confirm the next account');
+assert.equal(
+  render(nextAccount).message,
+  null,
+  'late purchase must not confirm the next account',
+);
+assert.equal(render(nextAccount).busy, false);
+assert.equal(
+  render().message,
+  null,
+  'returning cannot revive stale confirmation',
+);
+assert.equal(render().busy, false);
 assert.equal(actions, 2);
 delayed = false;
 checkoutReady = false;

@@ -42,6 +42,14 @@ function localCredentials() {
   };
 }
 
+verifyPushContracts();
+if (process.argv.includes('--contracts-only')) {
+  console.log(
+    'PASS: push configuration, permissions, local planning and navigation contracts. No database checks requested.',
+  );
+  process.exit(0);
+}
+
 const { anonKey, serviceKey, url } = localCredentials();
 if (!anonKey || !serviceKey || !url) {
   throw new Error('Local Supabase credentials are unavailable.');
@@ -261,7 +269,7 @@ async function cleanup() {
   }
 }
 
-async function main() {
+function verifyPushContracts() {
   const appConfig = JSON.parse(readFileSync('app.json', 'utf8'));
   const migration = readFileSync(
     'supabase/migrations/20260911140000_family_activity_remote_push.sql',
@@ -273,6 +281,10 @@ async function main() {
   );
   const permissionService = readFileSync(
     'src/services/care-task-notifications.ts',
+    'utf8',
+  );
+  const notificationPlan = readFileSync(
+    'src/services/care-task-notification-plan.ts',
     'utf8',
   );
   const permissionCoordinator = readFileSync(
@@ -327,8 +339,16 @@ async function main() {
   );
   expect(
     localStore.includes('care_task_notification_mappings') &&
-      permissionService.includes('const rollingWindowDays = 30') &&
-      permissionService.includes('const maximumScheduledNotifications = 48'),
+      permissionService.includes("from './care-task-notification-plan'") &&
+      permissionService.includes(
+        'planCareTaskNotifications(occurrences, now)',
+      ) &&
+      permissionService.includes('rollingWindowDays * 24') &&
+      /export const rollingWindowDays = 30;/u.test(notificationPlan) &&
+      /export const maximumScheduledNotifications = 48;/u.test(
+        notificationPlan,
+      ) &&
+      notificationPlan.includes('.slice(0, maximumScheduledNotifications)'),
     'Existing Phase 7 local notification architecture changed.',
   );
   expect(
@@ -373,7 +393,9 @@ async function main() {
     }) === null,
     'An untrusted notification route was accepted.',
   );
+}
 
+async function main() {
   const owner = await user('Owner', 'zh-HK');
   const memberA = await user('Member A', 'en');
   const memberB = await user('Member B', 'zh-HK');
