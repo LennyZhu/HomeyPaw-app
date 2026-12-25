@@ -55,8 +55,8 @@ export type ExpoPushMessage = {
 
 const localizedBodies = {
   en: {
-    journal_like: 'A family member liked your journal entry.',
-    journal_comment: 'A family member commented on your journal entry.',
+    journal_like: 'A family member liked a journal entry.',
+    journal_comment: 'A family member commented on a journal entry.',
     chat: 'You received a new family chat message',
     journal: 'A family member added a new journal entry.',
     care: 'A family member recorded pet care.',
@@ -64,8 +64,8 @@ const localizedBodies = {
     reminder: 'A family member added a reminder.',
   },
   'zh-HK': {
-    journal_like: '家人讚好了你的日記。',
-    journal_comment: '家人在你的日記留言。',
+    journal_like: '家人讚好了一篇日記。',
+    journal_comment: '家人在一篇日記留言。',
     chat: '你收到一則新的家庭聊天訊息',
     journal: '家人新增了一篇日記',
     care: '家人新增了一筆照顧記錄',

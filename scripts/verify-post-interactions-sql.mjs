@@ -65,7 +65,7 @@ assert.match(version, /^\d{14}$/);
 const migrations = new URL('../supabase/migrations/', import.meta.url);
 const target = '20261214090000';
 const broadcastVersion = '20261215090000';
-assert.ok(version >= '20260929070417' && version <= '20261218090000');
+assert.ok(version >= '20260929070417' && version <= '20261225150000');
 const schema = docker([
   'pg_dump',
   '-U',
@@ -442,6 +442,22 @@ try {
         'utf8',
       ),
     );
+  if (version < '20261225150000')
+    sql(
+      readFileSync(
+        new URL(
+          '20261225150000_journal_replies_family_notifications.sql',
+          migrations,
+        ),
+        'utf8',
+      ),
+    );
+  assert.equal(
+    sql(
+      `select has_function_privilege('anon','public.create_post_reply(uuid,text,uuid,uuid,uuid)','execute'),has_function_privilege('authenticated','private.write_journal_comment(uuid,text,uuid,uuid,uuid)','execute');`,
+    ),
+    'f|f',
+  );
   const counts = `public.get_post_reader_counts(array['${post}','${post}','${second}','${foreignPost}']::uuid[])`;
   assert.equal(
     call(owner, `select count(*),sum(reader_count) from ${counts};`),
@@ -550,7 +566,11 @@ try {
   assert.equal(call(member, summary), '2|3|t');
   assert.equal(call(member, `select count(*) from ${likers};`), '2');
   assert.equal(call(member, countInbox), '2');
-  assert.equal(call(owner, countInbox), '0');
+  assert.equal(call(owner, countInbox), '3');
+  assert.equal(
+    call(owner, `select count(*) from ${notices} where actor_name='Owner';`),
+    '0',
+  );
   assert.equal(call(outsider, countInbox), '0');
   // All queue claims and fake Expo registrations run exclusively in the scratch DB.
   const register = (suffix, modern = true) =>
@@ -560,7 +580,7 @@ try {
   const senderDevice = call(owner, register('sender'));
   const strangerDevice = call(outsider, register('other'));
   const eligible = (deviceId, recipient, kind = 'journal_comment') =>
-    `select private.is_family_notification_recipient(id,'${deviceId}','${recipient}') from private.family_notification_outbox where event_type='${kind}' and journal_post_id='${post}';`;
+    `select private.is_family_notification_recipient(id,'${deviceId}','${recipient}') from private.family_notification_outbox where actor_user_id='${owner}' and event_type='${kind}' and journal_post_id='${post}';`;
   assert.equal(sql(eligible(device, member)), 't');
   assert.equal(sql(eligible(device, member, 'journal_like')), 't');
   assert.equal(sql(eligible(oldDevice, member)), 'f');
@@ -616,7 +636,7 @@ try {
     'PASS: existing Chat, Care and Reminder deliveries on both pre-SOCIAL-08 and new devices.',
   );
   const claim = sql(String.raw`begin;
-    update private.family_notification_outbox set available_at=now()+interval '1 hour' where event_type<>'journal_comment';
+    update private.family_notification_outbox set available_at=now()+interval '1 hour' where event_type<>'journal_comment' or actor_user_id<>'${owner}';
     ${worker}
     select event_id as eid from public.claim_family_notification_event() \gset
     select delivery_id as did from public.claim_family_notification_targets(:'eid') \gset
@@ -628,7 +648,7 @@ try {
   assert.deepEqual(claim.split('\n').filter(Boolean), ['t', 'f']);
   assert.equal(
     sql(
-      `select count(*) from private.family_notification_outbox where event_type in ('journal_like','journal_comment');`,
+      `select count(*) from private.family_notification_outbox where actor_user_id='${owner}' and event_type in ('journal_like','journal_comment');`,
     ),
     '2',
   );
@@ -640,7 +660,7 @@ try {
     randomUUID(),
   );
   const oldLike = call(member, `select id from ${notices} where kind='like';`);
-  const grouped = sql(`begin;
+  const threeMembers = `
   insert into private.family_billing_config(monthly_product_id) values('synthetic.monthly');
 insert into private.family_billing_customers(id,user_id) values('${customer}','${owner}');
 insert into private.family_billing_intents(id,family_id,customer_id,product_id,status)
@@ -652,6 +672,8 @@ values('${family}','plus',now()-interval '1 day',now()+interval '2 hours',false,
 
   insert into auth.users(id,raw_user_meta_data) values('${third}','{"display_name":"Third"}');
   insert into public.family_members(family_id,user_id,role) values('${family}','${third}','member');
+  `;
+  const grouped = sql(`begin; ${threeMembers}
   insert into public.post_likes(post_id,user_id) values('${post}','${third}');
   insert into private.push_devices(user_id,installation_id,expo_push_token,platform,app_version,interaction_push_v1)
   values('${third}','installation-0000-third','ExpoPushToken[social0000third]','ios','1.4.1',true);
@@ -666,7 +688,7 @@ values('${family}','plus',now()-interval '1 day',now()+interval '2 hours',false,
   reset role; reset request.headers; reset request.jwt.claim.role; reset request.jwt.claim.sub;
   insert into public.post_comments(post_id,author_id,client_comment_id,body)
     select '${post}','${third}',gen_random_uuid(),'pagination' from generate_series(1,21);
-  select count(*) from private.family_notification_outbox where journal_post_id='${post}';
+  select count(*) from private.family_notification_outbox e join private.journal_notifications n on n.id=e.source_id where e.journal_post_id='${post}' and n.recipient='${member}';
   ${asUser(member)}
   with page as (select * from ${notices}), cursor_row as
     (select * from page order by created_at,id limit 1)
@@ -694,6 +716,50 @@ values('${family}','plus',now()-interval '1 day',now()+interval '2 hours',false,
   ]);
   console.log(
     'PASS: grouped likes, concurrent unread preservation, two pages and historical privacy',
+  );
+  const replyKey = randomUUID();
+  const replySql = (target, parent) =>
+    `public.create_post_reply('${target}','reply','${replyKey}',current_setting('test.membership')::uuid,'${parent}')`;
+  const reset =
+    'reset role; reset request.headers; reset request.jwt.claim.role; reset request.jwt.claim.sub;';
+  const rollout = sql(`begin;
+    ${threeMembers}
+    insert into private.push_devices(user_id,installation_id,expo_push_token,platform,app_version,interaction_push_v1)
+    values('${third}','installation-0000-third','ExpoPushToken[social0000third]','ios','1.5.1',true);
+    ${asUser(member)}
+    select ${replySql(post, theirs)} = ${replySql(post, theirs)};
+    select reply_state,reply_to_id='${theirs}' from ${comments} where body='reply';
+    do $$begin
+      begin perform ${replySql(post, first)}; raise exception 'rebound reply'; exception when invalid_parameter_value then null; end;
+      begin perform ${replySql(second, theirs)}; raise exception 'cross-post reply'; exception when invalid_parameter_value then null; end;
+    end$$;
+    ${reset}
+    insert into public.post_likes(post_id,user_id) values('${second}','${member}');
+    select count(*),count(distinct recipient),count(*) filter(where recipient in ('${member}','${outsider}'))
+    from private.journal_notifications where comment_id in (select id from public.post_comments where body='reply') or post_id='${second}';
+    select count(*) from private.family_notification_outbox e cross join private.push_devices d
+      where e.event_type in ('journal_like','journal_comment') and d.user_id='${third}' and private.is_family_notification_recipient(e.id,d.id,d.user_id);
+    update public.family_members set role='viewer' where user_id='${third}';
+    select count(*) from private.family_notification_outbox e cross join private.push_devices d
+      where e.event_type in ('journal_like','journal_comment') and d.user_id='${third}' and private.is_family_notification_recipient(e.id,d.id,d.user_id);
+    ${asUser(third)} ${countInbox}
+    ${reset} ${asUser(owner)} ${remove(theirs)}
+    select reply_state,reply_name is null from ${comments} where body='reply';
+    ${reset} delete from public.family_members where user_id='${third}';
+    select count(*) from private.journal_notifications where recipient='${third}';
+    rollback;`);
+  assert.deepEqual(rollout.split('\n').filter(Boolean), [
+    't',
+    'current|t',
+    '4|2|0',
+    '2',
+    '0',
+    '2',
+    'removed|t',
+    '0',
+  ]);
+  console.log(
+    'PASS: scoped replies, idempotency, family fanout, viewer inbox, push isolation and removal',
   );
   const notice = call(
     member,

@@ -916,6 +916,29 @@ find(inline().composer, 'Pressable').props.onPress();
 await Promise.resolve();
 assert.deepEqual(actionsSent.at(-1), { body: 'Inline' });
 assert.equal(find(inline().composer, 'TextInput').props.value, '');
+commentQuery = {
+  data: {
+    pages: [
+      { rows: [{ ...myComment, author_id: 'other', reply_to_id: null }] },
+    ],
+  },
+};
+summary = { comment_count: 1 };
+const replyButton = () =>
+  likeButtons(inline().thread).find(
+    (n) => n.props.accessibilityLabel === 'posts.comments.replying',
+  );
+commentSession.role = 'viewer';
+assert(!replyButton());
+commentSession.role = 'member';
+replyButton().props.onPress();
+find(inline().composer, 'TextInput').props.onChangeText('Reply');
+likeButtons(inline().composer)
+  .find((n) => n.props.accessibilityLabel === 'posts.comments.send')
+  .props.onPress();
+await Promise.resolve();
+assert.deepEqual(actionsSent.at(-1), { body: 'Reply', replyTo: myComment.id });
+assert.equal(find(inline().composer, 'TextInput').props.value, '');
 assert.deepEqual(
   Object.keys(en.posts.comments),
   Object.keys(zh.posts.comments),

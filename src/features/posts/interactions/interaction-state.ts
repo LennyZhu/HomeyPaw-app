@@ -469,7 +469,7 @@ function createSession(
   // mutation hydration or offline queue can rebind it to another session.
   function comment(
     post: Journal,
-    action: { body: string } | { deleteId: string },
+    action: { body: string; replyTo?: string } | { deleteId: string },
   ) {
     const { signal } = slotFor(post).controller;
     const id = post.id;
@@ -496,7 +496,13 @@ function createSession(
       check(signal);
       const result = await (
         args.comment_body !== undefined
-          ? rpc('create_post_comment', args, signal)
+          ? 'replyTo' in action && action.replyTo
+            ? rpc(
+                'create_post_reply',
+                { ...args, parent_id: action.replyTo },
+                signal,
+              )
+            : rpc('create_post_comment', args, signal)
           : rpc('delete_post_comment', args, signal)
       ).catch(handle);
       check(signal);

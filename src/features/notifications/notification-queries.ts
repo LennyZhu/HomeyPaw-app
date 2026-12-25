@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useFocusEffect } from 'expo-router';
+import { useIsFocused, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { requireSupabase } from '@/lib/supabase/client';
 import type { Database } from '@/types/database';
@@ -11,7 +11,9 @@ export const inboxKey = (userId: string | undefined) =>
   ['journal-inbox', userId] as const;
 
 export function useUnreadNotifications(userId: string | undefined) {
+  const focused = useIsFocused();
   const query = useQuery({
+    refetchInterval: focused ? 30000 : false,
     queryKey: [...inboxKey(userId), 'unread'],
     enabled: !!userId,
     staleTime: 0,

@@ -722,3 +722,23 @@ test('private subscription coalesces, ignores wrong scope and late events, catch
   assert(client.getQueryState(families).isInvalidated);
   assert.equal(removed.length, 3);
 });
+
+test('reply retry preserves the target, membership and request key', async (t) => {
+  const { api, handlers, calls } = await ready(t);
+  let first = true;
+  handlers.create_post_reply = () => {
+    if (first) {
+      first = false;
+      throw timeout;
+    }
+    return 'saved';
+  };
+  const send = api.comment(post, { body: 'reply', replyTo: 'parent' });
+  await assert.rejects(send());
+  await send();
+  const replies = calls.filter((c) => c.name === 'create_post_reply');
+  assert.equal(replies.length, 2);
+  assert.deepEqual(replies[0].args, replies[1].args);
+  assert.equal(replies[0].args.parent_id, 'parent');
+  assert.ok(replies[0].args.expected_membership_id);
+});

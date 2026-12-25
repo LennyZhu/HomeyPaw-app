@@ -41,13 +41,17 @@ export function JournalDateField({
 
   return (
     <View style={inline ? styles.inline : styles.field}>
-      <AppText variant="subheadline" style={inline && styles.inlineLabel}>
+      <AppText
+        variant="subheadline"
+        style={inline ? styles.inlineLabel : styles.columnLabel}
+      >
         {label}
       </AppText>
       {Platform.OS === 'ios' ? (
         <DateTimePicker
           accessibilityLabel={label}
           locale={i18n.language}
+          style={inline ? undefined : styles.columnPicker}
           {...(inline
             ? {
                 themeVariant: 'light' as const,
@@ -98,7 +102,14 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   inlineLabel: { color: homeColors.text, flexShrink: 1 },
-  field: { gap: spacing.sm },
+  columnLabel: {
+    color: homeColors.secondaryText,
+    textAlign: 'center',
+    fontSize: 13,
+  },
+  // Compact iOS pickers include horizontal insets around the visible date.
+  columnPicker: { marginHorizontal: -8 },
+  field: { gap: 4, alignItems: 'center' },
   inlineControl: { borderWidth: 0, paddingHorizontal: 0 },
   control: {
     minHeight: 48,

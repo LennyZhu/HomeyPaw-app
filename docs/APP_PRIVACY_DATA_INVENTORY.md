@@ -1,6 +1,6 @@
 # App Privacy Data Inventory
 
-Updated 2026-12-21 for HomeyPaw 1.5.0 (16). This inventory describes repository behavior. Check the live App Store Connect questionnaire before submission.
+Updated 2026-12-25 for HomeyPaw 1.5.1 (18). This inventory describes repository behavior. Check the live App Store Connect questionnaire before submission.
 
 ## Family Plus
 
@@ -46,7 +46,7 @@ RevenueCat is used only when the guarded billing flow is enabled. Declare Purcha
 - Private Chat text is stored in PostgreSQL and shared only with authorized Owner/Member users in the corresponding Family.
 - Journal videos and thumbnails use private Storage and authorized signed URLs, like journal photos. Selection, processing, upload, playback and user-requested Save to Photos do not create public media or a public feed.
 - Journal comments are family-visible user content. Removing membership clears likes and masks historical commenters, even after rejoining. The internal account link may persist until account deletion. Deleting a comment clears its text and leaves a deduplication record until entry deletion.
-- Interaction notices are private to eligible entry authors. The inbox shows 90 days. Older records are purged on a new notice for that recipient. The preview is read from the comment. Push alerts contain generic text and a notification ID. Separate delivery records do not inherit the inbox display limit.
+- Other authorized family members receive separate notices about likes, comments and replies. Push delivery requires an eligible Owner or Member device. The inbox shows 90 days. Older records are purged on a new notice for that recipient. The preview is read from the comment. Push alerts contain generic text and a notification ID. Separate delivery records do not inherit the inbox display limit.
 - Journal read receipts record a member's first intentional Post Detail or photo/video viewer opening. Passive Feed visibility, thumbnails, preloading and photo swipes do not record additional views. The author is skipped; repeated openings preserve `first_read_at`. Authorized members can see current readers' existing profile name/avatar and first-view time. Counts reflect distinct eligible readers. There is no repeat-view counter, dwell time, per-media analytics, receipt Realtime or receipt Push.
 - Journal receipt rows are deleted with the Post. Account deletion removes the reader account link; removed/former/deleted users are excluded from the visible reader count/list. Shared family history can remain with its author/sender account link removed, following the existing account lifecycle.
 - HomeyPaw does not sell data, use it for advertising, or combine it across companies for tracking.
@@ -64,4 +64,4 @@ The app opens the user's external mail composer only after the user taps Support
 - Recheck production permissions and network destinations against this inventory.
 - Confirm in the live questionnaire whether Apple expects locale and time-zone values under `Other Data Types`; keep the conservative declaration unless Apple Support provides a narrower classification.
 - Apple/TestFlight diagnostics collected only by Apple are not developer-collected by code. Reconfirm whether the release operator separately exports or retains crash reports before answering the live Diagnostics questions.
-- The bilingual privacy policy was published at /privacy on 2026-12-21. Reconcile Other User Content for comments and both identifier categories for membership and push delivery. Local edits do not publish the site or change App Store Connect.
+- Publish the updated bilingual privacy policy before enabling family-wide interaction notices. Reconcile Other User Content for comments and both identifier categories for membership and push delivery. Local edits do not publish the site or change App Store Connect.

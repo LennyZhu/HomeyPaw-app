@@ -1,10 +1,10 @@
-# HomeyPaw 1.5.0 · 私隱政策 / Privacy Policy
+# HomeyPaw 1.5.1 · 私隱政策 / Privacy Policy
 
-REL-04 · 2026-12-21 · [公開網址 / Public URL](https://homeypaw.vercel.app/privacy) · [已於官網發佈 / Published](https://homeypaw.app/privacy)
+REL-04 · 2026-12-25 · [公開網址 / Public URL](https://homeypaw.vercel.app/privacy) · 待發佈 / Pending publication
 
 ## 繁體中文（香港） · 私隱政策
 
-最後更新：2026 年 12 月 21 日
+最後更新：2026 年 12 月 25 日
 
 本政策說明 HomeyPaw 如何處理私人家庭毛孩記錄、日記互動、媒體、照顧協作、通知及 Family Plus 訂閱資料。訂閱相關處理適用於購買功能開放後使用該功能的情況。
 
@@ -65,7 +65,7 @@ Chat 保存已讀位置以顯示未讀狀態。這些互動資料用於 App 功�
 
 ### 7. 通知中心與保留期限
 
-家人讚好你的日記或留言時，只有你可在通知中心查看相關通知，前提是你仍有權查看該篇日記。自己的互動不會通知自己。通知可顯示家人的暱稱、頭像、毛孩名稱及留言摘要。同一篇日記的讚好會合併顯示。
+當你讚好日記、留言或回覆留言時，其他有權查看該篇日記的家人會在各自的通知中心收到通知。回覆會連結至原留言。自己的互動不會通知自己。通知可顯示家人的暱稱、頭像、毛孩名稱及留言摘要。同一篇日記的讚好會合併顯示。
 
 我們保存收件人、家庭成員資格、日記與互動的識別資料、通知建立時間及已讀時間。開啟通知或選擇全部已讀會更新已讀狀態。留言摘要取自原留言，最多 120 個字元，通知記錄不另存一份正文。
 
@@ -77,7 +77,7 @@ Chat 保存已讀位置以顯示未讀狀態。這些互動資料用於 App 功�
 
 推送可包含通知文字及導向相關內容的識別資料。Chat 通知可包含發訊者暱稱，但不包含聊天正文；收件人會依當前家庭資格及裝置支援狀態核驗。你可在系統設定拒絕或更改通知權限，核心記錄功能不以接受推送為條件。
 
-日記互動推送只向仍符合資格的日記作者發送，限已開啟通知且支援此功能的家庭擁有者或一般成員裝置。推送包含一般提示及通知識別碼，不包含家人姓名、留言或日記正文。關閉系統推送後，仍可查看站內通知。
+其他有權查看該日記的家庭擁有者或一般成員，可在支援此功能且已開啟通知的裝置上收到互動推送。推送包含一般提示及通知識別碼，不包含家人姓名、留言或日記正文。關閉系統推送後，仍可查看站內通知。
 
 系統在傳送前核對成員資格、原互動及未讀狀態，短時間內的多次互動未必逐一推送。推送可能在鎖定畫面顯示，已送達的通知未必能收回。推送佇列、傳送結果及回執用於處理傳送、重試和失效裝置，並不套用通知中心的 90 天顯示期限。
 
@@ -123,7 +123,7 @@ HomeyPaw 是家庭毛孩記錄工具，並不以兒童為主要目標使用者�
 
 ## English · Privacy Policy
 
-Last updated: December 21, 2026
+Last updated: December 25, 2026
 
 This policy explains how HomeyPaw handles private family pet records, journal interactions, media, care coordination, notifications, and Family Plus subscriptions. Subscription processing applies when purchasing is available and you use those features.
 
@@ -184,7 +184,7 @@ Reader counts include only currently eligible readers. Authorized family members
 
 ### 7. Your inbox and how long notices are kept
 
-When another family member likes or comments on your entry, only you can see the resulting notification in your inbox, while you retain access. Your own interactions do not notify you. Notices may show the member’s display name and avatar, the pet’s name and a comment preview. Likes on the same entry are grouped.
+When you like or comment on an entry, other family members with access to it receive a notice in their own inbox. This includes replies, which link to the original comment. Your own interactions do not notify you. Notices may show the member’s display name and avatar, the pet’s name and a comment preview. Likes on the same entry are grouped.
 
 We store identifiers for the recipient, membership, entry and interaction, together with creation and read times. Opening a notice or marking all as read updates its read status. Previews use up to 120 characters from the original comment. The notification record does not store a separate copy of the text.
 
@@ -196,7 +196,7 @@ Care reminders you enable can be scheduled locally on your device. Remote family
 
 Push notifications may contain notification text and identifiers that route to relevant content. Chat notifications may include the sender’s display name but not the message body. Recipients are checked against current family access and device capability. You can decline or change notification permission in system settings; core record-keeping does not require accepting push notifications.
 
-Journal interaction pushes are for eligible entry authors who are Owners or Members with notifications enabled on a supported device. They include a generic alert and a notification ID, without the person’s name, comment text or entry content. Turning off system pushes leaves the in-app inbox available. The 90-day display limit does not apply to push delivery logs or receipts.
+Journal interaction pushes are for other eligible Owners or Members with notifications enabled on a supported device. They include a generic alert and a notification ID, without the person’s name, comment text or entry content. Turning off system pushes leaves the in-app inbox available. The 90-day display limit does not apply to push delivery logs or receipts.
 
 Before sending, we check membership, the original interaction and unread status. Several interactions close together may result in fewer alerts. Delivered notifications may appear on the lock screen and cannot always be recalled. Delivery queues, results and receipts help us handle retries and invalid devices. The inbox’s 90-day display limit does not govern those records.
 
@@ -242,7 +242,7 @@ For privacy, data, or deletion questions, email lenny996@163.com.
 
 ## App 內私隱政策摘要
 
-更新日期：2026 年 12 月 21 日
+更新日期：2026 年 12 月 25 日
 
 HomeyPaw 使用你的帳戶、個人檔案、毛孩、家庭、日記、照顧、提醒、排班及推送裝置資料，提供私人家庭毛孩照顧功能。日記相片、短影片及縮圖儲存在 Supabase，只按角色分享給獲授權家庭成員。私人家庭聊天只供家庭擁有者及一般成員使用，切換毛孩不會改變聊天室。
 
@@ -254,7 +254,7 @@ HomeyPaw 使用你的帳戶、個人檔案、毛孩、家庭、日記、照顧�
 
 當你主動打開其他成員的日記詳情、相片或影片檢視器，App 會記錄該篇日記、你的帳戶及首次查看時間，用於家庭協作。只在 Feed 瀏覽或預載媒體不算查看；重複打開不會改變首次查看時間。獲授權家庭成員可查看目前讀者的暱稱、頭像及首次查看時間。這些記錄只用於 App 功能，不用於瀏覽量分析、廣告或跨 App 追蹤。作者查看自己的日記不計入人數。查看日記不會發送通知。
 
-家人讚好你的日記或留言時，只有你可在通知中心查看相關通知，前提是你仍有權查看該篇日記。自己的互動不會通知自己。通知可顯示家人的暱稱、頭像、毛孩名稱及留言摘要。同一篇日記的讚好會合併顯示。
+當你讚好日記、留言或回覆留言時，其他有權查看該篇日記的家人會在各自的通知中心收到通知。回覆會連結至原留言。自己的互動不會通知自己。通知可顯示家人的暱稱、頭像、毛孩名稱及留言摘要。同一篇日記的讚好會合併顯示。
 
 我們記錄通知所屬的帳戶、家庭、日記及互動，以及建立和已讀時間。開啟通知或選擇全部已讀會更新已讀狀態。
 
@@ -262,7 +262,7 @@ HomeyPaw 使用你的帳戶、個人檔案、毛孩、家庭、日記、照顧�
 
 通知權限用於本機提醒，以及家庭日記、照顧、健康、提醒與聊天通知。App 保存與帳戶關聯的安裝識別碼、推送代碼、平台、App 版本及裝置支援的通知類型，並透過 Expo 及裝置通知服務傳送。聊天通知可顯示發訊者暱稱，並附帶導向家庭聊天室的識別資料，但不包含聊天正文、日記內容、照顧或健康備註、藥物詳情。拒絕通知權限不會阻止使用核心功能。
 
-日記互動推送只向仍符合資格的日記作者發送，限已開啟通知且支援此功能的家庭擁有者或一般成員裝置。推送包含一般提示及通知識別碼，不包含家人姓名、留言或日記正文。關閉系統推送後，仍可查看站內通知。推送傳送紀錄及回執不受站內通知的 90 天顯示期限限制。
+其他有權查看該日記的家庭擁有者或一般成員，可在支援此功能且已開啟通知的裝置上收到互動推送。推送包含一般提示及通知識別碼，不包含家人姓名、留言或日記正文。關閉系統推送後，仍可查看站內通知。推送傳送紀錄及回執不受站內通知的 90 天顯示期限限制。
 
 當你離開家庭或被移除，你在該家庭的讚好會被移除。舊留言可繼續顯示為前成員所寫，隱去暱稱及頭像，即使重新加入也不會恢復。系統仍可保留帳戶關聯。你的查看記錄會從名單及人數中排除，重新加入後可能再次顯示。
 
@@ -276,7 +276,7 @@ HomeyPaw 不使用廣告追蹤、聯絡人或 GPS。你可在「我的 → 帳�
 
 ## In-app privacy summary
 
-Updated December 21, 2026
+Updated December 25, 2026
 
 HomeyPaw uses your account, profile, pet, family, journal, care, reminder, schedule and push-device data to provide private family pet care. Journal photos, short videos and thumbnails are stored in Supabase and shared only with authorized family members according to their roles. Private Family Chat is available to Owners and Members only. Switching pets does not change the chat.
 
@@ -288,7 +288,7 @@ We record the entry, account, time of the interaction and any comment text. You 
 
 When you actively open another member's journal entry or its photo/video viewer, we record the Post, your account and first-view time for family collaboration. Passive Feed browsing and preloading do not count. Reopening keeps the first-view time. Authorized family members can see current readers' names, avatars and first-view times. These records support app functionality, not viewing analytics, advertising or cross-app tracking. Authors’ own views are excluded. Viewing an entry does not send a notification.
 
-When another family member likes or comments on your entry, only you can see the resulting notification in your inbox, while you retain access. Your own interactions do not notify you. Notices may show the member’s display name and avatar, the pet’s name and a comment preview. Likes on the same entry are grouped.
+When you like or comment on an entry, other family members with access to it receive a notice in their own inbox. This includes replies, which link to the original comment. Your own interactions do not notify you. Notices may show the member’s display name and avatar, the pet’s name and a comment preview. Likes on the same entry are grouped.
 
 We record which account, Family, entry and interaction a notice belongs to, when it was created and when it was read. Opening a notice or marking all as read updates its status.
 
@@ -296,7 +296,7 @@ The inbox and unread count cover the last 90 days. Older notices are cleared whe
 
 Notification permission supports local reminders and family Journal, Care, Health, Reminder and Chat notifications. We store account-linked installation IDs, push tokens, platform, app version and supported notification types and use Expo and platform notification services. Chat notifications may show the sender's display name and carry identifiers for opening the Family Chat, but never include message text, journal content, care/health notes or medication details. Declining notifications does not block core use.
 
-Journal interaction pushes are for eligible entry authors who are Owners or Members with notifications enabled on a supported device. They include a generic alert and a notification ID, without the person’s name, comment text or entry content. Turning off system pushes leaves the in-app inbox available. The 90-day display limit does not apply to push delivery logs or receipts.
+Journal interaction pushes are for other eligible Owners or Members with notifications enabled on a supported device. They include a generic alert and a notification ID, without the person’s name, comment text or entry content. Turning off system pushes leaves the in-app inbox available. The 90-day display limit does not apply to push delivery logs or receipts.
 
 If you leave or are removed from a Family, your likes there are removed. Earlier comments may remain under a former-member label without your name or avatar, even if you rejoin. The account link can remain in our records. Your views are excluded from reader lists and counts while you are away and may reappear if you rejoin.
 

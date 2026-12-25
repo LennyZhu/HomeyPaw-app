@@ -35,7 +35,11 @@ import type { Cursor, Summary } from './interaction-rpc';
 import type { Journal, LikeSession } from './use-journal-likes';
 
 type Row = Awaited<ReturnType<LikeSession['comments']>>[number];
-type Request = { body: string; send: ReturnType<LikeSession['comment']> };
+type Request = {
+  body: string;
+  replyTo: string | undefined;
+  send: ReturnType<LikeSession['comment']>;
+};
 export function PostCommentsSheet({
   session,
   post,
@@ -140,6 +144,8 @@ export function usePostComments(
 
   const client = useQueryClient();
   const list = useRef<FlatList<Row>>(null);
+  const input = useRef<TextInput>(null);
+  const [replyTo, setReplyTo] = useState<string>();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState<string>();
   const writing = useRef(false);
@@ -159,6 +165,7 @@ export function usePostComments(
   const [draftScope, setDraftScope] = useState(scopeId);
   if (draftScope !== scopeId) {
     setDraftScope(scopeId);
+    setReplyTo(undefined);
     setDraft('');
     setFailure(undefined);
   }
@@ -204,6 +211,14 @@ export function usePostComments(
       ),
     ).values(),
   ];
+  const target = rows.find((row) => row.id === replyTo);
+  function authorName(item: Row) {
+    return item.author_state === 'deleted'
+      ? t('common.deletedUser')
+      : item.author_state === 'former'
+        ? t('family.members.formerMember')
+        : item.display_name?.trim() || t('family.roles.member');
+  }
   const now = new Date();
   const formatters = new Map<string, Intl.DateTimeFormat>();
   function timestamp(value: string) {
@@ -246,12 +261,20 @@ export function usePostComments(
         await session.comment(post, { deleteId })();
       } else {
         // Keep the original client UUID when retrying an uncertain response.
-        if (request.current?.body !== body)
-          request.current = { body, send: session.comment(post, { body }) };
+        if (
+          request.current?.body !== body ||
+          request.current.replyTo !== replyTo
+        )
+          request.current = {
+            body,
+            replyTo,
+            send: session.comment(post, replyTo ? { body, replyTo } : { body }),
+          };
         const pending = request.current;
         await pending.send();
         if (request.current !== pending) return;
         request.current = null;
+        setReplyTo(undefined);
         setDraft('');
         onSent?.();
         list.current?.scrollToOffset({ offset: 0, animated: false });
@@ -279,12 +302,13 @@ export function usePostComments(
     );
   }
   function renderRow({ item }: { item: Row }) {
-    const name =
-      item.author_state === 'deleted'
-        ? t('common.deletedUser')
-        : item.author_state === 'former'
-          ? t('family.members.formerMember')
-          : item.display_name?.trim() || t('family.roles.member');
+    const name = authorName(item);
+    const replyName =
+      item.reply_state === 'former'
+        ? t('family.members.formerMember')
+        : item.reply_state === 'deleted'
+          ? t('common.deletedUser')
+          : item.reply_name?.trim() || t('family.roles.member');
     const canDelete =
       session?.role === 'owner' ||
       (item.author_state === 'current' && item.author_id === session?.userId);
@@ -310,7 +334,36 @@ export function usePostComments(
               {timestamp(item.created_at)}
             </AppText>
           </View>
+          {item.reply_to_id ? (
+            <AppText style={styles.secondary} variant="footnote">
+              {item.reply_state === 'removed'
+                ? t('posts.comments.removedParent')
+                : t('posts.comments.replying', { name: replyName })}
+            </AppText>
+          ) : null}
           <AppText style={styles.body}>{item.body}</AppText>
+          {inline &&
+          canWrite &&
+          item.author_state === 'current' &&
+          item.author_id !== session?.userId &&
+          item.reply_to_id !== undefined ? (
+            <Pressable
+              disabled={!!busy}
+              accessibilityRole="button"
+              accessibilityLabel={t('posts.comments.replying', { name })}
+              style={styles.replyButton}
+              hitSlop={{ top: 6, bottom: 6 }}
+              onPress={() => {
+                setReplyTo(item.id);
+                setFailure(undefined);
+                input.current?.focus();
+              }}
+            >
+              <AppText style={styles.secondary} variant="footnote">
+                {t('posts.comments.reply')}
+              </AppText>
+            </Pressable>
+          ) : null}
         </View>
         {canDelete ? (
           <Pressable
@@ -385,47 +438,75 @@ export function usePostComments(
       </AppText>
     ) : null;
   const composer = canWrite ? (
-    <View style={inline ? styles.inlineComposer : styles.composer}>
-      <TextInput
-        accessibilityLabel={t('posts.comments.placeholder')}
-        placeholder={t('posts.comments.placeholder')}
-        placeholderTextColor={colors.secondaryText}
-        multiline
-        editable={!busy}
-        value={draft}
-        onChangeText={(text) => {
-          setDraft(text);
-          setFailure(undefined);
-        }}
-        style={[
-          styles.input,
-          {
-            maxHeight: Math.max(96, Math.min(height * 0.2, 124 * fontScale)),
-          },
-        ]}
-      />
-      {!inline || draft.length > 0 || busy === 'send' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('posts.comments.send')}
-          accessibilityState={{ disabled, busy: busy === 'send' }}
-          disabled={disabled}
-          onPress={() => void submit()}
-          style={styles.action}
-        >
-          <View style={[styles.send, disabled && styles.disabled]}>
-            {busy === 'send' ? (
-              <ActivityIndicator color={colors.secondaryText} />
-            ) : (
-              <Ionicons
-                name="arrow-up"
-                size={22}
-                color={disabled ? colors.secondaryText : colors.surface}
-              />
-            )}
-          </View>
-        </Pressable>
+    <View style={inline ? styles.inlineComposer : undefined}>
+      {replyTo ? (
+        <View style={styles.replyHeader}>
+          <AppText
+            style={[styles.secondary, styles.flex]}
+            numberOfLines={1}
+            variant="footnote"
+          >
+            {t('posts.comments.replying', {
+              name: target ? authorName(target) : t('family.roles.member'),
+            })}
+          </AppText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('common.cancel')}
+            style={styles.action}
+            disabled={!!busy}
+            onPress={() => {
+              setReplyTo(undefined);
+              setFailure(undefined);
+            }}
+          >
+            <Ionicons name="close" size={18} color={colors.secondaryText} />
+          </Pressable>
+        </View>
       ) : null}
+      <View style={inline ? styles.inlineRow : styles.composer}>
+        <TextInput
+          ref={input}
+          accessibilityLabel={t('posts.comments.placeholder')}
+          placeholder={t('posts.comments.placeholder')}
+          placeholderTextColor={colors.secondaryText}
+          multiline
+          editable={!busy}
+          value={draft}
+          onChangeText={(text) => {
+            setDraft(text);
+            setFailure(undefined);
+          }}
+          style={[
+            styles.input,
+            {
+              maxHeight: Math.max(96, Math.min(height * 0.2, 124 * fontScale)),
+            },
+          ]}
+        />
+        {!inline || draft.length > 0 || busy === 'send' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('posts.comments.send')}
+            accessibilityState={{ disabled, busy: busy === 'send' }}
+            disabled={disabled}
+            onPress={() => void submit()}
+            style={styles.action}
+          >
+            <View style={[styles.send, disabled && styles.disabled]}>
+              {busy === 'send' ? (
+                <ActivityIndicator color={colors.secondaryText} />
+              ) : (
+                <Ionicons
+                  name="arrow-up"
+                  size={22}
+                  color={disabled ? colors.secondaryText : colors.surface}
+                />
+              )}
+            </View>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   ) : null;
   const visible = inline && count !== undefined && session?.isActive();
@@ -469,6 +550,15 @@ const styles = StyleSheet.create({
   inlineComposer: {
     flex: 1,
     minWidth: 128,
+  },
+  replyButton: {
+    alignSelf: 'flex-start',
+    minHeight: 32,
+    minWidth: 44,
+    justifyContent: 'center',
+  },
+  replyHeader: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12 },
+  inlineRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
   },

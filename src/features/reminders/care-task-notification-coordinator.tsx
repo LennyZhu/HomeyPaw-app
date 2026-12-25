@@ -192,6 +192,19 @@ export function CareTaskNotificationCoordinator() {
       pendingResponse.current = lastResponse;
       void handleResponse(lastResponse);
     }
+    const incoming = Notifications.addNotificationReceivedListener(
+      ({ request }) => {
+        if (
+          active &&
+          session &&
+          request.content.data?.type === 'journal_interaction'
+        ) {
+          void client.invalidateQueries({
+            queryKey: inboxKey(session.user.id),
+          });
+        }
+      },
+    );
     const subscription = Notifications.addNotificationResponseReceivedListener(
       (response) => {
         pendingResponse.current = response;
@@ -200,6 +213,7 @@ export function CareTaskNotificationCoordinator() {
     );
     return () => {
       active = false;
+      incoming.remove();
       subscription.remove();
     };
   }, [

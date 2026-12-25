@@ -886,6 +886,16 @@ export type Database = {
         };
         Returns: string;
       };
+      create_post_reply: {
+        Args: {
+          target_post_id: string;
+          comment_body: string;
+          client_comment_id: string;
+          expected_membership_id: string;
+          parent_id: string;
+        };
+        Returns: string;
+      };
       delete_post_comment: {
         Args: { target_comment_id: string; expected_membership_id: string };
         Returns: undefined;
@@ -906,6 +916,9 @@ export type Database = {
           id: string;
           author_id: string | null;
           author_state: 'current' | 'former' | 'deleted';
+          reply_to_id?: string | null;
+          reply_name?: string | null;
+          reply_state?: 'current' | 'former' | 'deleted' | 'removed' | null;
           display_name: string | null;
           avatar_path: string | null;
           body: string;

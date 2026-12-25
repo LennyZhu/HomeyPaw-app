@@ -133,7 +133,7 @@ export const en: SiteCopy = {
       {
         title: '7. Your inbox and how long notices are kept',
         paragraphs: [
-          'When another family member likes or comments on your entry, only you can see the resulting notification in your inbox, while you retain access. Your own interactions do not notify you. Notices may show the member’s display name and avatar, the pet’s name and a comment preview. Likes on the same entry are grouped.',
+          'When you like or comment on an entry, other family members with access to it receive a notice in their own inbox. This includes replies, which link to the original comment. Your own interactions do not notify you. Notices may show the member’s display name and avatar, the pet’s name and a comment preview. Likes on the same entry are grouped.',
           'We store identifiers for the recipient, membership, entry and interaction, together with creation and read times. Opening a notice or marking all as read updates its read status. Previews use up to 120 characters from the original comment. The notification record does not store a separate copy of the text.',
           'The inbox and unread count cover the last 90 days. Older notices are cleared when a new journal notification is created for you, so they may remain stored for longer. Removing a like, deleting a comment or ending the recipient’s Family membership removes the corresponding in-app notifications.',
         ],
@@ -143,7 +143,7 @@ export const en: SiteCopy = {
         paragraphs: [
           'Care reminders you enable can be scheduled locally on your device. Remote family-activity and Chat notifications use account-linked installation identifiers and push tokens, delivered through Expo Push Service and platform notification services, including Apple Push Notification service on iOS.',
           'Push notifications may contain notification text and identifiers that route to relevant content. Chat notifications may include the sender’s display name but not the message body. Recipients are checked against current family access and device capability. You can decline or change notification permission in system settings; core record-keeping does not require accepting push notifications.',
-          'Journal interaction pushes are for eligible entry authors who are Owners or Members with notifications enabled on a supported device. They include a generic alert and a notification ID, without the person’s name, comment text or entry content. Turning off system pushes leaves the in-app inbox available. The 90-day display limit does not apply to push delivery logs or receipts.',
+          'Journal interaction pushes are for other eligible Owners or Members with notifications enabled on a supported device. They include a generic alert and a notification ID, without the person’s name, comment text or entry content. Turning off system pushes leaves the in-app inbox available. The 90-day display limit does not apply to push delivery logs or receipts.',
           'Before sending, we check membership, the original interaction and unread status. Several interactions close together may result in fewer alerts. Delivered notifications may appear on the lock screen and cannot always be recalled. Delivery queues, results and receipts help us handle retries and invalid devices. The inbox’s 90-day display limit does not govern those records.',
         ],
       },
@@ -192,7 +192,7 @@ export const en: SiteCopy = {
         ],
       },
     ],
-    lastUpdated: 'Last updated: December 21, 2026',
+    lastUpdated: 'Last updated: December 25, 2026',
   },
   terms: {
     eyebrow: 'Using HomeyPaw',

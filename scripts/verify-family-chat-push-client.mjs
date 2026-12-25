@@ -346,6 +346,8 @@ let refIndex = 0;
 let effectCallbacks = [];
 let cleanups = [];
 let responseListener;
+let incomingListener;
+const invalidated = [];
 let lastResponse;
 let authReady = false;
 let rootReady = false;
@@ -359,7 +361,9 @@ let membershipLookup = async () => ({
 let resolvedPost = otherFamily;
 const noticeOpens = [];
 const runtime = {
-  useQueryClient: () => ({ invalidateQueries: async () => undefined }),
+  useQueryClient: () => ({
+    invalidateQueries: async ({ queryKey }) => invalidated.push(queryKey),
+  }),
   inboxKey: (id) => ['journal-inbox', id],
   readNotifications: async ({ id }) => {
     noticeOpens.push(id);
@@ -411,6 +415,14 @@ const runtime = {
     getLastNotificationResponse: () => lastResponse,
     clearLastNotificationResponseAsync: async () => {
       lastResponse = null;
+    },
+    addNotificationReceivedListener: (listener) => {
+      incomingListener = listener;
+      return {
+        remove: () => {
+          incomingListener = undefined;
+        },
+      };
     },
     addNotificationResponseReceivedListener: (listener) => {
       responseListener = listener;
@@ -504,6 +516,12 @@ try {
   render();
   await flush();
   assert.deepEqual(navigationCalls, [], 'wait for Family');
+  incomingListener(
+    response('incoming', { type: 'journal_interaction' }).notification,
+  );
+  assert.deepEqual(invalidated, [['journal-inbox', 'recipient']]);
+  assert.deepEqual(noticeOpens, []);
+  assert.deepEqual(navigationCalls, []);
   contextPending = false;
   render();
   await flush();

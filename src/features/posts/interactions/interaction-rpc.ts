@@ -7,6 +7,7 @@ type Endpoint =
   | 'set_post_like'
   | 'get_post_likers'
   | 'get_post_comments'
+  | 'create_post_reply'
   | 'create_post_comment'
   | 'delete_post_comment';
 export type InteractionRpc = <N extends Endpoint>(
